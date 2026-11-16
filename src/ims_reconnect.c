@@ -77,6 +77,8 @@ static void set_radio_power(const char *state)
  * and the cycle would turn the radio back on.
  * One reset per failure: a network refusing the IMS APN also leaves IMS idle, and
  * cycling the radio can't change that, so it would only cut service every 30 minutes.
+ * No LTE service is not a stall either: IMS reads idle while the network is gone (a TBayTel
+ * phone reset 11 s after carrier_mgr reinstalled the modem config and LTE dropped).
  * ponytail: a second stall before IMS ever connects waits for the next daemon start. */
 static void reset_radio_if_stalled(void)
 {
@@ -85,6 +87,7 @@ static void reset_radio_if_stalled(void)
 
     if (g_radio_reset_spent ||
         pps_check_attribute_contains(PPS_RADIO_PATH, "power_status", "OFF") ||
+        !pps_check_attribute_contains(PPS_RADIO_PATH, "network_technology", "lte") ||
         !pps_check_attribute_contains(PPS_IMS, "status", "idle") ||
         !pps_check_attribute_contains("/pps/services/phone/public/status", "phone_state", "idle") ||
         (last_reset != 0 && now - last_reset < RADIO_RESET_MIN_INTERVAL_SEC))

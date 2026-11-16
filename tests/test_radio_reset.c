@@ -36,6 +36,7 @@ int g_drop_pending = 0;
 
 static int g_connected;
 static int g_radio_off;
+static int g_no_lte;
 static int g_power_writes;
 
 void log_msg(const char *fmt, ...)
@@ -49,6 +50,8 @@ int pps_check_attribute_contains(const char *pps_path, const char *attr_name, co
     (void)expected_val;
     if (strcmp(attr_name, "power_status") == 0)
         return g_radio_off;
+    if (strcmp(attr_name, "network_technology") == 0)
+        return !g_no_lte;
     return 1; /* IMS and the phone both read idle. */
 }
 
@@ -157,6 +160,14 @@ int main(void)
     assert(reset_later() == 0);
     assert(g_radio_off == 1);
     g_radio_off = 0;
+    assert(reset_later() == 2);
+
+    /* No LTE service (TBayTel: carrier_mgr reinstalled the modem config): IMS reads idle, but a
+       reset can't bring the network back, and the reset stays available for when it returns. */
+    connect_ims();
+    g_no_lte = 1;
+    assert(reset_later() == 0);
+    g_no_lte = 0;
     assert(reset_later() == 2);
 
     /* VoLTE off from the app while a reconnect is waiting: the loop answers it and stops,

@@ -130,8 +130,11 @@ int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
     return 70;
 }
 
-int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path)
+int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
+                          const char *ims_ip_type, int ims_signalling)
 {
+    (void)ims_ip_type;
+    (void)ims_signalling;
     (void)carrier_id;
     (void)config_dir;
     (void)apns_path;

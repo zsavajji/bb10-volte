@@ -20,6 +20,18 @@
 static int g_built_carrier_id = -1;
 static int g_config_reloaded = 0;
 
+/* A per-carrier switch shipped as data/<name>-<carrier id>, like ir92-<id> and rtcp-bw-<id>. */
+int carrier_flag_set(const char *name)
+{
+    char path[600];
+    int carrier_id = ims_get_carrier_id(g_mcc, g_mnc, g_gid1);
+    if (carrier_id <= 0)
+        return 0;
+
+    snprintf(path, sizeof(path), "%s/%s-%d", g_data_path, name, carrier_id);
+    return access(path, F_OK) == 0;
+}
+
 /*
  * Prefers a hand-written XML for this SIM's carrier ID, then one built on the phone. A SIM with no
  * carrier ID can only use the optional default XML, reported through carrier_id as -1.
@@ -41,7 +53,9 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
         if (*carrier_id == g_built_carrier_id && access(out_path, R_OK) == 0)
             return 1;
 
-        if (ims_build_carrier_xml(*carrier_id, CARRIER_CONFIG_DIR, apns_path, out_path) == 0)
+        if (ims_build_carrier_xml(*carrier_id, CARRIER_CONFIG_DIR, apns_path, out_path,
+                                  carrier_flag_set("ims-ipv6") ? "IPv6" : NULL,
+                                  carrier_flag_set("ims-signalling")) == 0)
         {
             g_built_carrier_id = *carrier_id;
             log_msg("[BBE] CARRIER_XML_BUILT: id=%d", *carrier_id);

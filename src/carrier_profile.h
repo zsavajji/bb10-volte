@@ -17,9 +17,12 @@ extern "C" {
  *
  * @param config_dir Directory holding the stock <id>.xml files, which may be links to profiles
  * @param apns_path  APN table written by ims_carrier_db_generate()
+ * @param ims_ip_type IP type to request on the ims service, or NULL to leave it as built
+ * @param ims_signalling non-zero also requests the IMS signalling bearer on LTE
  * @return 0 on success, -1 on error
  */
-int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path);
+int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
+                          const char *ims_ip_type, int ims_signalling);
 
 #ifdef __cplusplus
 }

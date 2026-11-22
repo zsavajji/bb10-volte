@@ -246,6 +246,20 @@ static void add_setting(xmlNodePtr service, const char *name, const char *after_
         xmlAddChild(service, setting);
 }
 
+/* The unfiltered IMSConfiguration is the one LTE uses, and it only asks for a P-CSCF. Without the IM CN
+   Subsystem Signalling Flag a network may treat the ims PDN as general-purpose data (TS 23.228 annex E);
+   TBayTel/Rogers hands out an internet-type bearer with no P-CSCF. */
+static void request_ims_signalling(xmlNodePtr ims)
+{
+    for (xmlNodePtr n = ims->children; n; n = n->next)
+    {
+        if (n->type != XML_ELEMENT_NODE || xmlStrcmp(n->name, (const xmlChar *)"IMSConfiguration") != 0)
+            continue;
+        if (!find_child(n, "NetworkServiceFilter") && !find_child(n, "RequestSignallingBearerViaPCO"))
+            add_setting(n, "RequestSignallingBearerViaPCO", "RequestPCSCFViaPCO", "RequestPCSCFViaPCO");
+    }
+}
+
 /* The data service refuses APN changes on a service marked false, and 25 stock configs do that. */
 static void make_internet_editable(xmlDocPtr doc, xmlNodePtr data)
 {
@@ -468,7 +482,8 @@ static int save_profile(xmlDocPtr doc, const char *path)
     return status;
 }
 
-int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path)
+int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
+                          const char *ims_ip_type, int ims_signalling)
 {
     char source[600];
     carrier_apns_t apns;
@@ -497,6 +512,16 @@ int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *ap
         ensure_ims_service(doc, data, templates);
         attach_on_ims(doc, data);
         make_internet_editable(doc, data);
+
+        /* TBayTel's ims APN only reaches the IMS gateway when requested IPv6-only (LineageOS lists it
+           so); an IPv4v6 request gets a plain data bearer with no P-CSCF. */
+        xmlNodePtr ims = ims_ip_type ? find_named(data, "ServiceConfiguration", "ims") : NULL;
+        if (ims)
+            set_ip_type(doc, ims, ims_ip_type);
+
+        ims = ims_signalling ? find_named(data, "ServiceConfiguration", "ims") : NULL;
+        if (ims)
+            request_ims_signalling(ims);
 
         status = save_profile(doc, out_path);
     }

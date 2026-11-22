@@ -69,6 +69,12 @@ int main(void)
     assert(strcmp(g_calls[0], "route delete -host 10.0.0.1") == 0);
     assert(strcmp(g_calls[2], "route add -host 10.0.0.1 10.0.0.2") == 0);
 
+    /* Only the /48 of a PDN address is logged, groups without zero padding. */
+    const unsigned char pdn[16] = {0x26, 0x04, 0x55, 0x80, 0x04, 0x05, 0x2a, 0x93, 0xde, 0xad};
+    char prefix[16];
+    format_prefix48(pdn, prefix, sizeof(prefix));
+    assert(strcmp(prefix, "2604:5580:405") == 0);
+
     /* A local IPv6 gateway is kept: no cleanup. */
     assert(address_is_local("::1"));
 

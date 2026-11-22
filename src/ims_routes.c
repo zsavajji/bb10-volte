@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <ifaddrs.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -86,6 +87,49 @@ static int address_is_local(const char *address)
     return !gone;
 }
 
+/* --- PDN gateway log --- */
+
+/* Only the /48: it identifies the operator's gateway pool, not the user. Never log more. */
+void format_prefix48(const unsigned char addr[16], char *out, size_t size)
+{
+    snprintf(out, size, "%x:%x:%x", addr[0] << 8 | addr[1], addr[2] << 8 | addr[3], addr[4] << 8 | addr[5]);
+}
+
+/* Logs which gateway each cellular PDN (msm*) landed on, when that changes. */
+void log_pdn_prefixes(void)
+{
+    static char last[256] = "";
+    char now[256] = "";
+    struct ifaddrs *list;
+
+    if (getifaddrs(&list) != 0)
+        return;
+
+    for (struct ifaddrs *ifa = list; ifa; ifa = ifa->ifa_next)
+    {
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET6 || strncmp(ifa->ifa_name, "msm", 3) != 0)
+            continue;
+
+        const unsigned char *a = ((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr.s6_addr;
+        if (a[0] == 0xfe && (a[1] & 0xc0) == 0x80)
+            continue;
+
+        char prefix[16];
+        size_t len = strlen(now);
+        format_prefix48(a, prefix, sizeof(prefix));
+        snprintf(now + len, sizeof(now) - len, "%s%s=%s", len ? " " : "", ifa->ifa_name, prefix);
+    }
+    freeifaddrs(list);
+
+    if (now[0] == '\0')
+        snprintf(now, sizeof(now), "none");
+    if (strcmp(now, last) != 0)
+    {
+        snprintf(last, sizeof(last), "%s", now);
+        log_msg("[BBE] PDN: %s", now);
+    }
+}
+
 /* These static routes outlive an IP change, such as airplane mode. ims_rrm reports its
  * routes just before it registers, too late for add_missing_ims_routes() to save that
  * REGISTER, and it doesn't retry the send. So clear them once their address is gone.
@@ -128,6 +172,7 @@ void add_missing_ims_routes(void)
     char path[512];
     char line[256];
 
+    log_pdn_prefixes();
     delete_stale_ims_routes();
 
     snprintf(path, sizeof(path), "%s/ims-start.log", RUN_PATH);

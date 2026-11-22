@@ -216,6 +216,8 @@ void check_ims_health(int *was_ready)
     static time_t down_since = 0;
     static int retry_wait = IMS_DOWN_GRACE_SEC;
 
+    log_pdn_prefixes();
+
     /* IMS is left stopped on purpose, so there is no failure to count or retry. */
     if (volte_settings_voice_off())
         return;

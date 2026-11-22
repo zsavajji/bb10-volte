@@ -103,6 +103,7 @@ void start_ims(void) { g_starts++; }
 void apply_volte_provisioning(void) {}
 void delete_stale_ims_routes(void) {}
 void add_missing_ims_routes(void) {}
+void log_pdn_prefixes(void) {}
 void stats_on_drop(void) {}
 void stats_on_success(void) {}
 void stats_on_failure(void) {}

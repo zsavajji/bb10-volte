@@ -123,8 +123,11 @@ int volte_settings_parse_learned_domain(const char *slog, char *out, size_t out_
         char cand[256];
         int is_3gpp = 0;
 
-        if (!(strstr(line, "P-Associated-URI") || strstr(line, "<uri") ||
-              strstr(line, "From: <sip:") || strstr(line, "To: <sip:")))
+        /* Only our own identity: P-Associated-Uri (ims_rrm logs that spelling) and the reginfo
+           aor. From/To carry the other party on incoming calls and reginfo <uri> holds contact
+           IPs, both seen poisoning learned-domains on Spark NZ. */
+        if (!(strstr(line, "P-Associated-URI") || strstr(line, "P-Associated-Uri") ||
+              strstr(line, "aor=\"sip:")))
             continue;
         if (!domain_from_line(line, cand, sizeof(cand), &is_3gpp))
             continue;

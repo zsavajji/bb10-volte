@@ -64,10 +64,22 @@ static void test_learned_domain(void)
     /* Only an IMSI domain: used as the fallback, so the toggle works on carriers whose
        IMPU lives in ims.mnc...3gppnetwork.org. Anonymous is still skipped. */
     assert(volte_settings_parse_learned_domain(
-               "From: <sip:262011234567890@ims.mnc001.mcc262.3gppnetwork.org>\n"
-               "From: <sip:anonymous@anonymous.invalid>\n",
+               "P-Associated-Uri: <sip:262011234567890@ims.mnc001.mcc262.3gppnetwork.org>\n"
+               "P-Associated-Uri: <sip:anonymous@anonymous.invalid>\n",
                out, sizeof(out)) == 1);
     assert(strcmp(out, "ims.mnc001.mcc262.3gppnetwork.org") == 0);
+
+    /* Spark NZ (rachel-2/3): reginfo contact IPs and a One NZ caller's From/To must not
+       win over our own aor / P-Associated-Uri. */
+    assert(volte_settings_parse_learned_domain(
+               "<uri>sip:+6421@10.212.31.53:5060;transport=tcp</uri>\n"
+               "From: <sip:+6421=x@vodafone.co.nz;user=phone>;tag=a\n"
+               "To: <sip:+6427@vodafone.co.nz>\n"
+               "<registration aor=\"sip:5300512@ims.mnc005.mcc530.3gppnetwork.org\" id=\"1\">\n",
+               out, sizeof(out)) == 1);
+    assert(strcmp(out, "ims.mnc005.mcc530.3gppnetwork.org") == 0);
+    assert(volte_settings_parse_learned_domain("From: <sip:+6421@vodafone.co.nz>\n", out,
+                                               sizeof(out)) == 0);
     assert(volte_settings_parse_learned_domain("", out, sizeof(out)) == 0);
     assert(volte_settings_parse_learned_domain(NULL, out, sizeof(out)) == 0);
 }

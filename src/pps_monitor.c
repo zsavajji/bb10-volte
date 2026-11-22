@@ -128,6 +128,7 @@ static void *detailed_pps_monitor_thread(void *arg)
 
         sync_voice_flag(1);
         check_ims_health(&was_ready);
+        check_ims_rrm_stuck();
 
         /* PPS changes wake this at once; the timeout only drives the periodic checks.
            Poll each second only while waiting for IMS, so STATS_OK times recovery. The

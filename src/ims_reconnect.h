@@ -9,5 +9,7 @@ int reconnect_ims_with_backoff(void);
    even if an earlier failure this run already spent it. */
 void ims_reconnect_reset_radio_budget(void);
 void check_ims_health(int *was_ready);
+/* Kills ims_rrm when its main thread is stuck joining a thread (hung call teardown). */
+void check_ims_rrm_stuck(void);
 
 #endif /* IMS_RECONNECT_H */

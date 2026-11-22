@@ -31,8 +31,9 @@ enum
 typedef struct
 {
     size_t off;
-    unsigned char from[2];
-    unsigned char to[2];
+    size_t len; /* bytes at off, at most 8 */
+    unsigned char from[8];
+    unsigned char to[8];
     int use;
 } patch_t;
 
@@ -40,18 +41,35 @@ static const patch_t patches[] = {
     /* SDP parser: an e= line it can't parse aborted the whole answer and hung up the call
        (Telus sends e=imsstirshaken@telus.com, valid per RFC 4566).
        `cbnz r0` becomes `b`, so the line is skipped. */
-    {0x2086ae, {0x68, 0xb9}, {0x0d, 0xe0}, PATCH_ALWAYS},
+    {0x2086ae, 2, {0x68, 0xb9}, {0x0d, 0xe0}, PATCH_ALWAYS},
     /* Remote numbers without a '+' were shown as user@host (Viettel national format).
        `beq` becomes `nop`, so the user part is always used. */
-    {0xd9ffa, {0x08, 0xd0}, {0x00, 0xbf}, PATCH_ALWAYS},
+    {0xd9ffa, 2, {0x08, 0xd0}, {0x00, 0xbf}, PATCH_ALWAYS},
     /* The SDP answer carried our own AMR/AMR-WB mode-set instead of the offered one.
        Telus offers mode-set=7 in an UPDATE and rejects 0,2,4,7 with 406, killing the call.
        ims_rrm can copy the offered mode-set, gated on AMR[WB].CopyRemoteModeSet, but only
        the '3GPP' scheme sets those to 1, and onMobileTechnologyChanged renames an unknown
        scheme ('3GPP' included) to 'Vodafone' first, so the gate always read its default 0.
        `movs r1, #0` becomes `movs r1, #1`: the default for AMR-WB, then AMR. */
-    {0x24c6d8, {0x00, 0x21}, {0x01, 0x21}, PATCH_ALWAYS},
-    {0x24c700, {0x00, 0x21}, {0x01, 0x21}, PATCH_ALWAYS},
+    {0x24c6d8, 2, {0x00, 0x21}, {0x01, 0x21}, PATCH_ALWAYS},
+    {0x24c700, 2, {0x00, 0x21}, {0x01, 0x21}, PATCH_ALWAYS},
+    /* Incoming calls with no audio either way (MegaFon, Passport). Before answer a session
+       drops RTP while its ignore flag (MediaSession +0x5c0, setIgnoreRtpMedia at 0x1b1e58) is
+       set, but that only happens once our 183 is PRACKed. An RTP packet arriving earlier made
+       onPacket (0x1e0636) open the speaker while ringing, so at answer the mic opened second,
+       the voice path stayed dead, and the mic thread's read later blocked hangup forever.
+       In the session constructor's MT-INVITE-with-preconditions branch (two copies of the
+       constructor; Require and Supported each), the "log MT INVITE has ..." check becomes
+       `movs r0, #1; strb.w r0, [r4, #0x5c0]; b.n <after the log>`: the flag starts set, and
+       answering clears it as before. Only that log line is lost. */
+    {0x1b2576, 8, {0x00, 0xf0, 0x06, 0xfb, 0x00, 0x28, 0x2e, 0xd0},
+     {0x01, 0x20, 0x84, 0xf8, 0xc0, 0x05, 0x2e, 0xe0}, PATCH_ALWAYS},
+    {0x1b25bc, 8, {0x00, 0xf0, 0xe3, 0xfa, 0x60, 0xb1, 0x16, 0xa9},
+     {0x01, 0x20, 0x84, 0xf8, 0xc0, 0x05, 0x0b, 0xe0}, PATCH_ALWAYS},
+    {0x1b2956, 8, {0x00, 0xf0, 0x16, 0xf9, 0x00, 0x28, 0x2e, 0xd0},
+     {0x01, 0x20, 0x84, 0xf8, 0xc0, 0x05, 0x2e, 0xe0}, PATCH_ALWAYS},
+    {0x1b299c, 8, {0x00, 0xf0, 0xf3, 0xf8, 0x60, 0xb1, 0x14, 0xa9},
+     {0x01, 0x20, 0x84, 0xf8, 0xc0, 0x05, 0x0b, 0xe0}, PATCH_ALWAYS},
     /* SDP b=RR/b=RS. Every SDP says b=RS:0 b=RR:0 (RTCP off); Telekom DE ends calls with
        503 (1:223) as soon as it sees our SDP, and its own offers carry b=RS:600 b=RR:2000.
        calcRtcpBandwidth (0x1d9ac8) first checks the RTCP period at this+0x608 and writes
@@ -60,11 +78,11 @@ static const patch_t patches[] = {
        `ble` becomes `nop`, so the scheme-3GPP formula always runs: RR = 3.75% and RS = 1.25%
        of AudioBandwidth * 1000. The non-3GPP branch divides by the period, so this stays
        per carrier (data/rtcp-bw-<id>), on carriers known to use scheme 3GPP. */
-    {0x1d9b16, {0x55, 0xdd}, {0x00, 0xbf}, PATCH_RTCP},
+    {0x1d9b16, 2, {0x55, 0xdd}, {0x00, 0xbf}, PATCH_RTCP},
     /* The formula reads "Updated.MediaDialog.AudioBandwidth", 0 at offer time. The literal
        read at 0x1d9b6e is moved 8 bytes on, to the string's own suffix
        "MediaDialog.AudioBandwidth" (41 from startup), giving b=RR:1537 b=RS:512. */
-    {0x1d9c1c, {0xe7, 0x15}, {0xef, 0x15}, PATCH_RTCP},
+    {0x1d9c1c, 2, {0xe7, 0x15}, {0xef, 0x15}, PATCH_RTCP},
     /* Per-carrier home domain. The setter (0x8d0ea) keeps the domain in the base slot +0x300
        with its source; while that source is 9 (IMSI/IMPU-derived) or 2 (@ims
        Home_network_domain_name), it only accepts a new value from source 7 or 9, so the
@@ -72,12 +90,12 @@ static const patch_t patches[] = {
        accepted pair is now 7 or 2, so the config replaces the IMSI domain whichever comes
        first and the IMSI domain can't take it back. The value stays in +0x300 with the stock
        write, so every reader agrees (the dial getter, the HomeDomain dump, registration). */
-    {0x8d176, {0x09, 0x0e}, {0x02, 0x0e}, PATCH_HOME},
+    {0x8d176, 2, {0x09, 0x0e}, {0x02, 0x0e}, PATCH_HOME},
     /* 2.34-2.37 moved source 2 into the override slot +0x320 as source 7 instead. That left
        +0x300 empty, which code reading it directly can't handle: CoopVoce logged
        `HomeDomain[0]:` and looped on `route: INVALID to CELL` with no REGISTER. */
-    {0x8d218, {0x07, 0x2c}, {0x02, 0x2c}, PATCH_RETIRED},
-    {0x8d220, {0x22, 0x46}, {0x07, 0x22}, PATCH_RETIRED},
+    {0x8d218, 2, {0x07, 0x2c}, {0x02, 0x2c}, PATCH_RETIRED},
+    {0x8d220, 2, {0x22, 0x46}, {0x07, 0x22}, PATCH_RETIRED},
 };
 
 #define PATCH_COUNT (sizeof(patches) / sizeof(patches[0]))
@@ -98,9 +116,9 @@ int ims_patch_buffer(unsigned char *buf, size_t len)
 
     for (i = 0; i < PATCH_COUNT; i++)
     {
-        if (patches[i].off + 2 > len ||
-            (memcmp(buf + patches[i].off, patches[i].from, 2) != 0 &&
-             memcmp(buf + patches[i].off, patches[i].to, 2) != 0))
+        if (patches[i].off + patches[i].len > len ||
+            (memcmp(buf + patches[i].off, patches[i].from, patches[i].len) != 0 &&
+             memcmp(buf + patches[i].off, patches[i].to, patches[i].len) != 0))
             return -1;
     }
 
@@ -110,10 +128,10 @@ int ims_patch_buffer(unsigned char *buf, size_t len)
         const unsigned char *target = want_to ? patches[i].to : patches[i].from;
         const unsigned char *other = want_to ? patches[i].from : patches[i].to;
 
-        if (memcmp(buf + patches[i].off, target, 2) != 0 &&
-            memcmp(buf + patches[i].off, other, 2) == 0)
+        if (memcmp(buf + patches[i].off, target, patches[i].len) != 0 &&
+            memcmp(buf + patches[i].off, other, patches[i].len) == 0)
         {
-            memcpy(buf + patches[i].off, target, 2);
+            memcpy(buf + patches[i].off, target, patches[i].len);
             changed = 1;
         }
     }

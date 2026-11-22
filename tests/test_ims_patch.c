@@ -40,7 +40,7 @@ int pathmgr_symlink(const char *path, const char *symlink)
 
 static void put(unsigned char *buf, size_t i, int to)
 {
-    memcpy(buf + patches[i].off, to ? patches[i].to : patches[i].from, 2);
+    memcpy(buf + patches[i].off, to ? patches[i].to : patches[i].from, patches[i].len);
 }
 
 static void check_buffer(void)
@@ -75,6 +75,7 @@ static void check_buffer(void)
     assert(memcmp(buf + 0xd9ffa, "\x00\xbf", 2) == 0);
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
     assert(memcmp(buf + 0x24c700, "\x01\x21", 2) == 0);
+    assert(memcmp(buf + 0x1b2956, "\x01\x20\x84\xf8\xc0\x05\x2e\xe0", 8) == 0);
 
     /* Again: already patched, nothing changes */
     memcpy(copy, buf, SIZE);
@@ -87,7 +88,7 @@ static void check_buffer(void)
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
         assert(memcmp(buf + patches[i].off,
-                      patches[i].use == PATCH_RETIRED ? patches[i].from : patches[i].to, 2) == 0);
+                      patches[i].use == PATCH_RETIRED ? patches[i].from : patches[i].to, patches[i].len) == 0);
 
     free(buf);
     free(copy);
@@ -140,7 +141,7 @@ static void check_real_binary(void)
     assert(len == IMS_RRM_SIZE);
     self = malloc(len);
     memcpy(self, patched, len);
-    memcpy(self + patches[1].off, patches[1].from, 2);
+    memcpy(self + patches[1].off, patches[1].from, patches[1].len);
     spit("build/ims_rrm_self", self, len);
     assert(ims_patch_file("build/ims_rrm_self", "build/ims_rrm_self") == 1);
     free(self);
@@ -160,7 +161,7 @@ static void check_real_binary(void)
     assert(len == IMS_RRM_SIZE && other[0x1000] == (unsigned char)(stock[0x1000] ^ 0xff));
     for (size_t i = 0; i < COUNT; i++)
         assert(memcmp(other + patches[i].off, patch_wanted(i) ? patches[i].to : patches[i].from,
-                      2) == 0);
+                      patches[i].len) == 0);
     free(other);
     free(stock);
     free(patched);
@@ -192,7 +193,7 @@ static void check_home_toggle(void)
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
         assert(memcmp(buf + patches[i].off,
-                      patches[i].use == PATCH_ALWAYS ? patches[i].to : patches[i].from, 2) == 0);
+                      patches[i].use == PATCH_ALWAYS ? patches[i].to : patches[i].from, patches[i].len) == 0);
 
     /* Already in the off state: stable. */
     assert(ims_patch_buffer(buf, SIZE) == 0);
@@ -202,7 +203,7 @@ static void check_home_toggle(void)
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
         assert(memcmp(buf + patches[i].off,
-                      patches[i].use == PATCH_RETIRED ? patches[i].from : patches[i].to, 2) == 0);
+                      patches[i].use == PATCH_RETIRED ? patches[i].from : patches[i].to, patches[i].len) == 0);
     assert(memcmp(buf + 0x8d176, "\x02\x0e", 2) == 0);
     assert(memcmp(buf + 0x1d9c1c, "\xef\x15", 2) == 0);
     assert(memcmp(buf + 0x1d9b16, "\x00\xbf", 2) == 0);

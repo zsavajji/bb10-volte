@@ -78,6 +78,10 @@ save_fields /pps/services/phone/public/status \
     uname -a
     echo "--- processes"
     pidin arg | grep -E '[i]ms_manager|[i]ms_rrm'
+    echo "--- ims_rrm threads"
+    pidin -p ims_rrm
+    echo "--- all processes (to name the pids in Blocked)"
+    pidin -f an
     echo "--- /var/tmp/bb10-volte"
     ls -l /var/tmp/bb10-volte
 } 2>&1 | scrub > "$OUT/system.txt"

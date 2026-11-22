@@ -61,6 +61,7 @@ dkms.conf
 /volte.zip
 /pkg/data/volte-debug.sh
 /build/
+version-history/
 
 # Local notes, tester logs and release zips
 .DS_Store

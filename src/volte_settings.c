@@ -59,6 +59,7 @@ typedef struct
 static const knob_t g_knobs[] = {
     {"force-ims-voice", 0}, /* keep the VoPS bit set while IMS is registered (voice_flag.c) */
     {"rtcp-bw", 1},         /* non-zero SDP b=RS/b=RR, ims_patch.c PATCH_RTCP */
+    {"no-cs", 1},           /* no 2G or 3G here: no CS redial of a VoLTE call (ims_control.c) */
 };
 #define KNOB_COUNT (sizeof(g_knobs) / sizeof(g_knobs[0]))
 
@@ -637,8 +638,9 @@ static void apply_knob(char *spec)
         write_status("idle", "No change");
         return;
     }
-    /* Checked before anything changes: the flag also decides how ims_rrm is patched. */
-    if (strcmp(k->name, "rtcp-bw") == 0 && call_active())
+    /* Checked before anything changes: these two restart IMS, and rtcp-bw also decides how
+       ims_rrm is patched. */
+    if (strcmp(k->name, "force-ims-voice") != 0 && call_active())
     {
         write_status("error", "A call is in progress; try again");
         return;
@@ -659,8 +661,21 @@ static void apply_knob(char *spec)
         return;
     }
 
-    /* rtcp-bw: ims_rrm_binary() patches ims_rrm on each start from this flag. */
-    g_ims_patch_rtcp_bw = on;
+    if (strcmp(k->name, "rtcp-bw") == 0)
+    {
+        /* ims_rrm_binary() patches ims_rrm on each start from this flag. */
+        g_ims_patch_rtcp_bw = on;
+    }
+    else
+    {
+        /* no-cs: write_dca_configs() reads the flag file, ims_rrm reads the keys when it starts. */
+        write_dca_configs();
+        if (push_dca_configs() != 0)
+        {
+            write_status("error", "Could not apply the setting");
+            return;
+        }
+    }
     if (volte_settings_voice_off())
     {
         write_status("idle", "Saved; applies when VoLTE is on");

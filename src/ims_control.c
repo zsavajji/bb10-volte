@@ -1,5 +1,6 @@
 #include "ims_control.h"
 #include "ims_patch.h"
+#include "carrier_apply.h"
 #include "sys_utils.h"
 #include "ims_carrier_config.h"
 #include "carrier_lookup.h"
@@ -172,6 +173,12 @@ void write_dca_configs(void)
         LOG_VERBOSE("DIAL_MODE: tel");
     }
 
+    /* A network with no 2G or 3G (data/no-cs-<id>) has nothing to redial on: the CS attempt
+       takes the phone off LTE and drops the IMS registration, and the call fails anyway. The
+       keys are written with their off values, since a key left out may keep its old value in
+       PPS. ims_rrm's startCsfbTimer() starts no timer for a value of 0 or less. */
+    int no_cs = carrier_flag_set("no-cs");
+
     char ims_cfg[2048];
     snprintf(ims_cfg, sizeof(ims_cfg),
              "@ims\n"
@@ -189,10 +196,10 @@ void write_dca_configs(void)
                 PPS DB). They let ims_rrm hand a VoLTE call the network refuses (SilentRedial)
                 or doesn't answer in time (SIP_Timer_CSFB) back to the phone service to redial
                 over CS (3G or 2G). Which error codes trigger the redial is not verified yet. */
-             "SilentRedial:b:true\n"
-             "SIP_Timer_CSFB:n:6\n"
+             "SilentRedial:b:%s\n"
+             "SIP_Timer_CSFB:n:%d\n"
              "%s",
-             dial_cfg);
+             no_cs ? "false" : "true", no_cs ? 0 : 6, dial_cfg);
 
     /* REGISTER is about 1900 bytes. Some network routes drop it as fragmented UDP, so
        large messages go over TCP. A data/sip-udp file keeps everything on UDP, to test

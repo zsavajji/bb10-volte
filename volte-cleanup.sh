@@ -1,13 +1,16 @@
 #!/bin/sh
-# Clears what can get in the way of a clean VoLTE install. Run as root:
+# Takes the phone back to stock, or clears what can get in the way of a clean VoLTE install. Run as root:
 #   cat volte-cleanup.sh | sh             shows what it would do and changes nothing
 #   cat volte-cleanup.sh | sh -s apply    does it, keeping a copy of what it removes
 #   (not "sh volte-cleanup.sh": the shell refuses script files on untrusted paths)
-# After apply: reboot, install volte.zip with /var/rootdata/installer, reboot again.
+# After apply: reboot. To install again: then install volte.zip with /var/rootdata/installer, reboot again.
+# After the reboot ims_rrm still runs: stock starts it on every phone, and with the stock settings
+# it stays idle and calls use 3G or 2G.
 #
 # Removes: running ims_manager daemons, /var/addons/volte, any other addon carrying this addon's
 # files, /var/rootdata/volte, the cdsc_xml override, /var/ims/carrier/imsconfig_*.xml newer than
-# the OS build, and old runtime logs. It never removes stock files.
+# the OS build, and old runtime logs. It never removes stock files. It writes the stock content back
+# into the /var/dca/sources files the daemon changes (IMS and radio settings).
 # Also removes the third-party bb10-volte-vn addon and everything it leaves, because its boot script
 # deletes /var/addons/volte. If its service is installed, its own uninstall runs first, since only
 # that service's journal holds the IMS settings and voice policy it replaced.
@@ -16,10 +19,9 @@
 # ims_rrm reads and saves imsconfig_<carrier id>.xml, and imsconfig_user.xml can override the SIM's
 # identities. It may write them again later, starting from the current settings.
 #
-# Leaves alone: other addons, /var/dca/sources, and any bb10-volte-vn zip in the shared folders, which
-# is only listed: reinstalling it would remove this addon again. The daemon overwrites the stock DCA files with
-# no backup and rewrites them when it applies its config, so this is not an uninstaller: it does
-# not bring back the stock IMS settings.
+# Leaves alone: other addons, the rest of /var/dca/sources, and any bb10-volte-vn zip in the shared
+# folders, which is only listed: reinstalling it would remove this addon again. Not undone: the
+# modem's own copy of the voice settings (see "IMS settings" below).
 
 # Some root shells can't run grep from their own PATH, and a failed grep would read as "nothing found".
 PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:$PATH
@@ -198,6 +200,59 @@ else
     fi
 fi
 
+# The daemon writes these DCA sources with no backup. Their stock content is the same on every
+# phone, since there is one rooted OS build (read on a clean Q10): headers only, and omadm's file
+# empty, as stock omadm clears it at every boot. The modem keeps its NV copy of the radio_common
+# keys, since the radio service only writes a key that is present.
+echo "--- IMS settings"
+DCA=/var/dca/sources
+CPC=services/carrier_config/radio_common/cellular_protocol_configuration
+DCA_CHANGED=0
+restore_stock() {
+    # A file stock does not have is not ours to create.
+    [ -f "$1" ] || return
+    [ "$(cat "$1")" = "$2" ] && return
+    if [ "$MODE" != apply ]; then
+        echo "would restore to stock: $1"
+        return
+    fi
+    if [ -f "$1" ] && { ! mkdir -p "$BACKUP${1%/*}" || ! cp "$1" "$BACKUP$1"; }; then
+        echo "could not back up $1, so it was left as it is"
+        FAILED=1
+        return
+    fi
+    # Writing into the file keeps its stock owner and mode. Only shell builtins here: the phone
+    # lacks some commands, and a missing one still truncates the file its redirection opened.
+    if [ -n "$2" ]; then echo "$2" > "$1"; else : > "$1"; fi && DCA_CHANGED=1 &&
+        echo "restored to stock: $1" || { echo "could not restore $1"; FAILED=1; }
+}
+restore_stock $DCA/ims/services/carrier_config/ims/ims @ims
+restore_stock $DCA/ims/services/carrier_config/ims/ir92 @ir92
+restore_stock $DCA/test/services/carrier_config/radio_qct/ims @ims
+for src in ims ims_defaults test; do
+    restore_stock $DCA/$src/$CPC @cellular_protocol_configuration
+done
+restore_stock $DCA/omadm/$CPC ""
+# dca copies the sources into /pps, where ims_rrm and the radio read them.
+if [ "$DCA_CHANGED" = 1 ]; then
+    if dca -s -a /pps >/dev/null 2>&1 && ! grep -q '^IMS_always_on' /pps/services/carrier_config/ims/ims; then
+        echo "loaded into /pps"
+    else
+        echo "/pps still has the VoLTE settings: they go after a reboot"
+    fi
+fi
+# Stock has no escreens/config object at all.
+if grep -q '^voice_domain_preference_EUTRAN_override' /pps/services/escreens/config 2>/dev/null; then
+    if [ "$MODE" != apply ]; then
+        echo "would clear voice_domain_preference_EUTRAN_override"
+    elif echo "-voice_domain_preference_EUTRAN_override" >> /pps/services/escreens/config; then
+        echo "cleared voice_domain_preference_EUTRAN_override"
+    else
+        echo "could not clear voice_domain_preference_EUTRAN_override"
+        FAILED=1
+    fi
+fi
+
 echo "--- addons"
 for dir in /var/addons/*; do
     [ -d "$dir" ] || continue
@@ -265,4 +320,5 @@ fi
 
 echo "Done. Copies are in $BACKUP"
 echo "They can hold APN logins and SIM identities: do not send them to anyone as they are."
-echo "Next: reboot, run /var/rootdata/installer /path/to/volte.zip and keep its output, reboot again."
+echo "Next: reboot. That ends the patched ims_rrm; the one stock starts after it is normal."
+echo "To install VoLTE again after that reboot: run /var/rootdata/installer /path/to/volte.zip, keep its output, reboot again."

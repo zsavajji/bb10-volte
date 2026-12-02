@@ -41,6 +41,7 @@ make_phone() {
     mkdir -p "$R/var/dca/sources/ims/services/carrier_config/ims"
     : > "$R/var/ims/carrier/imsconfig_default.xml"
     : > "$R/var/dca/sources/ims/services/carrier_config/ims/emergency"
+    { echo '@ims'; echo 'IMS_always_on:b:true'; } > "$R/var/dca/sources/ims/services/carrier_config/ims/ims"
     touch -t 201802211054 "$R/var/ims/carrier/imsconfig_default.xml" \
         "$R/var/dca/sources/ims/services/carrier_config/ims/emergency"
     {
@@ -55,6 +56,9 @@ start_daemon() {
 }
 
 snapshot() { (cd "$R" && find var pps accounts | LC_ALL=C sort; cat pps/services/cds/cnice/status_persistent); }
+
+# The phone's shell has no printf, and a missing command still truncates its redirect target.
+check 'no printf in the script' '! grep -q "printf" "$SCRIPT"'
 
 run() { "$SH" -s "$@" < "$R/cleanup.sh" > "$R/out.txt" 2>&1; }
 
@@ -128,6 +132,9 @@ check 'unrelated addon kept' '[ -f "$R/var/addons/keys/MANIFEST" ]'
 check 'addon mentioning IMS kept and flagged' '[ -f "$R/var/addons/ims-tool/init/start.sh" ] && grep -q "ims-tool: kept, but" "$R/out.txt"'
 check 'installer kept' '[ -x "$R/var/rootdata/installer" ]'
 check 'DCA files kept' '[ -f "$R/var/dca/sources/ims/ir92" ]'
+check 'IMS settings back to stock' '[ "$(cat "$R/var/dca/sources/ims/services/carrier_config/ims/ims")" = "@ims" ]'
+check 'IMS settings backed up' 'grep -q IMS_always_on "$copy$R/var/dca/sources/ims/services/carrier_config/ims/ims"'
+check 'missing stock file not created' '[ ! -e "$R/var/dca/sources/test" ]'
 check 'imsconfig files removed' '[ ! -e "$R/var/ims/carrier/imsconfig_182.xml" ] && [ ! -e "$R/var/ims/carrier/imsconfig_-01.xml" ] && [ ! -e "$R/var/ims/carrier/imsconfig_user.xml" ]'
 check 'imsconfig files backed up' '[ -f "$copy$R/var/ims/carrier/imsconfig_-01.xml" ] && [ -f "$copy$R/var/ims/carrier/imsconfig_user.xml" ]'
 check 'other files in that folder kept' '[ -f "$R/var/ims/carrier/contacts-not-ours" ]'

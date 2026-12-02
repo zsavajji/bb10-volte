@@ -31,9 +31,9 @@ enum
 typedef struct
 {
     size_t off;
-    size_t len; /* bytes at off, at most 8 */
-    unsigned char from[8];
-    unsigned char to[8];
+    size_t len; /* bytes at off, at most 16 */
+    unsigned char from[16];
+    unsigned char to[16];
     int use;
 } patch_t;
 
@@ -70,6 +70,18 @@ static const patch_t patches[] = {
      {0x01, 0x20, 0x84, 0xf8, 0xc0, 0x05, 0x2e, 0xe0}, PATCH_ALWAYS},
     {0x1b299c, 8, {0x00, 0xf0, 0xf3, 0xf8, 0x60, 0xb1, 0x14, 0xa9},
      {0x01, 0x20, 0x84, 0xf8, 0xc0, 0x05, 0x0b, 0xe0}, PATCH_ALWAYS},
+    /* Incoming calls rejected as busy (Beeline). sendEarlyProgressMessage (0x1a4fc4) alerts
+       the phone on every 180 it sends. Beeline sends a precondition UPDATE after our first
+       180, handleOffer answers "Precondition filled, sending 180", and the second alert makes
+       the phone service see a second incoming call and reject it: 486 for the whole call.
+       The alert's log check becomes `ldrb.w r3, [r4, #0xa61]; cbnz r3, <"NOT calling Alert
+       User" log>; movs r3, #1; strb.w r3, [r4, #0xa61]; b.n <alert>`. +0xa61 is the dialog's
+       got180Ringing, set by handlePEM only on a received 180 (outgoing calls), so on an
+       incoming call it now means "already alerted". Only the "Alert User" log line is lost.
+       ponytail: onDialogRequest clears +0xa61 after each SDP request in state 11, so a
+       second network UPDATE would alert again; needs a byte nothing else clears. */
+    {0x1a5460, 14, {0x06, 0xf0, 0xfb, 0xfc, 0x70, 0xb1, 0x4a, 0xa9, 0x08, 0x23, 0xdf, 0xf8, 0xd8, 0x25},
+     {0x94, 0xf8, 0x61, 0x3a, 0xb3, 0xb9, 0x01, 0x23, 0x84, 0xf8, 0x61, 0x3a, 0x0a, 0xe0}, PATCH_ALWAYS},
     /* SDP b=RR/b=RS. Every SDP says b=RS:0 b=RR:0 (RTCP off); Telekom DE ends calls with
        503 (1:223) as soon as it sees our SDP, and its own offers carry b=RS:600 b=RR:2000.
        calcRtcpBandwidth (0x1d9ac8) first checks the RTCP period at this+0x608 and writes

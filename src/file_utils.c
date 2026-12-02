@@ -59,6 +59,44 @@ int write_file(const char *path, const char *content, mode_t mode)
     return 0;
 }
 
+/* For folders other apps can write (shared documents): never write through a name they may have
+   planted. The temp name is created fresh (O_EXCL fails on any symlink or hard link left there)
+   and rename() replaces whatever the final name was, not what it points to. */
+int write_file_replace(const char *path, const char *content, mode_t mode)
+{
+    char tmp[PATH_MAX];
+    size_t len, written = 0;
+    int fd;
+
+    if (!path || !content || snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp))
+        return -1;
+    unlink(tmp);
+    fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode ? mode : 0644);
+    if (fd < 0)
+        return -1;
+    len = strlen(content);
+    while (written < len)
+    {
+        ssize_t res = write(fd, content + written, len - written);
+        if (res < 0 && errno == EINTR)
+            continue;
+        if (res < 0)
+        {
+            close(fd);
+            unlink(tmp);
+            return -1;
+        }
+        written += (size_t)res;
+    }
+    close(fd);
+    if (rename(tmp, path) != 0)
+    {
+        unlink(tmp);
+        return -1;
+    }
+    return 0;
+}
+
 int append_file(const char *path, const char *content)
 {
     if (!path || !content)

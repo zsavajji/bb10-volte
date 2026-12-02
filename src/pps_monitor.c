@@ -6,6 +6,8 @@
 #include "ims_control.h"
 #include "ims_reconnect.h"
 #include "ims_routes.h"
+#include "mobile_dns.h"
+#include "data_reattach.h"
 #include "system_state.h"
 #include "voice_flag.h"
 #include "volte_settings.h"
@@ -130,6 +132,8 @@ static void *detailed_pps_monitor_thread(void *arg)
         sync_voice_flag(1);
         check_ims_health(&was_ready);
         check_ims_rrm_stuck();
+        mobile_dns_check();
+        data_reattach_check();
 
         /* PPS changes wake this at once; the timeout only drives the periodic checks.
            Poll each second only while waiting for IMS, so STATS_OK times recovery. The

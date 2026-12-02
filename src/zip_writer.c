@@ -2,6 +2,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -123,8 +124,17 @@ int zip_directory(const char *dir, const char *zip_path)
     if (!d)
         return -1;
 
+    /* The zip lands in the shared documents folder, which other apps can write: create the
+       temp file fresh so a symlink or hard link planted under its name is never written
+       through, then rename() over the final name. */
     snprintf(tmp, sizeof(tmp), "%s.tmp", zip_path);
-    out = fopen(tmp, "wb");
+    unlink(tmp);
+    {
+        int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+        out = fd >= 0 ? fdopen(fd, "wb") : NULL;
+        if (!out && fd >= 0)
+            close(fd);
+    }
     if (!out)
     {
         closedir(d);

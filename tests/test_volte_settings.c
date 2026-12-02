@@ -8,6 +8,7 @@
 
 #include "volte_settings_parse.h"
 #include "zip_writer.h"
+#include "file_utils.h"
 
 static void test_request(void)
 {
@@ -32,6 +33,23 @@ static void test_request(void)
                                         sizeof(knob), action, sizeof(action)) == 1);
     assert(strcmp(knob, "rtcp-bw:1") == 0);
     assert(strcmp(mode, "") == 0);
+
+    /* The DNS knob carries its setting; the daemon's knob buffer is 96 bytes. */
+    {
+        char dns[96];
+        const char *longest = "dns:manual,255.255.255.254,255.255.255.253";
+        char text[160];
+
+        assert(volte_settings_parse_request("knob=dns:manual,1.1.1.1,9.9.9.9\nrequest=6\n", mode,
+                                            sizeof(mode), request, sizeof(request), &refresh,
+                                            &debug, dns, sizeof(dns), action, sizeof(action)) == 1);
+        assert(strcmp(dns, "dns:manual,1.1.1.1,9.9.9.9") == 0);
+        snprintf(text, sizeof(text), "knob=%s\nrequest=6\n", longest);
+        assert(volte_settings_parse_request(text, mode, sizeof(mode), request, sizeof(request),
+                                            &refresh, &debug, dns, sizeof(dns), action,
+                                            sizeof(action)) == 1);
+        assert(strcmp(dns, longest) == 0);
+    }
 
     assert(volte_settings_parse_request("action=fetch\nrequest=9\n", mode, sizeof(mode), request,
                                         sizeof(request), &refresh, &debug, knob, sizeof(knob),
@@ -260,8 +278,23 @@ static void test_zip(void)
     assert(f && fputs("world", f) >= 0);
     fclose(f);
 
+    /* A link planted under the temp name (another app in the shared folder) is replaced, never
+       written through. */
+    {
+        char tmpname[64];
+        snprintf(tmpname, sizeof(tmpname), "%s.tmp", zip);
+        unlink(tmpname);
+        f = fopen("/tmp/volte-zip-victim", "w");
+        assert(f && fputs("keep", f) >= 0);
+        fclose(f);
+        assert(symlink("/tmp/volte-zip-victim", tmpname) == 0);
+    }
     unlink(zip);
     assert(zip_directory(dir, zip) == 0);
+    f = fopen("/tmp/volte-zip-victim", "r");
+    assert(f && fread(buf, 1, sizeof(buf), f) == 4 && memcmp(buf, "keep", 4) == 0);
+    fclose(f);
+    unlink("/tmp/volte-zip-victim");
 
     f = fopen(zip, "rb");
     assert(f);
@@ -290,6 +323,29 @@ static void test_zip(void)
     rmdir(dir);
 }
 
+/* Status file in the shared folder: a symlink or hard link at the final or temp name is never
+   written through. */
+static void test_write_replace(void)
+{
+    const char *victim = "/tmp/volte-status-victim", *status = "/tmp/volte-status-test",
+               *tmp = "/tmp/volte-status-test.tmp";
+    char buf[64];
+    struct stat st;
+
+    unlink(status);
+    unlink(tmp);
+    assert(write_file(victim, "keep", 0644) == 0);
+    assert(symlink(victim, status) == 0);
+    assert(link(victim, tmp) == 0);
+    assert(write_file_replace(status, "state=idle\n", 0644) == 0);
+    assert(read_file(victim, buf, sizeof(buf)) == 4 && strcmp(buf, "keep") == 0);
+    assert(lstat(status, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1);
+    assert(read_file(status, buf, sizeof(buf)) > 0 && strcmp(buf, "state=idle\n") == 0);
+    assert(access(tmp, F_OK) != 0);
+    unlink(status);
+    unlink(victim);
+}
+
 int main(void)
 {
     test_request();
@@ -299,6 +355,7 @@ int main(void)
     test_auto();
     test_apn();
     test_zip();
+    test_write_replace();
     printf("test_volte_settings: OK\n");
     return 0;
 }

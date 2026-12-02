@@ -15,15 +15,23 @@
 #include "ims_patch.h"
 #include "voice_flag.h"
 #include "log_utils.h"
+#include "mobile_dns.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <glob.h>
+#include <sys/stat.h>
 
 #define DOCS_DIR "/accounts/1000/shared/documents"
-#define REQUEST_PATH DOCS_DIR "/volte-domain.request"
+/* The app writes its requests in its own sandbox: only the app (uid/gid of its install) and root
+   can write there. The shared documents folder is open to every app with access_shared, so a
+   request read from it could come from any app. The sandbox name ends in a signing-dependent
+   suffix, hence the glob. */
+#define REQUEST_GLOB "/accounts/1000/appdata/com.zsavajji.voltedomain.*/data/volte-domain.request"
+#define OLD_REQUEST_PATH DOCS_DIR "/volte-domain.request" /* where older apps wrote it */
 #define STATUS_PATH DOCS_DIR "/volte-domain.status"
 #define PHONE_STATUS "/pps/services/phone/public/status"
 #define DEBUG_OUT "/var/tmp/volte-debug-bundle"
@@ -60,6 +68,7 @@ static const knob_t g_knobs[] = {
     {"force-ims-voice", 0}, /* keep the VoPS bit set while IMS is registered (voice_flag.c) */
     {"rtcp-bw", 1},         /* non-zero SDP b=RS/b=RR, ims_patch.c PATCH_RTCP */
     {"no-cs", 1},           /* no 2G or 3G here: no CS redial of a VoLTE call (ims_control.c) */
+    {"data-reattach", 0},   /* power-cycle the radio when the network detaches mobile data (data_reattach.c) */
     {"ims-without-data", 0}, /* IMS stays up with Mobile Data off (system_state.c, carrier_profile.c) */
 };
 #define KNOB_COUNT (sizeof(g_knobs) / sizeof(g_knobs[0]))
@@ -208,6 +217,33 @@ static void load_auto(const char *tok)
         snprintf(g_failed, sizeof(g_failed), "%s", tok + 5);
 }
 
+/* The newest request file if more than one install of the app exists, -1 if none. */
+static int read_request(char *text, size_t len)
+{
+    glob_t g;
+    const char *newest = NULL;
+    time_t newest_mtime = 0;
+    size_t i;
+    int r = -1;
+
+    if (glob(REQUEST_GLOB, 0, NULL, &g) != 0)
+        return -1;
+    for (i = 0; i < g.gl_pathc; i++)
+    {
+        struct stat st;
+        if (lstat(g.gl_pathv[i], &st) == 0 && S_ISREG(st.st_mode) &&
+            (!newest || st.st_mtime > newest_mtime))
+        {
+            newest = g.gl_pathv[i];
+            newest_mtime = st.st_mtime;
+        }
+    }
+    if (newest)
+        r = read_file(newest, text, len);
+    globfree(&g);
+    return r;
+}
+
 /* --- status file --- */
 
 /* APNs of the ims and internet services in the carrier config cellular-control reads (a link to
@@ -234,6 +270,7 @@ static void write_status(const char *state, const char *message)
     char buf[4096];
     char knobs[128];
     char ims_apn[128], internet_apn[128];
+    char dns_mode[16], dns_servers[40], dns_active[40];
     size_t i, used = 0;
 
     if (message)
@@ -258,6 +295,8 @@ static void write_status(const char *state, const char *message)
         used += (size_t)n;
     }
     read_apns(ims_apn, internet_apn, sizeof(ims_apn));
+    mobile_dns_status(dns_mode, sizeof(dns_mode), dns_servers, sizeof(dns_servers), dns_active,
+                      sizeof(dns_active));
     snprintf(buf, sizeof(buf),
              "request=%s\n"
              "carrier=%d\n"
@@ -274,6 +313,9 @@ static void write_status(const char *state, const char *message)
              "auto_state=%s\n"
              "auto_note=%s\n"
              "knobs=%s\n"
+             "dns=%s\n"
+             "dns_servers=%s\n"
+             "dns_active=%s\n"
              "carrier_list=%s\n"
              "mobile_data=%s\n"
              "ims=%s\n"
@@ -285,13 +327,13 @@ static void write_status(const char *state, const char *message)
              "updated=%ld\n",
              g_last_request, g_carrier_id, g_mode, state, g_imsi, g_learned,
              g_call.result, g_call.uri, g_debug_state, g_debug_file, g_message,
-             g_selection, g_auto_state, g_auto_note, knobs,
+             g_selection, g_auto_state, g_auto_note, knobs, dns_mode, dns_servers, dns_active,
              carrier_db_present() ? "ok" : "missing",
              pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON") ? "on" : "off",
              ims_connected_pps() ? "connected" : "disconnected",
              find_pid_by_name("ims_rrm", 0) > 0 ? "running" : "stopped",
              g_mcc, g_mnc, ims_apn, internet_apn, (long)time(NULL));
-    write_file(STATUS_PATH, buf, 0666);
+    write_file_replace(STATUS_PATH, buf, 0644); /* the app only reads it */
 }
 
 static int call_active(void)
@@ -474,9 +516,9 @@ void volte_settings_init(void)
        run): only a newer one, written while the daemon runs, counts. This also stops a restart
        or fetch request from the app from running again after the daemon starts over for it. */
     {
-        char text[1024], m[16], req[32] = {0}, k[32], a[16];
+        char text[1024], m[16], req[32] = {0}, k[96], a[16];
         int r, d;
-        if (read_file(REQUEST_PATH, text, sizeof(text)) >= 0 &&
+        if (read_request(text, sizeof(text)) >= 0 &&
             volte_settings_parse_request(text, m, sizeof(m), req, sizeof(req), &r, &d, k,
                                          sizeof(k), a, sizeof(a)))
             snprintf(g_last_request, sizeof(g_last_request), "%s", req);
@@ -487,6 +529,7 @@ void volte_settings_init(void)
     g_last_call_id = g_call.id;
 
     mkdir_p(DOCS_DIR, 0777);
+    unlink(OLD_REQUEST_PATH); /* no longer read; unlink never follows a link */
     g_inited = 1;
     write_status("idle", "");
 }
@@ -607,7 +650,8 @@ static void auto_check_last_call(void)
     apply_mode(next, "Switched automatically");
 }
 
-/* "<name>:<0|1>" from the app: flip the flag file, then make it take effect. */
+/* "<name>:<0|1>" from the app: flip the flag file, then make it take effect. "dns:<setting>" is
+   the mobile DNS override (mobile_dns.c), which never touches IMS. */
 static void apply_knob(char *spec)
 {
     char path[512];
@@ -615,6 +659,15 @@ static void apply_knob(char *spec)
     const knob_t *k;
     int on;
 
+    if (strncmp(spec, "dns:", 4) == 0)
+    {
+        int rc = mobile_dns_set(spec + 4);
+        if (rc == 0)
+            write_status("idle", "Saved");
+        else
+            write_status("error", rc == -1 ? "Invalid DNS setting" : "Could not save the setting");
+        return;
+    }
     if (!colon)
     {
         write_status("error", "Unknown setting");
@@ -641,7 +694,8 @@ static void apply_knob(char *spec)
     }
     /* Checked before anything changes: these two restart IMS, and rtcp-bw also decides how
        ims_rrm is patched. */
-    if (strcmp(k->name, "force-ims-voice") != 0 && call_active())
+    if (strcmp(k->name, "force-ims-voice") != 0 && strcmp(k->name, "data-reattach") != 0 &&
+        call_active())
     {
         write_status("error", "A call is in progress; try again");
         return;
@@ -659,6 +713,13 @@ static void apply_knob(char *spec)
         /* sync_voice_flag() runs every monitor loop and reads this. */
         g_force_ims_voice = on;
         write_status("idle", on ? "Saved" : "Saved; the phone drops the flag at its next network update");
+        return;
+    }
+
+    if (strcmp(k->name, "data-reattach") == 0)
+    {
+        /* data_reattach_check() reads the flag file every pass; IMS is not involved. */
+        write_status("idle", "Saved");
         return;
     }
 
@@ -767,11 +828,11 @@ void volte_settings_poll_busy(void)
     char text[1024];
     char mode[16] = {0};
     char request[32] = {0};
-    char knob[32] = {0};
+    char knob[96] = {0};
     char action[16] = {0};
     int refresh = 0, debug = 0;
 
-    if (!g_inited || read_file(REQUEST_PATH, text, sizeof(text)) < 0)
+    if (!g_inited || read_request(text, sizeof(text)) < 0)
         return;
     if (!volte_settings_parse_request(text, mode, sizeof(mode), request, sizeof(request),
                                       &refresh, &debug, knob, sizeof(knob), action, sizeof(action)))
@@ -799,6 +860,8 @@ void volte_settings_poll_busy(void)
             request_daemon_restart();
         }
     }
+    else if (strncmp(knob, "dns:", 4) == 0)
+        apply_knob(knob); /* never blocks and never touches IMS */
     else if (mode[0] || knob[0] || action[0])
         write_status("error", "VoLTE is still connecting; try again in a few minutes. VoLTE off works now.");
     else
@@ -810,7 +873,7 @@ void volte_settings_poll(void)
     char text[1024];
     char mode[16] = {0};
     char request[32] = {0};
-    char knob[32] = {0};
+    char knob[96] = {0};
     char action[16] = {0};
     int refresh = 0, debug = 0;
 
@@ -825,7 +888,7 @@ void volte_settings_poll(void)
         auto_check_last_call();
     }
 
-    if (read_file(REQUEST_PATH, text, sizeof(text)) < 0)
+    if (read_request(text, sizeof(text)) < 0)
         return;
     if (!volte_settings_parse_request(text, mode, sizeof(mode), request, sizeof(request),
                                       &refresh, &debug, knob, sizeof(knob), action, sizeof(action)))

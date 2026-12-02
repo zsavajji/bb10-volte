@@ -19,7 +19,7 @@ SRCS_BIN  := ims_manager.c daemon_stats.c system_state.c carrier_apply.c ims_con
              ims_carrier_config.c carrier_lookup.c carrier_profile.c \
              ims_carrier_db.c carrier_rows.c carrier_apns.c carrier_fetch.c \
              sys_utils.c log_utils.c file_utils.c proc_utils.c berry_monitor.c \
-             volte_settings.c volte_settings_parse.c zip_writer.c
+             volte_settings.c volte_settings_parse.c zip_writer.c mobile_dns.c data_reattach.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c
 
@@ -127,8 +127,12 @@ test:
 	./build/test_ims_patch
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_sim_carrier.c -o build/test_sim_carrier
 	./build/test_sim_carrier
-	cc -std=gnu99 -Isrc tests/test_volte_settings.c src/volte_settings_parse.c src/zip_writer.c -o build/test_volte_settings
+	cc -std=gnu99 -Isrc tests/test_volte_settings.c src/volte_settings_parse.c src/zip_writer.c src/file_utils.c -o build/test_volte_settings
 	./build/test_volte_settings
+	cc -std=gnu99 -Isrc -Itests/qnx tests/test_mobile_dns.c -o build/test_mobile_dns
+	./build/test_mobile_dns
+	cc -std=gnu99 -Isrc tests/test_data_reattach.c -o build/test_data_reattach
+	./build/test_data_reattach
 	sh tests/test_start.sh
 
 # Clean object files, dependency files, binaries, and archive

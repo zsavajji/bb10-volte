@@ -93,6 +93,8 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 * `ims_reconnect.h`: Waits for IMS registration, reconnects with backoff, and checks IMS health.
 * `voice_flag.h`: Optional forced IMS voice bit in the radio's `network_service`.
 * `pps_monitor.h`: Background PPS monitor thread and the stop flags set by the signal handlers.
+* `mobile_dns.h`: Mobile DNS override (carrier, Google, Cloudflare, manual) sent to net_pps as `net_dyn` for `msm0`; the app sets it with `knob=dns:<value>`.
+* `data_reattach.h`: Power-cycles the radio when the network detached mobile data (msm0 has no IP while the modem still reports LTE data service), with back-off; the `data-reattach` knob turns it off.
 * `self_test.h`: Built-in tests behind `--self-test`.
 
 ### Monitored PPS Paths

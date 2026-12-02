@@ -4,6 +4,8 @@
 #include "daemon_stats.h"
 #include "ims_control.h"
 #include "ims_routes.h"
+#include "data_reattach.h"
+#include "mobile_dns.h"
 #include "pps_monitor.h"
 #include "system_state.h"
 #include "volte_settings.h"
@@ -40,6 +42,10 @@ int wait_connected(void)
     for (int i = 0; i < REGISTER_WAIT_SEC / 2; i++)
     {
         add_missing_ims_routes();
+        /* The monitor thread sits in this wait while IMS retries, which is exactly when mobile
+           data has been detached and these two need to run. */
+        mobile_dns_check();
+        data_reattach_check();
         if (ims_connected_pps())
             return 1;
         if (g_stop_requested)
@@ -75,7 +81,7 @@ static time_t monotonic_sec(void)
     return now.tv_sec;
 }
 
-static void set_radio_power(const char *state)
+void set_radio_power(const char *state)
 {
     char cmd[96];
     snprintf(cmd, sizeof(cmd), "msg::power\nid::1\ndat:json:{\"state\":\"%s\"}\n", state);

@@ -28,6 +28,10 @@ static int fake_clock(struct timespec *ts)
 #undef clock_gettime
 #undef sleep
 
+/* Run from wait_connected(); their own tests cover them. */
+void mobile_dns_check(void) {}
+void data_reattach_check(void) {}
+
 volatile int g_lte_monitor_running = 1;
 volatile sig_atomic_t g_stop_requested = 0;
 volatile sig_atomic_t g_restart_requested = 0;

@@ -4,6 +4,7 @@
 #include "carrier_apply.h"
 #include "ims_control.h"
 #include "pps_monitor.h"
+#include "volte_settings.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +18,15 @@ unsigned long g_sim_id = 0;
 system_state_t g_current_state = {0};
 
 /* --- PPS checks and parsing --- */
+
+/* The ims-without-data knob, a flag file shipped on: IMS then ignores the Mobile Data switch,
+   and the profile lets the ims APN connect with it off (carrier_profile.c). */
+int ims_without_data(void)
+{
+    char path[600];
+    snprintf(path, sizeof(path), "%s/ims-without-data", g_data_path);
+    return access(path, F_OK) == 0;
+}
 
 int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
@@ -46,13 +56,13 @@ system_state_t get_current_system_state(void)
     system_state_t state;
     state.lte_ok = pps_check_attribute_contains(PPS_RADIO_PATH, "network_technology", "lte");
     state.sim_ok = pps_check_attribute_contains(PPS_UICC_PATH, "uicc_state", "READY");
+    state.data_ok = ims_without_data() || pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON");
     return state;
 }
 
-/* Mobile data is not a condition: the ims APN connects with data off (NotRoaming Allow). */
 int is_state_ready(const system_state_t *st)
 {
-    return (st->lte_ok && st->sim_ok);
+    return (st->lte_ok && st->sim_ok && st->data_ok);
 }
 
 void log_state_transition(system_state_t old_st, system_state_t new_st)
@@ -72,11 +82,16 @@ void log_state_transition(system_state_t old_st, system_state_t new_st)
             log_msg("[BBE] DROPPED: SIM_NOT_READY");
             LOG_VERBOSE("Connection dropped: SIM status changed from READY");
         }
+        if (!new_st.data_ok)
+        {
+            log_msg("[BBE] DROPPED: DATA_OFF");
+            LOG_VERBOSE("Connection dropped: Cellular data disabled");
+        }
     }
     else if (!old_ready && new_ready)
     {
         log_msg("[BBE] RESTORED: ALL_SERVICES_OK");
-        LOG_VERBOSE("All conditions satisfied (LTE, SIM). Restoring IMS...");
+        LOG_VERBOSE("All conditions satisfied (LTE, SIM, Data). Restoring IMS...");
     }
 }
 
@@ -238,6 +253,9 @@ static const char *ready_failure(void)
     if (!detect_sim_carrier())
         return "SIM_UNSUPPORTED";
 
+    if (!get_current_system_state().data_ok)
+        return "DATA_OFF";
+
     return NULL;
 }
 
@@ -309,6 +327,18 @@ void wait_until_ready(void)
         {
             log_msg("[BBE] NOT_READY: %s", failure);
             logged = failure;
+        }
+        /* Mobile data can stay off for hours. The SIM and carrier are known by now, so the
+           settings app can be answered (main() runs volte_settings_init() again later). */
+        if (strcmp(failure, "DATA_OFF") == 0)
+        {
+            static int settings_ready = 0;
+            if (!settings_ready)
+            {
+                volte_settings_init();
+                settings_ready = 1;
+            }
+            volte_settings_poll_busy();
         }
         exit_if_stopped();
         sleep(3);

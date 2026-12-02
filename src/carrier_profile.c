@@ -30,8 +30,7 @@ static const char k_service_templates[] =
     "<Name>ims</Name>"
     "<Description>Configuration for IMS data for VoLTE-capable devices</Description>"
     "<Connectivity>"
-    /* IMS stays up with mobile data off, as in the stock Verizon, EE, BT and Orange profiles. */
-    "<NotRoaming>Allow</NotRoaming>"
+    "<NotRoaming>AllowIfDataServicesEnabledOrVoLTECallActive</NotRoaming>"
     "<Roaming>AllowIfDataRoamingEnabledOrVoLTECallActive</Roaming>"
     "</Connectivity>"
     "<AlwaysOn>false</AlwaysOn>"
@@ -483,8 +482,25 @@ static int save_profile(xmlDocPtr doc, const char *path)
     return status;
 }
 
+/* Returns 1 when it changed the setting. An ims service with the attach role has no
+   Connectivity: never gated, nothing to set. */
+static int set_data_gate(xmlDocPtr doc, xmlNodePtr data, int without_data)
+{
+    const char *want = without_data ? "Allow" : "AllowIfDataServicesEnabledOrVoLTECallActive";
+    xmlNodePtr ims = find_named(data, "ServiceConfiguration", "ims");
+    xmlNodePtr conn = ims ? find_child(ims, "Connectivity") : NULL;
+    xmlNodePtr not_roaming = conn ? find_child(conn, "NotRoaming") : NULL;
+    xmlChar *now = not_roaming ? xmlNodeGetContent(not_roaming) : NULL;
+    int changed = now && xmlStrcmp(now, (const xmlChar *)want) != 0;
+
+    if (changed)
+        set_text(doc, not_roaming, want);
+    xmlFree(now);
+    return changed;
+}
+
 int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
-                          const char *ims_ip_type, int ims_signalling)
+                          const char *ims_ip_type, int ims_signalling, int without_data)
 {
     char source[600];
     carrier_apns_t apns;
@@ -524,11 +540,30 @@ int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *ap
         if (ims)
             request_ims_signalling(ims);
 
+        set_data_gate(doc, data, without_data);
         status = save_profile(doc, out_path);
     }
 
     if (templates)
         xmlFreeDoc(templates);
+    if (doc)
+        xmlFreeDoc(doc);
+    return status;
+}
+
+int ims_set_data_gate(const char *path, int without_data)
+{
+    int status = -1;
+
+    xmlInitParser();
+    xmlDocPtr doc = xmlReadFile(path, NULL, XML_PARSE_NONET | XML_PARSE_NOBLANKS);
+    xmlNodePtr root = doc ? xmlDocGetRootElement(doc) : NULL;
+    xmlNodePtr data = root ? find_child(root, "CarrierDataConfiguration") : NULL;
+
+    /* Only a real change is saved, so a hand profile keeps its layout and timestamp. */
+    if (data)
+        status = set_data_gate(doc, data, without_data) ? (save_profile(doc, path) == 0 ? 1 : -1) : 0;
+
     if (doc)
         xmlFreeDoc(doc);
     return status;

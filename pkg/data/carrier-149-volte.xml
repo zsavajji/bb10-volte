@@ -96,7 +96,7 @@
       <Name>ims</Name>
       <Description>Orange Poland IMS for VoLTE</Description>
       <Connectivity>
-        <NotRoaming>Allow</NotRoaming>
+        <NotRoaming>AllowIfDataServicesEnabledOrVoLTECallActive</NotRoaming>
         <Roaming>AllowIfDataRoamingEnabledOrVoLTECallActive</Roaming>
       </Connectivity>
       <AlwaysOn>false</AlwaysOn>

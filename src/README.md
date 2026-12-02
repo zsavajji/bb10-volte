@@ -19,9 +19,9 @@
                         |         QNX PPS Services          |
                         +-----------------------------------+
                           /               |               \
-   /pps/services/cellular/          /pps/.../card0/      /pps/services/phone/
-   radioctrl/status_public          status_private       public/status
-          (LTE State)                (SIM Status)          (Call State)
+   /pps/services/cellular/          /pps/.../card0/      /pps/.../cds/cnice/
+   radioctrl/status_public          status_private       status_persistent
+          (LTE State)                (SIM Status)          (Data Mode)
                \                          |                      /
                 \                         |                     /
                  +------------------------+--------------------+
@@ -41,8 +41,8 @@
                      v                                         v
               stats_on_drop()                    ims_rrm still running?
                      |                                         |
-          stop_ims() only if the               +---------------+---------------+
-             SIM was lost                      | yes                           | no
+          stop_ims() only if SIM or            +---------------+---------------+
+             data was lost                     | yes                           | no
                                                v                               v
                                       check_ims_health()         reconnect_ims_with_backoff()
                                    (restarts ims_rrm if it                     |
@@ -101,6 +101,7 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 | :--- | :--- | :--- |
 | **Radio Technology** | `/pps/services/cellular/radioctrl/status_public` | `network_technology` contains `"lte"` |
 | **SIM Card Status** | `/pps/services/cellular/uicc/card0/status_private` | `uicc_state` contains `"READY"` |
+| **Data Service Mode** | `/pps/services/cds/cnice/status_persistent` | `data_service_mode` contains `"ON"`, unless the `ims-without-data` knob is on (default) |
 | **Voice Call State** | `/pps/services/phone/public/status` | `phone_state` contains `"idle"` |
 
 ---

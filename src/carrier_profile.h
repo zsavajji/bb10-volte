@@ -19,10 +19,19 @@ extern "C" {
  * @param apns_path  APN table written by ims_carrier_db_generate()
  * @param ims_ip_type IP type to request on the ims service, or NULL to leave it as built
  * @param ims_signalling non-zero also requests the IMS signalling bearer on LTE
+ * @param without_data non-zero lets the ims service connect with mobile data off (ims_set_data_gate)
  * @return 0 on success, -1 on error
  */
 int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
-                          const char *ims_ip_type, int ims_signalling);
+                          const char *ims_ip_type, int ims_signalling, int without_data);
+
+/**
+ * Sets the ims service's NotRoaming connectivity in a profile: Allow when IMS runs without mobile
+ * data, or the stock AllowIfDataServicesEnabledOrVoLTECallActive. Roaming stays as it is.
+ *
+ * @return 1 when the file changed, 0 when it already matched or has no such setting, -1 on error
+ */
+int ims_set_data_gate(const char *path, int without_data);
 
 #ifdef __cplusplus
 }

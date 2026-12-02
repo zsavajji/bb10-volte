@@ -60,6 +60,7 @@ static const knob_t g_knobs[] = {
     {"force-ims-voice", 0}, /* keep the VoPS bit set while IMS is registered (voice_flag.c) */
     {"rtcp-bw", 1},         /* non-zero SDP b=RS/b=RR, ims_patch.c PATCH_RTCP */
     {"no-cs", 1},           /* no 2G or 3G here: no CS redial of a VoLTE call (ims_control.c) */
+    {"ims-without-data", 0}, /* IMS stays up with Mobile Data off (system_state.c, carrier_profile.c) */
 };
 #define KNOB_COUNT (sizeof(g_knobs) / sizeof(g_knobs[0]))
 
@@ -658,6 +659,14 @@ static void apply_knob(char *spec)
         /* sync_voice_flag() runs every monitor loop and reads this. */
         g_force_ims_voice = on;
         write_status("idle", on ? "Saved" : "Saved; the phone drops the flag at its next network update");
+        return;
+    }
+
+    if (strcmp(k->name, "ims-without-data") == 0)
+    {
+        /* The profile and the data gate are set at start: start over, as for a new carrier list. */
+        write_status("applying", "Saved; restarting VoLTE...");
+        request_daemon_restart();
         return;
     }
 

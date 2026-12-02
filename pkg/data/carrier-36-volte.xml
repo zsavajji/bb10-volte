@@ -89,7 +89,7 @@
       <Name>ims</Name>
       <Description>China Unicom IMS data for VoLTE</Description>
       <Connectivity>
-        <NotRoaming>Allow</NotRoaming>
+        <NotRoaming>AllowIfDataServicesEnabledOrVoLTECallActive</NotRoaming>
         <Roaming>AllowIfDataRoamingEnabledOrVoLTECallActive</Roaming>
       </Connectivity>
       <AlwaysOn>false</AlwaysOn>

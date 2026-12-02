@@ -13,6 +13,7 @@ void bbe_exit_fail(const char *err_msg, int code);
 #include "system_state.c"
 
 static const char *g_status = "";
+char g_data_path[512] = "/nonexistent";
 static int g_logged;
 
 void log_msg(const char *fmt, ...)

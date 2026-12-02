@@ -131,14 +131,27 @@ int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
 }
 
 int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
-                          const char *ims_ip_type, int ims_signalling)
+                          const char *ims_ip_type, int ims_signalling, int without_data)
 {
+    (void)without_data;
     (void)ims_ip_type;
     (void)ims_signalling;
     (void)carrier_id;
     (void)config_dir;
     (void)apns_path;
     (void)out_path;
+    return 0;
+}
+
+int ims_without_data(void)
+{
+    return 0;
+}
+
+int ims_set_data_gate(const char *path, int without_data)
+{
+    (void)path;
+    (void)without_data;
     return 0;
 }
 

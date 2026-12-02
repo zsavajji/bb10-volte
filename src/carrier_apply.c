@@ -55,7 +55,7 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
 
         if (ims_build_carrier_xml(*carrier_id, CARRIER_CONFIG_DIR, apns_path, out_path,
                                   carrier_flag_set("ims-ipv6") ? "IPv6" : NULL,
-                                  carrier_flag_set("ims-signalling")) == 0)
+                                  carrier_flag_set("ims-signalling"), ims_without_data()) == 0)
         {
             g_built_carrier_id = *carrier_id;
             log_msg("[BBE] CARRIER_XML_BUILT: id=%d", *carrier_id);
@@ -198,6 +198,8 @@ int apply_carrier_xml(void)
 
     if (!find_carrier_xml(carrier_xml, sizeof(carrier_xml), &carrier_id))
         return 0;
+    if (ims_set_data_gate(carrier_xml, ims_without_data()) < 0)
+        log_msg("[BBE] CARRIER_XML_DATA_GATE_FAILED: %s", carrier_xml);
 
     if (carrier_id > 0)
     {

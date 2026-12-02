@@ -24,7 +24,6 @@ enum
 {
     FD_RADIO = 0,
     FD_UICC,
-    FD_DATA,
     FD_PHONE,
     FD_COUNT
 };
@@ -48,8 +47,7 @@ static void *detailed_pps_monitor_thread(void *arg)
 {
     (void)arg;
     struct pollfd pfds[FD_COUNT];
-    const char *paths[FD_COUNT] = {PPS_RADIO_PATH, PPS_UICC_PATH, PPS_DATA_PATH,
-                                   "/pps/services/phone/public/status"};
+    const char *paths[FD_COUNT] = {PPS_RADIO_PATH, PPS_UICC_PATH, "/pps/services/phone/public/status"};
 
     for (int i = 0; i < FD_COUNT; i++)
     {
@@ -78,8 +76,8 @@ static void *detailed_pps_monitor_thread(void *arg)
     if (!was_ready)
         clock_gettime(CLOCK_MONOTONIC, &g_stats.drop_time);
 
-    LOG_VERBOSE("Detailed PPS monitor started. Initial state -> LTE:%d, SIM:%d, Data:%d",
-                g_current_state.lte_ok, g_current_state.sim_ok, g_current_state.data_ok);
+    LOG_VERBOSE("Detailed PPS monitor started. Initial state -> LTE:%d, SIM:%d",
+                g_current_state.lte_ok, g_current_state.sim_ok);
 
     char force_path[512];
     snprintf(force_path, sizeof(force_path), "%s/force-ims-voice", g_data_path);
@@ -115,6 +113,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         static time_t last_db_try = 0;
         time_t now = time(NULL);
         if (!carrier_db_present() && is_state_ready(&g_current_state) &&
+            pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON") &&
             (last_db_try == 0 || now - last_db_try >= CARRIER_DB_RETRY_SEC))
         {
             last_db_try = now;
@@ -168,8 +167,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         }
 
         if (new_state.lte_ok != g_current_state.lte_ok ||
-            new_state.sim_ok != g_current_state.sim_ok ||
-            new_state.data_ok != g_current_state.data_ok)
+            new_state.sim_ok != g_current_state.sim_ok)
         {
             log_state_transition(g_current_state, new_state);
 
@@ -183,7 +181,7 @@ static void *detailed_pps_monitor_thread(void *arg)
                    first, so its FIN leaves in cleartext and goes unanswered. That socket
                    then blocks the next REGISTER from the same address with "Address already
                    in use" for up to about 2 minutes. */
-                if (!new_state.sim_ok || !new_state.data_ok)
+                if (!new_state.sim_ok)
                     stop_ims();
                 was_ready = 0;
             }

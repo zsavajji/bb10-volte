@@ -76,7 +76,7 @@
       <Name>ims</Name>
       <Description>Vodafone UA IMS VoLTE and VoWiFi configuration</Description>
       <Connectivity>
-        <NotRoaming>AllowIfDataServicesEnabledOrVoLTECallActive</NotRoaming>
+        <NotRoaming>Allow</NotRoaming>
         <Roaming>AllowIfDataRoamingEnabledOrVoLTECallActive</Roaming>
       </Connectivity>
       <AlwaysOn>false</AlwaysOn>

@@ -30,7 +30,8 @@ static const char k_service_templates[] =
     "<Name>ims</Name>"
     "<Description>Configuration for IMS data for VoLTE-capable devices</Description>"
     "<Connectivity>"
-    "<NotRoaming>AllowIfDataServicesEnabledOrVoLTECallActive</NotRoaming>"
+    /* IMS stays up with mobile data off, as in the stock Verizon, EE, BT and Orange profiles. */
+    "<NotRoaming>Allow</NotRoaming>"
     "<Roaming>AllowIfDataRoamingEnabledOrVoLTECallActive</Roaming>"
     "</Connectivity>"
     "<AlwaysOn>false</AlwaysOn>"

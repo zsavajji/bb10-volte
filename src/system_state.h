@@ -13,7 +13,6 @@ typedef struct
 {
     int lte_ok;
     int sim_ok;
-    int data_ok;
 } system_state_t;
 
 extern char g_mcc[4];

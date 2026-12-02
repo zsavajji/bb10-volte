@@ -21,6 +21,8 @@ scrub() {
         -e 's/\b(utran-cell-id-3gpp|lte_cell_id|cell_?id|cell_identity|lac|tac)"?[ ]*[=:][ ]*"?[0-9a-fx]+/\1=<hidden>/Ig' \
         -e 's/(tacLac|cellId)[ ]+[0-9]+/\1 <hidden>/g' \
         -e 's/(call to ).*( changes state)/\1<hidden>\2/g' \
+        -e 's/(RP-[A-Z]+|[RT]X Text)[ ]*:.*/\1: <hidden>/g' \
+        -e 's/(Addr\[[^]]*\]=|asciiToDtmf: \[[^]]*\]:).*/\1 <hidden>/g' \
         -e 's/(urn:gsma:imei:|urn:uuid:)[^ ;">]+/\1<hidden>/Ig' \
         -e 's/"[^"]*"[ ]*<(sips?|tel):/"<hidden>" <\1:/Ig' \
         -e 's/\btel:[^ ;">]+/tel:<hidden>/Ig' \

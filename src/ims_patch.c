@@ -82,6 +82,60 @@ static const patch_t patches[] = {
        second network UPDATE would alert again; needs a byte nothing else clears. */
     {0x1a5460, 14, {0x06, 0xf0, 0xfb, 0xfc, 0x70, 0xb1, 0x4a, 0xa9, 0x08, 0x23, 0xdf, 0xf8, 0xd8, 0x25},
      {0x94, 0xf8, 0x61, 0x3a, 0xb3, 0xb9, 0x01, 0x23, 0x84, 0xf8, 0x61, 0x3a, 0x0a, 0xe0}, PATCH_ALWAYS},
+    /* Outgoing calls ended as busy (Viettel, to some callees). After the first early dialog's
+       AMR-WB answer and our precondition UPDATE (offering only AMR-WB), the network forks a
+       second early dialog answering AMR-NB, which our INVITE did offer. handleAnswer
+       (0x19ee4e) negotiates each media against the latest local SDP (the UPDATE's), fails,
+       and hangs the call up with 486. A failed negotiation leaves the session's media alone.
+       The failure branch (0x19f098: the "Failed to negotiate all medias" log, then
+       hangUp(this, 486, 0, 1, 0)) becomes `ldr.w r0, [r4, #0x41c]; cmp r0, #0;
+       bne.n <cleanup>; hangUp(...); b.n <cleanup>`. +0x41c is the media count of the remote
+       SDP last accepted (+0x298, count at +0x184), so with an answer already in use the bad
+       one is ignored, and the first answer of a call still hangs up as stock. That log line
+       is lost; the hang-up path still logs hangUp(). Three sites, as an entry holds 16 bytes.
+       Ignoring it also sets the dialog's ignore-early-RTP byte (+0xa60, the one a 180 sets
+       under MediaDialog.IgnoreEarlyMediaAfter180; a successful handleAnswer clears it): the
+       bne goes to 0x19f0b2, `movs r0, #1; strb.w r0, [r4, #0xa60]; b.n <cleanup>`, over the
+       dead stock hang-up. See the handlePEM entry below for why. */
+    {0x19f098, 16, {0x0c, 0xf0, 0xe2, 0xfe, 0x50, 0xb1, 0x04, 0x23, 0x15, 0x93, 0x58, 0x4b, 0x15, 0xa9, 0x58, 0x4a},
+     {0xd4, 0xf8, 0x1c, 0x04, 0x00, 0x28, 0x08, 0xd1, 0x00, 0x22, 0x20, 0x46, 0x4f, 0xf4, 0xf3, 0x71}, PATCH_ALWAYS},
+    {0x19f0a8, 10, {0x7b, 0x44, 0x7a, 0x44, 0x03, 0xf5, 0x19, 0x73, 0xe8, 0xf7},
+     {0x01, 0x23, 0x00, 0x92, 0xff, 0xf7, 0x36, 0xfa, 0x53, 0xe0}, PATCH_ALWAYS},
+    {0x19f0b2, 8, {0x66, 0xfe, 0x00, 0x22, 0x20, 0x46, 0x4f, 0xf4},
+     {0x01, 0x20, 0x84, 0xf8, 0x60, 0x0a, 0x4f, 0xe0}, PATCH_ALWAYS},
+    /* No ringback on those calls. The ignored fork is the network's ringback (P-Early-Media:
+       sendrecv, AMR-NB), whose RTP the AMR-WB session drops ("Unknown payload type 117").
+       handlePEM (0x19d7bc) still started early media for it, and callmgr stopped the phone's
+       own ringback tone, so the caller heard silence until the answer. Its start/stop log
+       (0x19dc46) becomes `ldrb.w r3, [r5, #0xa60]; cbz r3, 1f; movs r6, #0; 1: b.n 0x19dc6a`:
+       with the ignore byte set, a sendrecv no longer counts as an early media start (r6), so
+       the local tone plays on and the network's RTP stays ignored. The answer's own path sets
+       the media live as before. That log line is lost. */
+    {0x19dc46, 10, {0x0e, 0xf0, 0x08, 0xf9, 0x70, 0xb1, 0x22, 0xa9, 0x08, 0x23},
+     {0x95, 0xf8, 0x60, 0x3a, 0x03, 0xb1, 0x00, 0x26, 0x0c, 0xe0}, PATCH_ALWAYS},
+    /* The phone's own ringback tone only ever started on a 180 Ringing: handleCallStateChange
+       (0xd4080) sends remote-ringing with tone 4 ("Sending Ring back tone") for stack state 7
+       while dialling, and with tone 1 ("Stopping Ring back tone", the network plays it) for
+       state 2, a 183. Viettel's forked calls send only 183s, so with the ringback fork ignored
+       the caller heard silence. Now state 2 while dialling also takes the tone-4 path. Early
+       media (state 3) and the answer (state 5) still stop it. The `bne` after `cmp r3, #7`
+       (0xd50cc) goes to a stub at 0xd5110, `cmp r3, #2; beq <log + play>; b.n <stock>`. Its
+       room comes from the second copy of the "Sending" log (0xd5102), replaced by the tone
+       call itself: `mov r0, r4; ldr r1, [sp, #0x88]; movs r2, #4; mov r3, r6;
+       bl 0xcc8d4; b.n <exit>`. The slog line stays. */
+    {0xd50cc, 2, {0x34, 0xd1}, {0x20, 0xd1}, PATCH_ALWAYS},
+    {0xd5102, 16, {0x38, 0x46, 0x18, 0xf0, 0xfe, 0xfe, 0x05, 0x21, 0x2a, 0x46, 0x33, 0x46, 0x00, 0x95, 0x01, 0x95},
+     {0x20, 0x46, 0x22, 0x99, 0x04, 0x22, 0x33, 0x46, 0xf7, 0xf7, 0xe3, 0xfb, 0x22, 0xe1, 0x02, 0x2b}, PATCH_ALWAYS},
+    {0xd5112, 4, {0x02, 0x95, 0xcd, 0xf8}, {0xdc, 0xd0, 0x10, 0xe0}, PATCH_ALWAYS},
+    /* Answered calls with no audio either way (Viettel, after the fork fix above). When a
+       dialog leaves the early state, setDialogState (0x16f744) sends a BYE ("Transaction
+       completed in another fork") to every other early dialog of the call. Viettel's SBC
+       keeps one session per call, so a BYE on the ringback fork ends the answered call too:
+       no RTP after the 200 OK, and our later BYE gets "sbrs session not found". The branch
+       into that loop (0x16f8bc, b.n 0x16f9e2) now jumps to the loop's exit (0x16f9e8):
+       other early dialogs are just dropped, and the network's own CANCEL ends them. A
+       hang-up during ringing still sends its BYE and CANCEL. */
+    {0x16f8bc, 2, {0x91, 0xe0}, {0x94, 0xe0}, PATCH_ALWAYS},
     /* SDP b=RR/b=RS. Every SDP says b=RS:0 b=RR:0 (RTCP off); Telekom DE ends calls with
        503 (1:223) as soon as it sees our SDP, and its own offers carry b=RS:600 b=RR:2000.
        calcRtcpBandwidth (0x1d9ac8) first checks the RTCP period at this+0x608 and writes

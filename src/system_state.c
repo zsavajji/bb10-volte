@@ -269,11 +269,11 @@ void ready_check(void)
 }
 
 #define CARRIER_MGR_SETTLE_SEC 5
-#define CARRIER_MGR_BUSY_MAX_SEC 180 /* its rebrand took 55 to 104 s in the omer bundles */
+#define CARRIER_MGR_BUSY_MAX_SEC 180 /* its rebrand took 55 to 104 s in a tester's bundles */
 
 /*
  * When the SIM turns READY, carrier_mgr rebrands for it: it uninstalls the DCA and modem config,
- * then installs the carrier's bars. In omer-B IMS registered at 14:30:45 and lost it at 14:31:41
+ * then installs the carrier's bars. In a tester's bundle IMS registered at 14:30:45 and lost it at 14:31:41
  * when that uninstall ran, and the two calls in between fell to 3G. The newer of its two slog
  * markers says whether a rebrand is running.
  * ponytail: overlapping rebrands can end on a "Finished" while another still runs; a missing

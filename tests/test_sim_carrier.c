@@ -132,7 +132,7 @@ int main(void)
     g_status = sim;
     assert(!sim_carrier_changed());
 
-    /* carrier_mgr's newest marker, as in omer-B: running from 14:30:14 until 14:31:59. */
+    /* carrier_mgr's newest marker, as in a tester's bundle: running from 14:30:14 until 14:31:59. */
     g_slog_last = "Nov 13 14:28:21.485  carrier_mgr.6910044  low_rate_log  0  Finished uninstall/preseed bars function\n";
     assert(!carrier_mgr_busy());
     g_slog_last = "Nov 13 14:30:14.913  carrier_mgr.6910044  low_rate_log  0  Start checking if we need to uninstall/preseed bars\n";

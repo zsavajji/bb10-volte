@@ -44,7 +44,7 @@ int main(void)
     assert(!parse_route_failure("route: writing to routing socket: Permission denied\n", host, gateway));
     assert(!parse_route_failure("add host 1.2.3.4;rm: gateway 5.6.7.8: Permission denied\n", host, gateway));
 
-    /* The log as Omer's phone wrote it: an IPv6 route needs -inet6. */
+    /* The log as a tester's phone on Mobily wrote it: an IPv6 route needs -inet6. */
     mkdir(RUN_PATH, 0755);
     FILE *f = fopen(RUN_PATH "/ims-start.log", "w");
     assert(f);

@@ -97,7 +97,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         }
 
         /* Right after a reboot the phone service may not have published its status yet
-           (thomas-6: PPS_OPEN_FAILED at 14:02:49): keep trying, it costs one open(). */
+           (a tester's bundle: PPS_OPEN_FAILED at 14:02:49): keep trying, it costs one open(). */
         if (pfds[FD_PHONE].fd < 0)
         {
             pfds[FD_PHONE].fd = open(paths[FD_PHONE], O_RDONLY | O_NONBLOCK);

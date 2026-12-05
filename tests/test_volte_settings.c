@@ -87,7 +87,7 @@ static void test_learned_domain(void)
                out, sizeof(out)) == 1);
     assert(strcmp(out, "ims.mnc001.mcc262.3gppnetwork.org") == 0);
 
-    /* Spark NZ (rachel-2/3): reginfo contact IPs and a One NZ caller's From/To must not
+    /* Spark NZ (a tester's bundles): reginfo contact IPs and a One NZ caller's From/To must not
        win over our own aor / P-Associated-Uri. */
     assert(volte_settings_parse_learned_domain(
                "<uri>sip:+6421@10.212.31.53:5060;transport=tcp</uri>\n"

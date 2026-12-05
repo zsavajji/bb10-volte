@@ -176,7 +176,7 @@ int main(void)
     assert(reset_later() == 2);
 
     /* VoLTE off from the app while a reconnect is waiting: the loop answers it and stops,
-       without starting ims_rrm again (Thomas, 2.42: the app could not apply it). */
+       without starting ims_rrm again (seen on Telekom DE, 2.42: the app could not apply it). */
     arm_reset();
     g_off_after = 3;
     g_starts = 0;

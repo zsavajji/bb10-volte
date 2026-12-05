@@ -179,13 +179,24 @@ void write_dca_configs(void)
        PPS. ims_rrm's startCsfbTimer() starts no timer for a value of 0 or less. */
     int no_cs = carrier_flag_set("no-cs");
 
+    /* Wi-Fi calling, experimental. A data/epdg-<id> file is the @epdg object that ims_rrm's rove
+       manager reads: Enabled:b:true lets it move IMS onto the carrier's ePDG tunnel over Wi-Fi, and
+       RoveIn_Restriction::none is needed with it, since a missing key means ir94_only (video
+       profiles only). IMS must also list WIFI as a network. The tunnel's settings are the
+       <EPDGConfiguration> of the ims service in the carrier profile. */
+    char epdg_path[600], epdg_cfg[512] = "";
+    snprintf(epdg_path, sizeof(epdg_path), "%s/epdg-%d", g_data_path, carrier_id);
+    int wifi = carrier_id > 0 && read_file(epdg_path, epdg_cfg, sizeof(epdg_cfg)) > 0 &&
+               strncmp(epdg_cfg, "@epdg\n", 6) == 0;
+    const char *networks = wifi ? "\"LTE\",\"WIFI\"" : "\"LTE\"";
+
     char ims_cfg[2048];
     snprintf(ims_cfg, sizeof(ims_cfg),
              "@ims\n"
-             "IMS_services:json:[{\"service\":\"voice\",\"feature_tag\":\"urn:urn-7:3gpp-service.ims.icsi.mmtel\",\"network\":[\"LTE\"]}]\n"
+             "IMS_services:json:[{\"service\":\"voice\",\"feature_tag\":\"urn:urn-7:3gpp-service.ims.icsi.mmtel\",\"network\":[%s]}]\n"
              "Mobility_Management_IMS_Voice_Termination:n:1\n"
              "IMS_profilesV2:json:[\"IR92\"]\n"
-             "supported_networks:json:[\"LTE\"]\n"
+             "supported_networks:json:[%s]\n"
              "PCSCF_discoveryV2:json:[\"PCO\"]\n"
              "SDK_Config::3GPP\n"
              "IMS_always_on:b:true\n"
@@ -199,7 +210,17 @@ void write_dca_configs(void)
              "SilentRedial:b:%s\n"
              "SIP_Timer_CSFB:n:%d\n"
              "%s",
-             no_cs ? "false" : "true", no_cs ? 0 : 6, dial_cfg);
+             networks, networks, no_cs ? "false" : "true", no_cs ? 0 : 6, dial_cfg);
+
+    /* Written with its off value once it exists, since a key left out may keep its old value in PPS. */
+    const char *epdg_dca = "/var/dca/sources/ims/services/carrier_config/epdg/epdg";
+    if (wifi)
+    {
+        mkdir_p("/var/dca/sources/ims/services/carrier_config/epdg", 0755);
+        log_msg("[BBE] WIFI_CALLING: on");
+    }
+    if (wifi || access(epdg_dca, F_OK) == 0)
+        write_file(epdg_dca, wifi ? epdg_cfg : "@epdg\nEnabled:b:false\n", 0644);
 
     /* REGISTER is about 1900 bytes. Some network routes drop it as fragmented UDP, so
        large messages go over TCP. A data/sip-udp file keeps everything on UDP, to test

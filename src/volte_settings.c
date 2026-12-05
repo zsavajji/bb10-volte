@@ -820,7 +820,7 @@ static void turn_off(void)
 
 /* For the loops that keep the monitor from polling: the boot wait for mobile data and IMS
    reconnects, which can block for many minutes. Unanswered, the app stays busy and Apply is
-   greyed out (Thomas on 2.42 could not turn VoLTE off). VoLTE off and the debug report run at
+   greyed out (a tester on 2.42 could not turn VoLTE off). VoLTE off and the debug report run at
    once; the reconnect loop stops when VoLTE is off. Anything else is answered "busy" so the
    app can retry it later. */
 void volte_settings_poll_busy(void)

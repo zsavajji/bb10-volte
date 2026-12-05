@@ -148,8 +148,9 @@ After installation:
 
 - `carrier-<carrierID>-volte.xml` — the CDS carrier profile with the `ims` service. If no file matches the carrier ID, the first `carrier-*.xml` is used.
 - `ir92-<carrierID>` (optional) — the IR.92 DCA object written to `/var/dca/sources/ims/services/carrier_config/ims/ir92`, replacing the default. It must start with `@ir92`. Networks that answer the INVITE with `Require: precondition` need `UsePreconditions:b:true` here; without it outgoing calls never alert the callee and end with `Ringback timer expired`. `ims_rrm` ignores `UsePreconditions:n:1`.
+- `epdg-<carrierID>` (optional, experimental) — turns on Wi-Fi calling for that carrier. It is the ePDG DCA object written to `/var/dca/sources/ims/services/carrier_config/epdg/epdg`, and it must start with `@epdg`. It needs `Enabled:b:true` and `RoveIn_Restriction::none`. The carrier's profile must also have an `<EPDGConfiguration>` in its `ims` service, so it goes with a hand-written `carrier-<carrierID>-volte.xml`. `epdg-284` and `carrier-284-volte.xml` (Vodafone Italy) are a first test and no call has been made over Wi-Fi yet.
 
-Add both files to `pkg/data/perms`.
+Add these files to `pkg/data/perms`.
 
 ## 🧪 Tests
 

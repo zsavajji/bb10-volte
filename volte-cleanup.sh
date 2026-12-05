@@ -228,6 +228,8 @@ restore_stock() {
 }
 restore_stock $DCA/ims/services/carrier_config/ims/ims @ims
 restore_stock $DCA/ims/services/carrier_config/ims/ir92 @ir92
+# Only the Wi-Fi calling switch creates this one; header only is what /pps holds on a stock phone.
+restore_stock $DCA/ims/services/carrier_config/epdg/epdg @epdg
 restore_stock $DCA/test/services/carrier_config/radio_qct/ims @ims
 for src in ims ims_defaults test; do
     restore_stock $DCA/$src/$CPC @cellular_protocol_configuration

@@ -209,7 +209,7 @@ int main(void)
         assert(next_cycle(600) == 30);
     }
 
-    /* Limited service, no DATA_LTE (Brookie's 0x1000401): no coverage, so no cycle. */
+    /* Limited service, no DATA_LTE (0x1000401, seen on TBayTel): no coverage, so no cycle. */
     recover();
     g_service = 0x01000401UL;
     assert(next_cycle(600) == -1);

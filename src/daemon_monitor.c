@@ -1,6 +1,8 @@
 #include "daemon_monitor.h"
 #include "platform_paths.h"
 #include "daemon_indicator.h"
+#include "ims_status.h"
+#include "platform_lifecycle.h"
 #include "carrier_publish.h"
 #include "daemon_stats.h"
 #include "ims_service.h"
@@ -39,15 +41,6 @@ enum
 #define CARRIER_DB_RETRY_SEC 300 /* between automatic downloads while the carrier list is missing */
 
 static pthread_t g_lte_thread;
-volatile int g_lte_monitor_running = 0;
-
-/* Starts the whole startup path again in the same process: the new SIM, or a carrier list that
-   was just downloaded, need their XML built and reloaded. */
-void request_daemon_restart(void)
-{
-    g_restart_requested = 1;
-    kill(getpid(), SIGHUP); /* wakes the main thread's sleep() */
-}
 
 /* --- Background Multi-PPS Monitor Thread --- */
 

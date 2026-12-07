@@ -194,6 +194,11 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
 
 #include "../src/daemon_monitor.c"
 #include "../src/switches.c"
+/* The real request_daemon_restart() and flags run under the fake kill; start_worker is the
+   fake further down, so the real one is renamed out of the way. */
+#define start_worker real_start_worker
+#include "../src/platform_lifecycle.c"
+#undef start_worker
 
 /* switches.c links write_file(); only switch_set() calls it and this test never does. */
 int write_file(const char *path, const char *content, mode_t mode)

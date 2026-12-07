@@ -18,7 +18,7 @@ SRCS_BIN  := daemon_main.c daemon_stats.c radio_state.c carrier_publish.c ims_se
              ims_registration.c ims_watchdog.c radio_power.c radio_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c platform_patch.c wifi_patches.c \
              carrier_ims_config.c carrier_lookup.c carrier_profile.c \
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
-             platform_paths.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c \
+             platform_paths.c platform_lifecycle.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c ims_status.c \
              app_requests.c dial_state.c app_status.c dial_selection.c app_debug_report.c app_parse.c dial_sip_log.c dial_format.c platform_zip.c data_dns.c data_reattach.c \
              platform_pps.c sim_identity.c switches.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))

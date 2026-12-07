@@ -134,6 +134,7 @@ static int fake_spawn(pid_t *pid, const char *path, const void *fa, const void *
 #define main daemon_main
 #include "../src/daemon_main.c"
 #undef main
+#include "../src/platform_lifecycle.c"
 
 #undef sysconf
 #undef close

@@ -18,6 +18,5 @@ extern char g_data_path[512];
 
 /* General utility functions */
 void init_addon_paths(void);
-int start_worker(pthread_t *thread, void *(*fn)(void *));
 
 #endif /* PLATFORM_PATHS_H */

@@ -188,6 +188,7 @@ static int fake_close(int fd)
 #define kill(pid, sig) fake_kill(pid, sig)
 #define printf fake_printf
 
+#include "../src/daemon_indicator.h"
 #include "../src/ims_registration.c"
 #include "../src/radio_power.c"
 #include "../src/ims_watchdog.c"

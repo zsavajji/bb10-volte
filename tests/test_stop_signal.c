@@ -9,7 +9,7 @@
 #define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 
-#include "platform_paths.c"
+#include "platform_lifecycle.c"
 
 int read_file(const char *path, char *buf, size_t max_len)
 {

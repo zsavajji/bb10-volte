@@ -92,6 +92,12 @@ static int fake_close(int fd)
 #define fcntl fake_fcntl
 #define close fake_close
 #include "../src/daemon_indicator.c"
+/* ims_status.c has its own copies of the two PPS helpers, same names as daemon_indicator.c's. */
+#define pps_decode_init ims_status_pps_decode_init
+#define pps_same_val ims_status_pps_same_val
+#include "../src/ims_status.c"
+#undef pps_decode_init
+#undef pps_same_val
 #include "../src/radio_voice_flag.c"
 #include "../src/ims_routes.c"
 #include "../src/daemon_self_test.c"
@@ -109,6 +115,15 @@ int start_worker(pthread_t *thread, void *(*fn)(void *))
     (void)thread;
     (void)fn;
     return -1;
+}
+
+/* Only incoming_ready_pps() (ims_status.c) calls it, and this test never does. */
+int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+{
+    (void)pps_path;
+    (void)attr_name;
+    (void)expected_val;
+    return 0;
 }
 
 int mkdir_p(const char *path, mode_t mode)

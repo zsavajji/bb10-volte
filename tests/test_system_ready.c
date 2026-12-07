@@ -147,6 +147,8 @@ static int fake_access(const char *path, int mode)
 #include "platform_pps.c"
 #include "sim_identity.c"
 #include "radio_state.c"
+#include "status/sys/pps.h"
+#include "ims_status.c"
 #include "switches.c"
 
 #undef sleep

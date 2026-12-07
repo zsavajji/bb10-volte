@@ -9,7 +9,7 @@
 #include "carrier_lookup.h"
 #include "ims_registration.h"
 #include "carrier_publish.h"
-#include "daemon_monitor.h"
+#include "platform_lifecycle.h"
 #include "sim_identity.h"
 #include "platform_paths.h"
 #include "platform_file.h"

@@ -3,9 +3,7 @@
 #include "sim_identity.h"
 #include "switches.h"
 #include "platform_paths.h"
-#include "daemon_indicator.h"
 #include "carrier_publish.h"
-#include "ims_dca.h"
 #include "daemon_monitor.h"
 #include "app_requests.h"
 
@@ -61,15 +59,6 @@ void log_state_transition(system_state_t old_st, system_state_t new_st)
         log_msg("[BBE] RESTORED: ALL_SERVICES_OK");
         LOG_VERBOSE("All conditions satisfied (LTE, SIM, Data). Restoring IMS...");
     }
-}
-
-int incoming_ready_pps(void)
-{
-    if (!pps_check_attribute_contains(PPS_IMS, "allowVoLteProvisioning", "1"))
-        return 0;
-
-    char buf2[256];
-    return (read_file(IR92_PATH, buf2, sizeof(buf2)) >= 0 && strstr(buf2, "UsePreconditions:b:true") != NULL);
 }
 
 static void wait_for_lte(void)

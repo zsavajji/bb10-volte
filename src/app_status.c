@@ -10,7 +10,7 @@
 #include "platform_pps.h"
 #include "platform_file.h"
 #include "platform_proc.h"
-#include "daemon_indicator.h"
+#include "ims_status.h"
 #include "sim_identity.h"
 
 #include <stdio.h>

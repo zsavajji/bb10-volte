@@ -14,6 +14,8 @@
 #include "platform_paths.h"
 #include "wifi_alias.h"
 #include "daemon_indicator.h"
+#include "ims_status.h"
+#include "platform_lifecycle.h"
 #include "carrier_publish.h"
 #include "daemon_stats.h"
 #include "ims_service.h"
@@ -26,11 +28,6 @@
 #include "sim_identity.h"
 #include "app_requests.h"
 #include "dial_state.h"
-
-/* Set by signal handlers, acted on by the main and monitor threads. */
-volatile sig_atomic_t g_stop_requested = 0;
-volatile sig_atomic_t g_restart_requested = 0;
-volatile sig_atomic_t g_reset_stats_requested = 0;
 
 /* --- Signal Handlers & Usage --- */
 

@@ -1,5 +1,7 @@
 #include "daemon_indicator.h"
+#include "ims_status.h"
 #include "platform_paths.h"
+#include "platform_lifecycle.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,41 +31,6 @@ static int pps_same_val(pps_decoder_t *d, const char *key, const char *expected)
     const char *value = NULL;
     return pps_decoder_get_string(d, key, &value) == PPS_DECODER_OK &&
            value && !strcmp(value, expected);
-}
-
-/* Parse raw IMS PPS buffer and check for active VoLTE state */
-int parse_ims_pps_buffer(char *buf)
-{
-    pps_decoder_t d;
-    int active = 0;
-
-    if (pps_decode_init(&d, buf) &&
-        pps_same_val(&d, "status", "connected") &&
-        pps_same_val(&d, "default_ran", "LTE") &&
-        pps_decoder_push_array(&d, "deviceConfig") == PPS_DECODER_OK)
-    {
-        int length = pps_decoder_length(&d);
-        for (int i = 0; i < length; ++i)
-        {
-            if (pps_decoder_goto_index(&d, i) == PPS_DECODER_OK &&
-                pps_same_val(&d, NULL, "VoLTE"))
-            {
-                active = 1;
-                break;
-            }
-        }
-    }
-    pps_decoder_cleanup(&d);
-    return active;
-}
-
-/* Check if IMS is connected via PPS file */
-int ims_connected_pps(void)
-{
-    char buf[16384];
-    if (read_file(PPS_IMS, buf, sizeof(buf)) < 0)
-        return 0;
-    return parse_ims_pps_buffer(buf);
 }
 
 /* Parse Navigator indicator icon state from PPS buffer */

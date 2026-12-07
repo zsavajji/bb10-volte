@@ -730,7 +730,7 @@ static void mode_reconnect_fails_and_voice_turned_off_meanwhile(void)
 
 static void mode_reconnect_ok_but_voice_turned_off_meanwhile(void)
 {
-    /* Only a failed reconnect leaves the off status alone: a success writes its own over it. */
+    /* A success leaves the off status alone too. */
     mode_env();
     g_reconnect_hook = hook_mode_off;
     do_request("mode=tel");
@@ -740,8 +740,7 @@ static void mode_reconnect_ok_but_voice_turned_off_meanwhile(void)
                 "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
                 "ims_registration_reset_radio_budget\n"
-                "ims_registration_reconnect\n" TURN_OFF_TRACE
-                "status[idle] <Applied>\n");
+                "ims_registration_reconnect\n" TURN_OFF_TRACE);
     CHECK(dial_state_voice_off());
 }
 
@@ -904,6 +903,20 @@ static void mode_auto_when_off_reconnect_fails_and_turned_off_again(void)
     fs_put("/data/dial-auto", "42 forced\n");
     boot();
     g_reconnect_ok = 0;
+    g_reconnect_hook = hook_mode_off;
+    do_request("mode=auto");
+    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+                "status[applying] <Turning VoLTE back on...>\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n" TURN_OFF_TRACE);
+    CHECK(dial_state_voice_off());
+}
+
+static void mode_auto_when_off_reconnect_ok_and_turned_off_again(void)
+{
+    env_default();
+    fs_put("/data/dial-auto", "42 forced\n");
+    boot();
     g_reconnect_hook = hook_mode_off;
     do_request("mode=auto");
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
@@ -1331,6 +1344,17 @@ static void knob_reconnect_fails_and_turned_off_meanwhile(void)
     }
     else
         CHECK_TRACE(ROW->on_trace);
+}
+
+static void knob_reconnect_ok_and_turned_off_meanwhile(void)
+{
+    knob_env();
+    boot();
+    g_reconnect_hook = hook_mode_off;
+    knob_request("rtcp-bw", 1);
+    CHECK_ST("message", "VoLTE is off; calls use 3G or 2G");
+    CHECK_ST("state", "idle");
+    CHECK(dial_state_voice_off());
 }
 
 /* ---- knob names and values ---- */
@@ -2040,6 +2064,7 @@ int main(void)
     RUN(mode_auto_when_off_by_network);
     RUN(mode_auto_when_off_reconnect_fails);
     RUN(mode_auto_when_off_reconnect_fails_and_turned_off_again);
+    RUN(mode_auto_when_off_reconnect_ok_and_turned_off_again);
     RUN(mode_auto_allowed_during_call);
     RUN(mode_auto_clears_note_only_when_it_was_off);
 
@@ -2060,6 +2085,7 @@ int main(void)
     RUN_ROWS(knob_dca_push_fails, KNOB_ROWS);
     RUN_ROWS(knob_reconnect_fails, KNOB_ROWS);
     RUN_ROWS(knob_reconnect_fails_and_turned_off_meanwhile, KNOB_ROWS);
+    RUN(knob_reconnect_ok_and_turned_off_meanwhile);
     RUN(knob_bad_requests);
     RUN(knob_unknown_name_before_carrier_check);
     RUN(knob_bad_value_before_call_check);

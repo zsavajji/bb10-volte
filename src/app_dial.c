@@ -41,7 +41,7 @@ void app_dial_apply(dial_format_t mode, const char *done_message)
        does not register: a raw stop/start does not clear the same-IP/port collision. An Apply gets a fresh reset budget. */
     ims_registration_reset_radio_budget();
     int ok = ims_registration_reconnect();
-    if (!ok && dial_state_voice_off())
+    if (dial_state_voice_off())
         return; /* turned off meanwhile; that request wrote the status */
     app_status_write(ok ? "idle" : "error", ok ? done_message : "IMS did not connect");
 }
@@ -178,7 +178,7 @@ void app_dial_request(const char *word)
         app_status_write("applying", "Turning VoLTE back on...");
         ims_registration_reset_radio_budget();
         int ok = ims_registration_reconnect();
-        if (!ok && dial_state_voice_off())
+        if (dial_state_voice_off())
             return;
         app_status_write(ok ? "idle" : "error", ok ? "VoLTE is back on" : "IMS did not connect");
         return;

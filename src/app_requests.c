@@ -198,7 +198,7 @@ static void apply_knob(char *spec)
     app_status_write("applying", "Restarting IMS...");
     ims_registration_reset_radio_budget();
     int ok = ims_registration_reconnect();
-    if (!ok && dial_state_voice_off())
+    if (dial_state_voice_off())
         return;
     app_status_write(ok ? "idle" : "error", ok ? "Saved; VoLTE restarted" : "IMS did not connect");
 }

@@ -263,7 +263,7 @@ void app_requests_poll_busy(void)
     if (!app_parse_request(text, mode, sizeof(mode), request, sizeof(request),
                                       &refresh, &debug, knob, sizeof(knob), action, sizeof(action)))
         return;
-    if (request[0] && strcmp(request, g_app_request_id) == 0)
+    if (!request[0] || strcmp(request, g_app_request_id) == 0)
         return;
     snprintf(g_app_request_id, sizeof(g_app_request_id), "%s", request);
 
@@ -323,7 +323,7 @@ void app_requests_poll(void)
     if (!app_parse_request(text, mode, sizeof(mode), request, sizeof(request),
                                       &refresh, &debug, knob, sizeof(knob), action, sizeof(action)))
         return;
-    if (request[0] && strcmp(request, g_app_request_id) == 0)
+    if (!request[0] || strcmp(request, g_app_request_id) == 0)
         return;
     snprintf(g_app_request_id, sizeof(g_app_request_id), "%s", request);
 

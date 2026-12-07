@@ -299,18 +299,14 @@ static void request_without_id_is_not_run(void)
     CHECK(!dial_state_voice_off());
 }
 
-static void request_with_empty_id_runs_every_time(void)
+static void request_with_empty_id_is_not_run(void)
 {
     env_default();
     boot();
     fs_put(T_REQUEST, "request=\nknob=data-reattach:1\n");
     app_requests_poll();
-    CHECK_TRACE("write_file(/data/data-reattach,on\\n)\n"
-                "log [BBE] KNOB: data-reattach on\n"
-                "status[idle] <Saved>\n");
-    trace_clear();
-    app_requests_poll();
-    CHECK_TRACE("status[idle] <No change>\n");
+    app_requests_poll_busy();
+    CHECK_TRACE("");
 }
 
 static void request_file_unreadable_is_nothing(void)
@@ -1991,7 +1987,7 @@ int main(void)
     RUN(request_from_before_init_is_not_run);
     RUN(handled_request_is_ignored);
     RUN(request_without_id_is_not_run);
-    RUN(request_with_empty_id_runs_every_time);
+    RUN(request_with_empty_id_is_not_run);
     RUN(request_file_unreadable_is_nothing);
     RUN(newest_request_file_wins);
     RUN(request_in_other_folder_is_not_read);

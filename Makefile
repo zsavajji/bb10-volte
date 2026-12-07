@@ -15,7 +15,7 @@ TARGET_SO  := $(PKG_DIR)/devnp-volte-swcrypto.so
 
 # Source files
 SRCS_BIN  := daemon_main.c daemon_stats.c radio_state.c carrier_publish.c ims_service.c ims_routes.c wifi_alias.c \
-             ims_registration.c radio_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c \
+             ims_registration.c radio_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c platform_patch.c wifi_patches.c \
              carrier_ims_config.c carrier_lookup.c carrier_profile.c \
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
              platform_paths.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c \

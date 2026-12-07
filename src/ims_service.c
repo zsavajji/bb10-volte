@@ -1,5 +1,6 @@
 #include "ims_service.h"
 #include "ims_patch.h"
+#include "wifi_patches.h"
 #include "carrier_publish.h"
 #include "platform_paths.h"
 #include "carrier_ims_config.h"

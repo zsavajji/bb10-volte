@@ -1,0 +1,134 @@
+#include "platform_patch.h"
+#include "platform_log.h"
+#include "platform_proc.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+/* A site may already hold its patched bytes, since other addons copy and stack on our copy.
+   Anything else at a site means a different build, and nothing is touched. */
+int patch_table(const patch_t *t, size_t count, unsigned char *buf, size_t len, unsigned wanted)
+{
+    int changed = 0;
+    size_t i;
+
+    for (i = 0; i < count; i++)
+    {
+        if (t[i].off + t[i].len > len ||
+            (memcmp(buf + t[i].off, t[i].from, t[i].len) != 0 && memcmp(buf + t[i].off, t[i].to, t[i].len) != 0))
+            return -1;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        int want_to = t[i].use == PATCH_ALWAYS || ((wanted >> t[i].use) & 1u);
+        const unsigned char *target = want_to ? t[i].to : t[i].from;
+        const unsigned char *other = want_to ? t[i].from : t[i].to;
+
+        if (memcmp(buf + t[i].off, target, t[i].len) != 0 && memcmp(buf + t[i].off, other, t[i].len) == 0)
+        {
+            memcpy(buf + t[i].off, target, t[i].len);
+            changed = 1;
+        }
+    }
+
+    return changed;
+}
+
+/* The whole file in memory, or NULL unless it is exactly size bytes. */
+unsigned char *read_exact(const char *path, size_t size)
+{
+    unsigned char *buf = malloc(size + 1);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    size_t len = 0;
+    ssize_t n = 0;
+
+    if (!buf || fd < 0)
+    {
+        free(buf);
+        if (fd >= 0)
+            close(fd);
+        return NULL;
+    }
+
+    /* One byte more than expected, so a longer file shows up as a size mismatch. */
+    while (len <= size)
+    {
+        n = read(fd, buf + len, size + 1 - len);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        len += n;
+    }
+    close(fd);
+
+    if (n < 0 || len != size)
+    {
+        free(buf);
+        return NULL;
+    }
+    return buf;
+}
+
+/* Writes <dst>.tmp, then renames it over dst, so dst is never half written. */
+int write_replace(const char *dst, const unsigned char *buf, size_t len)
+{
+    char tmp[PATH_BUF];
+    size_t done = 0;
+    int ok;
+    int fd;
+
+    if (snprintf(tmp, sizeof(tmp), "%s.tmp", dst) >= (int)sizeof(tmp))
+        return -1;
+
+    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755);
+    if (fd < 0)
+        return -1;
+
+    while (done < len)
+    {
+        ssize_t n = write(fd, buf + done, len - done);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        done += n;
+    }
+
+    ok = (close(fd) == 0 && done == len && rename(tmp, dst) == 0);
+    if (!ok)
+        unlink(tmp);
+    return ok ? 0 : -1;
+}
+
+/* Writes dst as the patched src (exactly size bytes) and trusts it: runtime-written files can't be
+   loaded or run untrusted, and trust holds for an inode until reboot, so this runs before each use.
+   0 and a log line under tag when src is another build or a step fails. */
+int write_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag)
+{
+    char trust[PATH_BUF + 1];
+    unsigned char *buf = read_exact(src, size);
+    int rc = buf ? patch_table(t, n, buf, size, 0) : -1;
+
+    if (rc < 0 || write_replace(dst, buf, size) != 0)
+    {
+        free(buf);
+        log_msg("[BBE] %s: %s", tag, rc < 0 ? "unknown build" : "write failed");
+        return 0;
+    }
+    free(buf);
+
+    snprintf(trust, sizeof(trust), "!%s", dst);
+    char *argv[] = {"/proc/boot/pathtrust", trust, NULL};
+    if (run_cmd_spawn(argv, NULL) != 0)
+    {
+        log_msg("[BBE] %s: trust failed", tag);
+        return 0;
+    }
+    return 1;
+}

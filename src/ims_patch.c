@@ -1,4 +1,5 @@
 #include "ims_patch.h"
+#include "platform_patch.h"
 #include "platform_paths.h"
 
 #include <errno.h>
@@ -11,7 +12,6 @@
 
 #define SYSTEM_PATH "/radio/bin/ims_rrm"
 #define IMS_RRM_SIZE 4787852 /* size of ims_rrm on the only rooted build, patched or not */
-#define PATH_BUF (512 + 16)
 
 /* The home-domain site is only wanted when a carrier uses its own learned domain (sip-learned).
    With this off it is reverted to the stock bytes. */
@@ -22,20 +22,10 @@ int g_ims_patch_rtcp_bw = 0;
 
 enum
 {
-    PATCH_ALWAYS,
-    PATCH_HOME,   /* only with g_ims_patch_home_domain */
-    PATCH_RTCP,   /* only with g_ims_patch_rtcp_bw */
-    PATCH_RETIRED /* shipped by 2.34-2.37, now always reverted to stock */
+    PATCH_HOME = 1, /* only with g_ims_patch_home_domain */
+    PATCH_RTCP,     /* only with g_ims_patch_rtcp_bw */
+    PATCH_RETIRED   /* shipped by 2.34-2.37, now always reverted to stock */
 };
-
-typedef struct
-{
-    size_t off;
-    size_t len; /* bytes at off, at most 16 */
-    unsigned char from[16];
-    unsigned char to[16];
-    int use;
-} patch_t;
 
 static const patch_t patches[] = {
     /* SDP parser: an e= line it can't parse aborted the whole answer and hung up the call
@@ -286,235 +276,11 @@ static const patch_t patches[] = {
 
 #define PATCH_COUNT (sizeof(patches) / sizeof(patches[0]))
 
-static int patch_wanted(const patch_t *p)
-{
-    return p->use == PATCH_ALWAYS || (p->use == PATCH_HOME && g_ims_patch_home_domain) ||
-           (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw);
-}
-
-/* A site may already hold its patched bytes, since other addons copy and stack on our copy.
-   Anything else at a site means a different build, and nothing is touched. */
-static int patch_table(const patch_t *t, size_t count, unsigned char *buf, size_t len)
-{
-    int changed = 0;
-    size_t i;
-
-    for (i = 0; i < count; i++)
-    {
-        if (t[i].off + t[i].len > len ||
-            (memcmp(buf + t[i].off, t[i].from, t[i].len) != 0 && memcmp(buf + t[i].off, t[i].to, t[i].len) != 0))
-            return -1;
-    }
-
-    for (i = 0; i < count; i++)
-    {
-        int want_to = patch_wanted(&t[i]);
-        const unsigned char *target = want_to ? t[i].to : t[i].from;
-        const unsigned char *other = want_to ? t[i].from : t[i].to;
-
-        if (memcmp(buf + t[i].off, target, t[i].len) != 0 && memcmp(buf + t[i].off, other, t[i].len) == 0)
-        {
-            memcpy(buf + t[i].off, target, t[i].len);
-            changed = 1;
-        }
-    }
-
-    return changed;
-}
-
 int ims_patch_buffer(unsigned char *buf, size_t len)
 {
-    return patch_table(patches, PATCH_COUNT, buf, len);
-}
+    unsigned wanted = (g_ims_patch_home_domain ? 1u << PATCH_HOME : 0) | (g_ims_patch_rtcp_bw ? 1u << PATCH_RTCP : 0);
 
-/* vpn_pps's epdg adapter (/base/usr/lib/libvpn_adapter_epdg.so.1) was built against an older
-   adapter capabilities struct than the vpn_pps it ships with: two words (on-demand and maximum
-   sessions) are missing after the normal session count, so every later field sits 8 bytes early.
-   vpn_pps then read the interface-type list pointer at +0x24 out of three flag bytes
-   (0x00010000) and crashed in get_highest_interface on the first ePDG login (2.51-17; also behind
-   its "wanted 60 ondemand sessions, max 0" at load). epdg_adapter_get_capabilities (file 0x33a8)
-   gets a body that fills today's layout, as the ims adapter's does: type 6, 2 normal, 0
-   on-demand, max 2, timeout 60 at +0x10, hide profiles, power optimisation off, +0x1c = 1,
-   require an interface, no pf rules, the interface list ([4 = Wi-Fi, 8 = end]) at +0x24, flags
-   1,1,1,0,0,0,1 at +0x28. Its `ldr r1, [pc]` and `add r1, pc` keep their addresses, since the list
-   address is PC-relative. r4 = caps, r6 = 0 on this path. */
-#define EPDG_ADAPTER_SIZE 58864
-static const patch_t epdg_adapter_patches[] = {
-    {0x33e6, 16, {0x06, 0x21, 0x02, 0x23, 0x84, 0xe8, 0x0a, 0x00, 0x3c, 0x21, 0xa1, 0x60, 0x01, 0x23, 0x15, 0x49},
-     {0x06, 0x21, 0x02, 0x23, 0x21, 0x60, 0x63, 0x60, 0xa6, 0x60, 0xe3, 0x60, 0x01, 0x23, 0x15, 0x49}, PATCH_ALWAYS},
-    {0x33f6, 16, {0x63, 0x61, 0x26, 0x76, 0x79, 0x44, 0x66, 0x74, 0x23, 0x74, 0x66, 0x76, 0xa3, 0x76, 0xe1, 0x61},
-     {0xe3, 0x61, 0x23, 0x76, 0x79, 0x44, 0x61, 0x62, 0x3c, 0x21, 0x21, 0x61, 0x66, 0x76, 0x84, 0xf8}, PATCH_ALWAYS},
-    {0x3406, 16, {0x84, 0xf8, 0x20, 0x30, 0x84, 0xf8, 0x21, 0x30, 0x84, 0xf8, 0x22, 0x30, 0x84, 0xf8, 0x23, 0x60},
-     {0x20, 0x60, 0x84, 0xf8, 0x21, 0x60, 0x84, 0xf8, 0x22, 0x30, 0x84, 0xf8, 0x28, 0x30, 0x84, 0xf8}, PATCH_ALWAYS},
-    {0x3416, 12, {0x84, 0xf8, 0x24, 0x60, 0x84, 0xf8, 0x25, 0x60, 0x84, 0xf8, 0x26, 0x30},
-     {0x29, 0x30, 0x84, 0xf8, 0x2a, 0x30, 0x84, 0xf8, 0x2e, 0x30, 0x00, 0xbf}, PATCH_ALWAYS},
-    /* The same drift in session_create: vpn_pps calls it as (adapter, a, b, new, out), as the ims
-       adapter takes it, and epdg_session_create (file 0x9a40) reads out from the 4th argument, so
-       it found NULL and refused every ePDG login ("epdg_session_create: null or invalid
-       parameters", 2.51-18). out is the 5th argument, at [sp, #40] after its 10-register push.
-       `mov.w r1, #0x1ac` (only the line number of a debug log call) becomes
-       `ldr.w r8, [sp, #40]`, after the `mov r8, r3` it overrides. The other session calls take
-       what they use from the same places as the ims adapter's. */
-    {0x9a58, 4, {0x4f, 0xf4, 0xd6, 0x71}, {0xdd, 0xf8, 0x28, 0x80}, PATCH_ALWAYS},
-    /* And in its IPC with iked: it sends to "/tmp" + "/iked.sock", but this iked listens on
-       <ipc dir>/.iked.sock, default /var/etc/netsecure, as the iked adapter expects ("ipc_Send:
-       No such file or directory", 2.51-19; a path manager link at /tmp/iked.sock is not followed
-       by local sockets). The base dir and suffix literals of setup_ipc_sockets (adapter_initialize,
-       `lit + 0x1394a` and `lit + 0x13974`) point to "/var/etc/netsecure" and "/.iked.sock" written
-       over "Unable to access %s in %d msec. Trying for %d more." (file 0xa949), whose only user is
-       the iked spawn wait, which never runs since the daemon starts iked. Its own client sockets
-       follow the base dir; the event socket stays in /tmp. */
-    {0xa949, 16, {0x55, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x20, 0x74, 0x6f, 0x20, 0x61, 0x63, 0x63, 0x65, 0x73, 0x73},
-     {0x2f, 0x76, 0x61, 0x72, 0x2f, 0x65, 0x74, 0x63, 0x2f, 0x6e, 0x65, 0x74, 0x73, 0x65, 0x63, 0x75}, PATCH_ALWAYS},
-    {0xa959, 15, {0x20, 0x25, 0x73, 0x20, 0x69, 0x6e, 0x20, 0x25, 0x64, 0x20, 0x6d, 0x73, 0x65, 0x63, 0x2e},
-     {0x72, 0x65, 0x00, 0x2f, 0x2e, 0x69, 0x6b, 0x65, 0x64, 0x2e, 0x73, 0x6f, 0x63, 0x6b, 0x00}, PATCH_ALWAYS},
-    /* epdg_type verizon-cisco makes the adapter send four iked flags; this iked takes the first
-       three and stops at "set avoidrekeyconflict4718flag 1" (Unexpected command, Config error,
-       2.51-21). That command string (file 0xc279, one user) becomes a repeat of the
-       sendnocertreqflag one. */
-    {0xc279, 16, {0x73, 0x65, 0x74, 0x20, 0x61, 0x76, 0x6f, 0x69, 0x64, 0x72, 0x65, 0x6b, 0x65, 0x79, 0x63, 0x6f},
-     {0x73, 0x65, 0x74, 0x20, 0x73, 0x65, 0x6e, 0x64, 0x6e, 0x6f, 0x63, 0x65, 0x72, 0x74, 0x72, 0x65}, PATCH_ALWAYS},
-    {0xc289, 8, {0x6e, 0x66, 0x6c, 0x69, 0x63, 0x74, 0x34, 0x37},
-     {0x71, 0x66, 0x6c, 0x61, 0x67, 0x20, 0x31, 0x00}, PATCH_ALWAYS},
-    /* iked sends each adapter's events to a fixed socket, the epdg one to
-       /var/etc/netsecure/.vpn_pps_epdg_event.sock (sendNotificationToVpnPps, iked file 0x2c9c4),
-       but this adapter listens on /tmp/vpn_pps_epdg_event.sock, so the EAP-AKA challenge from
-       Vodafone's ePDG went nowhere (2.51-23). The path is written over the two launch_iked log
-       strings at 0xa97d (never logged: the daemon starts iked) and epdg_adapter_load's literal
-       for it (file 0x38d0, `lit + 0x13800`) points there. */
-    {0xa97d, 16, {0x49, 0x4b, 0x45, 0x44, 0x20, 0x66, 0x61, 0x69, 0x6c, 0x65, 0x64, 0x20, 0x74, 0x6f, 0x20, 0x6c},
-     {0x2f, 0x76, 0x61, 0x72, 0x2f, 0x65, 0x74, 0x63, 0x2f, 0x6e, 0x65, 0x74, 0x73, 0x65, 0x63, 0x75}, PATCH_ALWAYS},
-    {0xa98d, 16, {0x61, 0x75, 0x6e, 0x63, 0x68, 0x20, 0x25, 0x64, 0x00, 0x49, 0x4b, 0x45, 0x44, 0x20, 0x6c, 0x61},
-     {0x72, 0x65, 0x2f, 0x2e, 0x76, 0x70, 0x6e, 0x5f, 0x70, 0x70, 0x73, 0x5f, 0x65, 0x70, 0x64, 0x67}, PATCH_ALWAYS},
-    {0xa99d, 12, {0x75, 0x6e, 0x63, 0x68, 0x65, 0x64, 0x2c, 0x20, 0x70, 0x69, 0x64, 0x20},
-     {0x5f, 0x65, 0x76, 0x65, 0x6e, 0x74, 0x2e, 0x73, 0x6f, 0x63, 0x6b, 0x00}, PATCH_ALWAYS},
-    {0x38d0, 4, {0xac, 0x71, 0x00, 0x00}, {0x7d, 0x71, 0x00, 0x00}, PATCH_ALWAYS},
-    /* The adapter reports every iked event's code to vpn_pps (report_error, file 0x4314), first
-       mapping it through iked_error_mapping (file 0xb448, 44 {iked code, vpn_pps code} pairs). In
-       its old numbering 34 is "no error"; this vpn_pps's is 27 (message_report skips 0x1b) and
-       its error-string table ends there, so reporting 34 read a garbage string and crashed vpn_pps
-       on the EAP-AKA challenge event (code 0; core 2026-12-06 11:25, 2.51-24). The 13 entries that
-       give 34 give 27 instead. ponytail: the one old error that is 27 (iked 0x810c) now reads as no
-       error in vpn_pps's log; map the old numbering fully if errors need reporting right. */
-    {0xb4ec, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb4f4, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb4fc, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb504, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb50c, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb514, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb51c, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb524, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb52c, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb534, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb53c, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb544, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    {0xb54c, 4, {0x22, 0x00, 0x00, 0x00}, {0x1b, 0x00, 0x00, 0x00}, PATCH_ALWAYS},
-    /* The EAP-AKA exchange: the adapter sends "vpn_retrieveAKAChallenge\n<if>\n" and
-       "vpn_assignAKAResponse\n...", but this iked takes them only as sub-commands of vpn_request and
-       vpn_response ("vpn_request\n<sub>\n<if>\n<body>", parseStringCommand, iked file 0x2c538;
-       sub-command tables at iked 0xb0810 and 0xb07e0), so it refused the challenge request ("no
-       matching handler", 2.51-25). constructStringCmd takes the command as a string pointer, so the
-       two literals (file 0x4044, 0x42e8) point to "vpn_request\nvpn_retrieveAKAChallenge" and
-       "vpn_response\nvpn_assignAKAResponse", written over two log-only messages ("request already
-       active for this session", 0xad9c; "could not send adapter session disconnected", 0xaede). */
-    {0xad9c, 16, {0x72, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x20, 0x61, 0x6c, 0x72, 0x65, 0x61, 0x64, 0x79, 0x20},
-     {0x76, 0x70, 0x6e, 0x5f, 0x72, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x0a, 0x76, 0x70, 0x6e, 0x5f}, PATCH_ALWAYS},
-    {0xadac, 16, {0x61, 0x63, 0x74, 0x69, 0x76, 0x65, 0x20, 0x66, 0x6f, 0x72, 0x20, 0x74, 0x68, 0x69, 0x73, 0x20},
-     {0x72, 0x65, 0x74, 0x72, 0x69, 0x65, 0x76, 0x65, 0x41, 0x4b, 0x41, 0x43, 0x68, 0x61, 0x6c, 0x6c}, PATCH_ALWAYS},
-    {0xadbc, 5, {0x73, 0x65, 0x73, 0x73, 0x69},
-     {0x65, 0x6e, 0x67, 0x65, 0x00}, PATCH_ALWAYS},
-    {0xaede, 16, {0x63, 0x6f, 0x75, 0x6c, 0x64, 0x20, 0x6e, 0x6f, 0x74, 0x20, 0x73, 0x65, 0x6e, 0x64, 0x20, 0x61},
-     {0x76, 0x70, 0x6e, 0x5f, 0x72, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x0a, 0x76, 0x70, 0x6e}, PATCH_ALWAYS},
-    {0xaeee, 16, {0x64, 0x61, 0x70, 0x74, 0x65, 0x72, 0x20, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x20, 0x64},
-     {0x5f, 0x61, 0x73, 0x73, 0x69, 0x67, 0x6e, 0x41, 0x4b, 0x41, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e}, PATCH_ALWAYS},
-    {0xaefe, 3, {0x69, 0x73, 0x63},
-     {0x73, 0x65, 0x00}, PATCH_ALWAYS},
-    {0x4044, 4, {0x45, 0x6f, 0x00, 0x00}, {0x16, 0x6f, 0x00, 0x00}, PATCH_ALWAYS},
-    {0x42e8, 4, {0x52, 0x6d, 0x00, 0x00}, {0x26, 0x6d, 0x00, 0x00}, PATCH_ALWAYS},
-    /* The tunnel came up (2.51-27) but vpn_pps got no inner address: parseStatus (file 0x43e0)
-       fills the old net_config, which has one more word before +0x30, so every field from there
-       sits 4 bytes later than vpn_pps's message_report reads it (private IPs +0x4c vs +0x48,
-       subnets +0x50/+0x4c, DNS +0x58/+0x54 and +0x74/+0x70, domain +0x90/+0x8c, valid flag
-       +0x1ea/+0x1e6): "save_net_config: no private ips in net_config". The status report now
-       hands vpn_pps the struct 4 bytes in: the interface name goes to +0x20 (`add.w r0, r5,
-       #0x20` at 0x477a), and `movs r3,#4; str r5,[sp,#0x20]; str r3,[sp,#0x1c]` becomes
-       `bl 0xa9ac; nop`, where `movs r3,#4; str r3,[sp,#0x1c]; adds r3,r5,#4; str r3,[sp,#0x20];
-       bx lr` is written over the old "/tmp/vpn_pps_epdg_event.sock" (dead since the event path
-       moved; this segment is executable). lr is free here: the function returns through the lr
-       it pushed. The struct is still freed through r5. */
-    {0x477a, 10, {0x05, 0xf1, 0x1c, 0x00, 0x04, 0x23, 0x08, 0x95, 0x07, 0x93},
-     {0x05, 0xf1, 0x20, 0x00, 0x06, 0xf0, 0x15, 0xf9, 0x00, 0xbf}, PATCH_ALWAYS},
-    {0xa9ac, 10, {0x2f, 0x74, 0x6d, 0x70, 0x2f, 0x76, 0x70, 0x6e, 0x5f, 0x70},
-     {0x04, 0x23, 0x07, 0x93, 0x2b, 0x1d, 0x08, 0x93, 0x70, 0x47}, PATCH_ALWAYS},
-    {0x3ac4, 4, {0xc4, 0x70, 0x00, 0x00}, {0xff, 0x6f, 0x00, 0x00}, PATCH_ALWAYS},
-    {0x3acc, 4, {0x9f, 0x70, 0x00, 0x00}, {0xe8, 0x6f, 0x00, 0x00}, PATCH_ALWAYS},
-};
-
-/* The whole file in memory, or NULL unless it is exactly size bytes. */
-static unsigned char *read_exact(const char *path, size_t size)
-{
-    unsigned char *buf = malloc(size + 1);
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    size_t len = 0;
-    ssize_t n = 0;
-
-    if (!buf || fd < 0)
-    {
-        free(buf);
-        if (fd >= 0)
-            close(fd);
-        return NULL;
-    }
-
-    /* One byte more than expected, so a longer file shows up as a size mismatch. */
-    while (len <= size)
-    {
-        n = read(fd, buf + len, size + 1 - len);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            break;
-        len += n;
-    }
-    close(fd);
-
-    if (n < 0 || len != size)
-    {
-        free(buf);
-        return NULL;
-    }
-    return buf;
-}
-
-/* Writes <dst>.tmp, then renames it over dst, so dst is never half written. */
-static int write_replace(const char *dst, const unsigned char *buf, size_t len)
-{
-    char tmp[PATH_BUF];
-    size_t done = 0;
-    int ok;
-    int fd;
-
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp", dst) >= (int)sizeof(tmp))
-        return -1;
-
-    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755);
-    if (fd < 0)
-        return -1;
-
-    while (done < len)
-    {
-        ssize_t n = write(fd, buf + done, len - done);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            break;
-        done += n;
-    }
-
-    ok = (close(fd) == 0 && done == len && rename(tmp, dst) == 0);
-    if (!ok)
-        unlink(tmp);
-    return ok ? 0 : -1;
+    return patch_table(patches, PATCH_COUNT, buf, len, wanted);
 }
 
 /* src and dst may be the same file: src is read fully first and dst is replaced by a rename. */
@@ -586,91 +352,4 @@ const char *ims_rrm_binary(void)
 
     log_msg("[BBE] IMS_RRM: repaired");
     return SYSTEM_PATH;
-}
-
-/* vpn_pps loads /usr/lib/libvpn_adapter_<name>_g.so ("debug") instead of the stock adapter when it
-   is a regular file newer than the stock one (get_adapter_path, vpn_pps file 0x11c9c), so the
-   patched epdg adapter goes in our init folder and is linked there; /base is read-only. The link
-   lives in the path manager and is gone after a reboot, so this runs before each start of an
-   epdg vpn_pps. Our copy is written after 2018, so it is always the newer one. */
-#define EPDG_ADAPTER_SYSTEM "/base/usr/lib/libvpn_adapter_epdg.so.1"
-#define EPDG_ADAPTER_DEBUG "/usr/lib/libvpn_adapter_epdg_g.so"
-
-/* Writes dst as the patched src (exactly size bytes) and trusts it: runtime-written files can't be
-   loaded or run untrusted, and trust holds for an inode until reboot, so this runs before each use.
-   0 and a log line under tag when src is another build or a step fails. */
-static int write_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst,
-                              const char *tag)
-{
-    char trust[PATH_BUF + 1];
-    unsigned char *buf = read_exact(src, size);
-    int rc = buf ? patch_table(t, n, buf, size) : -1;
-
-    if (rc < 0 || write_replace(dst, buf, size) != 0)
-    {
-        free(buf);
-        log_msg("[BBE] %s: %s", tag, rc < 0 ? "unknown build" : "write failed");
-        return 0;
-    }
-    free(buf);
-
-    snprintf(trust, sizeof(trust), "!%s", dst);
-    char *argv[] = {"/proc/boot/pathtrust", trust, NULL};
-    if (run_cmd_spawn(argv, NULL) != 0)
-    {
-        log_msg("[BBE] %s: trust failed", tag);
-        return 0;
-    }
-    return 1;
-}
-
-int epdg_adapter_link(void)
-{
-    char path[PATH_BUF];
-
-    snprintf(path, sizeof(path), "%s/libvpn_adapter_epdg_g.so", g_init_path);
-    if (!write_trusted_copy(EPDG_ADAPTER_SYSTEM, EPDG_ADAPTER_SIZE, epdg_adapter_patches,
-                            sizeof(epdg_adapter_patches) / sizeof(epdg_adapter_patches[0]), path, "EPDG_ADAPTER"))
-        return 0;
-    unlink(EPDG_ADAPTER_DEBUG);
-    if (pathmgr_symlink(path, EPDG_ADAPTER_DEBUG) != 0)
-    {
-        log_msg("[BBE] EPDG_ADAPTER: link failed: %s", strerror(errno));
-        return 0;
-    }
-    log_msg("[BBE] EPDG_ADAPTER: patched copy linked");
-    return 1;
-}
-
-/* vpn_pps's vpn_uicc_event (file 0x3bd0a) takes the SIM's EAP-AKA answer from the UICC control
-   object, but treats vpn_pps_decoder_initialize's result the wrong way round: it returns the
-   buffer length on success and 0 on failure, and `cbz r0` after the call (file 0x3bd72) sent
-   every successful decode to the error path ("vpn_uicc_event: vpn_pps_decoder_initialize",
-   2.51-26, while qct_rrm logged the card's answer res 0xdb). So no AKA response ever reached iked
-   and the ePDG's IKE_AUTH timed out. `cbz` becomes `cbnz`. */
-#define VPN_PPS_SYSTEM "/base/usr/sbin/vpn_pps"
-#define VPN_PPS_SIZE 427512
-static const patch_t vpn_pps_patches[] = {
-    {0x3bd72, 2, {0x38, 0xb1}, {0x38, 0xb9}, PATCH_ALWAYS},
-    /* ims_rrm's SIP socket is bound to the interworking alias, and io-pkt routes alias traffic
-       twice: once to a route on the alias, then again (alias output, io-pkt file 0x4180c) to a
-       route on the alias's child, filtered by rt_ifp (0x5dff8). On LTE both defaults exist (msm and
-       alias); on the ePDG vpn_pps published ipsecN with "rtprio":"none", so net_pps added no
-       default for it and the second lookup failed: "No route to host" (2.51-29). In
-       vpnnetctl_session_to_json the `cbz r3` at 0x414ba skips that key only when the tunnel routes
-       0/0; it becomes `b` to the same target, so net_pps routes ipsecN like a modem interface.
-       ponytail: every VPN this vpn_pps runs gets a normal-priority default; our copy only runs
-       while Wi-Fi calling is on. */
-    {0x414ba, 2, {0x83, 0xb1}, {0x10, 0xe0}, PATCH_ALWAYS},
-};
-
-const char *vpn_pps_binary(void)
-{
-    static char path[PATH_BUF];
-
-    snprintf(path, sizeof(path), "%s/vpn_pps", g_init_path);
-    if (!write_trusted_copy(VPN_PPS_SYSTEM, VPN_PPS_SIZE, vpn_pps_patches,
-                            sizeof(vpn_pps_patches) / sizeof(vpn_pps_patches[0]), path, "VPN_PPS_BIN"))
-        return VPN_PPS_SYSTEM;
-    return path;
 }

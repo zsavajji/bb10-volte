@@ -12,6 +12,15 @@
 void log_msg(const char *fmt, ...);
 
 #include "ims_patch.c"
+#include "platform_patch.c"
+#include "wifi_patches.c"
+
+/* What the old ims_patch.c asked of each site: the same as the mask ims_patch_buffer() builds. */
+static int patch_wanted(const patch_t *p)
+{
+    return p->use == PATCH_ALWAYS || (p->use == PATCH_HOME && g_ims_patch_home_domain) ||
+           (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw);
+}
 
 char g_init_path[512];
 
@@ -256,10 +265,10 @@ static void check_vpn_pps(void)
     unsigned char *buf = read_exact(path, VPN_PPS_SIZE);
     assert(buf);
     size_t n = sizeof(vpn_pps_patches) / sizeof(vpn_pps_patches[0]);
-    assert(patch_table(vpn_pps_patches, n, buf, VPN_PPS_SIZE) == 1);
+    assert(patch_table(vpn_pps_patches, n, buf, VPN_PPS_SIZE, 0) == 1);
     assert(memcmp(buf + 0x3bd72, "\x38\xb9", 2) == 0); /* cbnz r0 */
     assert(memcmp(buf + 0x414ba, "\x10\xe0", 2) == 0); /* b: no "rtprio":"none" */
-    assert(patch_table(vpn_pps_patches, n, buf, VPN_PPS_SIZE) == 0);
+    assert(patch_table(vpn_pps_patches, n, buf, VPN_PPS_SIZE, 0) == 0);
     free(buf);
 }
 
@@ -275,7 +284,7 @@ static void check_epdg_adapter(void)
     unsigned char *buf = read_exact(path, EPDG_ADAPTER_SIZE);
     size_t n = sizeof(epdg_adapter_patches) / sizeof(epdg_adapter_patches[0]);
     assert(buf);
-    assert(patch_table(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE) == 1);
+    assert(patch_table(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 0) == 1);
     assert(memcmp(buf + 0x33fa, "\x79\x44\x61\x62", 4) == 0); /* add r1, pc kept; list at +0x24 */
     assert(memcmp(buf + 0x9a58, "\xdd\xf8\x28\x80", 4) == 0);
     assert(strcmp((char *)buf + 0xc279, "set sendnocertreqflag 1") == 0);
@@ -293,7 +302,7 @@ static void check_epdg_adapter(void)
     /* the literals resolve to them: lit + 0x1394a and lit + 0x13974, image base 0x10000 */
     assert(*(unsigned *)(buf + 0x3ac4) + 0x1394a == 0x10000 + 0xa949);
     assert(*(unsigned *)(buf + 0x3acc) + 0x13974 == 0x10000 + 0xa95c);
-    assert(patch_table(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE) == 0);
+    assert(patch_table(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 0) == 0);
     free(buf);
 }
 

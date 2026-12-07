@@ -127,6 +127,8 @@ static int fake_unlink(const char *path)
 #define rename fake_rename
 #define unlink fake_unlink
 #include "../src/ims_patch.c"
+#include "../src/platform_patch.c"
+#include "../src/wifi_patches.c"
 #undef open
 #undef write
 #undef rename

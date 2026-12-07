@@ -12,9 +12,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
-/* --- P-CSCF routes --- */
-
-/* Each field runs to the next space and ends in a colon, which an IPv6 address can't be told apart from. */
+/* Each field runs to the next space and ends in a colon, which an IPv6 address cannot be told apart from. */
 static int take_address(char *field)
 {
     size_t len = strlen(field);
@@ -24,8 +22,7 @@ static int take_address(char *field)
     return strspn(field, "0123456789abcdefABCDEF:.") == len;
 }
 
-/* ims_rrm's failed route command prints "add host <host>: gateway <gateway>: Permission denied".
-   Mobily gives IPv6 P-CSCFs. */
+/* ims_rrm's failed route command prints "add host <host>: gateway <gateway>: Permission denied". */
 int ims_routes_parse_failure(const char *line, char *host, char *gateway)
 {
     int end = 0;
@@ -51,9 +48,8 @@ static int run_route(const char *verb, const char *host, const char *gateway, co
     return run_cmd_spawn(args, log_path);
 }
 
-/* ims_rrm can't add its P-CSCF routes without root, and reports each failure in
- * its log. Without them, replies to connections from the P-CSCF leave on the
- * default route, so the phone never receives a BYE sent over TCP. */
+/* ims_rrm cannot add its P-CSCF routes without root. Without them, replies to connections from the P-CSCF
+   leave on the default route, so the phone never receives a BYE sent over TCP. */
 static char g_route_gateway[64] = "";
 
 static int address_is_local(const char *address)
@@ -88,8 +84,6 @@ static int address_is_local(const char *address)
     close(fd);
     return !gone;
 }
-
-/* --- PDN gateway log --- */
 
 /* Only the /48: it identifies the operator's gateway pool, not the user. Never log more. */
 void ims_routes_format_prefix48(const unsigned char addr[16], char *out, size_t size)
@@ -132,10 +126,9 @@ void ims_routes_log_pdn_prefixes(void)
     }
 }
 
-/* These static routes outlive an IP change, such as airplane mode. ims_rrm reports its
- * routes just before it registers, too late for ims_routes_add_missing() to save that
- * REGISTER, and it doesn't retry the send. So clear them once their address is gone.
- * Only then: ims_rrm may not report them again while its address is unchanged. */
+/* These static routes outlive an IP change. ims_rrm reports its routes just before it registers, too
+   late to save that REGISTER, and may not report them again while its address is unchanged. So they are
+   cleared once their address is gone. */
 void ims_routes_delete_stale(void)
 {
     char path[512];
@@ -199,9 +192,7 @@ void ims_routes_add_missing(void)
         char route_log[512];
         snprintf(route_log, sizeof(route_log), "%s/route.log", RUN_PATH);
 
-        /* These static routes outlive an IP change, such as airplane mode. A
-           route through the old address makes every connection to the P-CSCF
-           fail with "Can't assign requested address". */
+        /* A route through the old address makes every connection to the P-CSCF fail with "Can't assign requested address". */
         int del_status = run_route("delete", host, NULL, route_log);
         int add_status = run_route("add", host, gateway, route_log);
         log_msg("[BBE] IMS_ROUTE: %s via %s (del %d, add %d)", host, gateway, del_status, add_status);

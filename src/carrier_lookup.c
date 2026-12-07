@@ -8,10 +8,6 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 
-/* -------------------------------------------------------------------------
- * SAX Parser Context & Callbacks (carrierIds.xml)
- * ------------------------------------------------------------------------- */
-
 typedef struct
 {
     const char *target_mcc;
@@ -116,10 +112,6 @@ static void sax_end_element_cb(void *ctx, const xmlChar *name)
         sax_finish_row(pctx);
     }
 }
-
-/* -------------------------------------------------------------------------
- * Public API Implementation
- * ------------------------------------------------------------------------- */
 
 int carrier_lookup_find_id(const char *ids_path, const char *mcc, const char *mnc, const char *gid1)
 {

@@ -8,8 +8,6 @@
 #include <limits.h>
 #include <sys/stat.h>
 
-/* Low-level POSIX I/O utilities using O_CLOEXEC */
-
 int read_file(const char *path, char *buf, size_t max_len)
 {
     if (!path || !buf || max_len == 0)
@@ -59,9 +57,8 @@ int write_file(const char *path, const char *content, mode_t mode)
     return 0;
 }
 
-/* For folders other apps can write (shared documents): never write through a name they may have
-   planted. The temp name is created fresh (O_EXCL fails on any symlink or hard link left there)
-   and rename() replaces whatever the final name was, not what it points to. */
+/* For folders other apps can write: the temp file is created fresh (O_EXCL), and rename() replaces
+   the name itself, never a link it points to. */
 int write_file_replace(const char *path, const char *content, mode_t mode)
 {
     char tmp[PATH_MAX];
@@ -136,7 +133,6 @@ int mkdir_p(const char *path, mode_t mode)
     if (len < 0 || (size_t)len >= sizeof(tmp))
         return -1;
 
-    /* Strip trailing slashes */
     while (len > 1 && tmp[len - 1] == '/')
     {
         tmp[len - 1] = '\0';

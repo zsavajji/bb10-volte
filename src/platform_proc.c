@@ -14,12 +14,8 @@
 #include <pthread.h>
 #include <sys/wait.h>
 
-/* Process execution and control helpers */
-
-/* A spawned child inherits the calling thread's signal mask, and worker threads block the stop
-   signals (lifecycle_start_worker). ims_rrm started from the monitor thread ran with SIGTERM blocked, so
-   every stop waited out its timeout and ended in SIGKILL. The caller still has to set
-   POSIX_SPAWN_SETSIGMASK in the flags. */
+/* Children inherit the caller's signal mask, and worker threads block the stop signals: unblock
+   them so a child receives SIGTERM. The caller must also set POSIX_SPAWN_SETSIGMASK. */
 void spawnattr_unblock_stop_signals(posix_spawnattr_t *attr)
 {
     sigset_t mask;
@@ -123,7 +119,7 @@ int find_pid_by_name(const char *name, int strict)
     return found_pid;
 }
 
-/* --- Helpers safe to call from a signal handler: no stdio, no malloc --- */
+/* Signal-handler safe: no stdio, no malloc. */
 
 static void build_exefile_path(char *path, pid_t pid)
 {
@@ -177,9 +173,8 @@ void exe_name_signal_safe(pid_t pid, char *out, size_t size)
     read_line_signal_safe(path, out, size);
 }
 
-/* Matches like find_pid_by_name(name, 0): a command line also names ims_rrm in a tester's
-   `slog2info -b ims_rrm`. Returns how many processes were stopped, 0 when none is running,
-   -1 on error. */
+/* Matches like find_pid_by_name(name, 0). Returns how many processes were stopped, 0 when none
+   is running, -1 on error. */
 int slay_by_name_graceful(const char *search_str, int timeout_ms)
 {
     if (!search_str || strlen(search_str) == 0)
@@ -202,7 +197,6 @@ int slay_by_name_graceful(const char *search_str, int timeout_ms)
 
     pid_t self_pid = getpid();
 
-    /* Step 1: Scan /proc and collect matching process IDs */
     while ((ent = readdir(d)))
     {
         int pid = atoi(ent->d_name);
@@ -228,14 +222,13 @@ int slay_by_name_graceful(const char *search_str, int timeout_ms)
     }
     closedir(d);
 
-    /* Nothing to stop is not a failure: the caller wants it gone, and it is. */
+    /* Nothing to stop counts as success: the goal is already met. */
     if (pid_count == 0)
     {
         free(pids);
         return 0;
     }
 
-    /* Step 2: Send SIGTERM signal to all matched processes */
     int active_pids = 0;
     for (size_t i = 0; i < pid_count; i++)
     {
@@ -257,8 +250,7 @@ int slay_by_name_graceful(const char *search_str, int timeout_ms)
         return 0;
     }
 
-    /* Step 3: Poll process exit state until timeout */
-    int step_us = 50000; /* 50 ms */
+    int step_us = 50000;
     int elapsed_us = 0;
     int timeout_us = timeout_ms * 1000;
 
@@ -290,7 +282,6 @@ int slay_by_name_graceful(const char *search_str, int timeout_ms)
             break;
     }
 
-    /* Step 4: Send SIGKILL to non-responsive processes */
     for (size_t i = 0; i < pid_count; i++)
     {
         if (pids[i] > 0 && kill(pids[i], 0) == 0)

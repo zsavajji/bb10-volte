@@ -37,10 +37,8 @@ void dial_selection_apply(dial_format_t mode, const char *done_message)
     }
     app_status_write("applying", "Restarting IMS...");
 
-    /* The daemon's own path: it stops ims_rrm, clears stale routes, restarts, and runs
-       reset_radio_if_stalled() when a restart does not register. A raw stop/start left
-       the phone needing airplane mode, because restarting ims_rrm alone does not clear
-       the same-IP/port collision. A user Apply gets a fresh reset budget. */
+    /* The daemon's own path stops ims_rrm, clears stale routes, restarts, and cycles the radio when the restart
+       does not register: a raw stop/start does not clear the same-IP/port collision. An Apply gets a fresh reset budget. */
     ims_registration_reset_radio_budget();
     int ok = ims_registration_reconnect();
     if (!ok && dial_state_voice_off())
@@ -101,9 +99,8 @@ void dial_selection_after_call(void)
 
     if (!dial_format_auto_next(g_dial.failed, learned_differs, &next))
     {
-        /* The network takes no VoLTE call from this phone. Leave ims_rrm stopped so calls use
-           3G or 2G, and keep the mode testing started with (the default, or a seeded one) for when
-           VoLTE is turned back on. Nothing reconnects while off (voice_off() gates it). */
+        /* The network takes no VoLTE call from this phone. ims_rrm stays stopped so calls use 3G or 2G, and the
+           first mode tried is kept for when VoLTE is turned back on. Nothing reconnects while off. */
         dial_format_t first;
         bool have_first = dial_format_from_letter(g_dial.failed[0], &first);
 
@@ -155,8 +152,7 @@ void dial_selection_request(const char *word)
 {
     dial_format_t mode;
 
-    /* Apply always reapplies, even the current mode: it is the user's way to bring the live
-       config back in line with the stored mode. */
+    /* Apply always reapplies, even the current mode, to bring the live config back in line with the stored one. */
     if (strcmp(word, "off") == 0)
     {
         dial_selection_turn_off();

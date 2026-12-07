@@ -124,9 +124,8 @@ int zip_directory(const char *dir, const char *zip_path)
     if (!d)
         return -1;
 
-    /* The zip lands in the shared documents folder, which other apps can write: create the
-       temp file fresh so a symlink or hard link planted under its name is never written
-       through, then rename() over the final name. */
+    /* Other apps can write the destination folder: the temp file is created fresh (O_EXCL), so a
+       planted link is never written through. */
     snprintf(tmp, sizeof(tmp), "%s.tmp", zip_path);
     unlink(tmp);
     {

@@ -24,7 +24,7 @@
 #define CARRIER_RELOAD_WAIT_SECONDS 15
 
 static int g_built_carrier_id = -1;
-static char g_built_sim[64]; /* mcc/mnc/gid1: a stock carrier's APNs follow the SIM's row, not just its ID */
+static char g_built_sim[64]; /* mcc/mnc/gid1: a stock carrier's APNs follow the SIM's row, not only its ID */
 static int g_config_reloaded = 0;
 
 /*
@@ -101,9 +101,9 @@ static int path_linked_to(const char *path, const char *target)
 }
 
 /*
- * A path manager link doesn't survive a reboot, so every start makes it again. pathmgr_symlink
- * won't replace an existing link, so one left by an earlier start (say to the built XML, before a
- * hand-written one shipped) goes first. Stock files aren't links and are never removed.
+ * A path manager link does not survive a reboot, so every start makes it again. pathmgr_symlink will
+ * not replace an existing link, so a stale one (say to a built XML) is removed first. Stock files are
+ * not links and are never removed.
  */
 static int link_path(char *target, char *path)
 {
@@ -120,10 +120,9 @@ static int link_path(char *target, char *path)
 }
 
 /*
- * The addon starts long after carrier_mgr looked the SIM up, and nothing makes it look again short
- * of its refreshBranding path, which can also remove carrier apps. So this publishes what its lookup
- * would have found: the same values it would write, read the same way by cellular-control and
- * ims_rrm. If it does look again, the links make it find the same answer.
+ * carrier_mgr looks the SIM up before this addon starts, and only refreshBranding (which can also remove
+ * carrier apps) looks again. So this publishes the values that lookup would find, in the form
+ * cellular-control and ims_rrm read. A later lookup then finds the same answer.
  */
 static int publish_home_carrier(int carrier_id)
 {
@@ -170,9 +169,9 @@ static int wait_config_loaded(const char *path)
 }
 
 /*
- * cellular-control reads the carrier config before root is available, so it has the stock file by
- * the time the link exists, and it doesn't watch that file. Changing the override is what makes it
- * read again. Clearing the override then loads the linked profile, and APN edits work again.
+ * cellular-control reads the carrier config before root is available, and does not watch the file
+ * afterwards. Changing the override makes it read again; clearing it then loads the linked profile,
+ * which keeps APN edits working.
  */
 static void reload_carrier_config(const char *carrier_xml, int carrier_id)
 {
@@ -191,10 +190,10 @@ static void reload_carrier_config(const char *carrier_xml, int carrier_id)
 }
 
 /*
- * Serves the profile as the carrier's normal config, which leaves the APN editable in Settings.
- * Reloads once per daemon start, even when every value is already in place, since matching values
- * don't show that cellular-control read our file. The override stays as the way out if linking or
- * publishing fails, since VoLTE matters more than the editable APN.
+ * Serves the profile as the carrier's normal config, which keeps the APN editable in Settings. Reloads
+ * once per daemon start, even when the values already match, since matching values do not show that
+ * cellular-control read the file. The override is the fallback when linking or publishing fails: VoLTE
+ * matters more than the editable APN.
  */
 int carrier_publish_apply(void)
 {
@@ -238,8 +237,6 @@ void carrier_publish_fix_before_lte(void)
         carrier_publish_apply();
 }
 
-/* --- Carrier list provisioning --- */
-
 void carrier_publish_link_list(void)
 {
     char target[600];
@@ -252,11 +249,8 @@ void carrier_publish_link_list(void)
     log_msg(link_path(target, path) ? "[BBE] CARRIER_DB_LINKED" : "[BBE] CARRIER_DB_LINK_FAILED");
 }
 
-/*
- * ponytail: blocks startup for at most two 60 s downloads, only while the list is missing or
- * stale. Move it to a thread if that delay shows up on real starts. With no working APN and no
- * Wi-Fi the download can't happen, so the stock list and the default XML stay in use until it can.
- */
+/* With no APN and no Wi-Fi the download cannot happen, and the stock list and default XML stay in use. */
+/* ponytail: startup blocks for up to two 60 s downloads, only while the list is missing or stale; move it to a thread if that delay shows on real starts. */
 /* 1 when the list was downloaded and linked, 0 when there was nothing to do, -1 when the download failed. */
 int carrier_publish_refresh_list(int force)
 {
@@ -267,9 +261,8 @@ int carrier_publish_refresh_list(int force)
     snprintf(stock, sizeof(stock), "%s/" CARRIER_STOCK_NAME, g_data_path);
     snprintf(apns, sizeof(apns), "%s/" CARRIER_APNS_NAME, g_data_path);
 
-    /* The stamp says which version of the list code wrote the list. An update that writes
-       different APNs from the same download bumps it, so it doesn't wait out the old list.
-       An install from before the stamp has none and downloads once. */
+    /* The stamp is the list code version that wrote the list: a bump fetches again without waiting
+       for the age limit. Older installs have no stamp and download once. */
     char gen_path[600], gen[16] = "";
     snprintf(gen_path, sizeof(gen_path), "%s/" CARRIER_GEN_NAME, g_data_path);
     read_file(gen_path, gen, sizeof(gen));

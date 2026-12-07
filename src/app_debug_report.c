@@ -10,8 +10,6 @@
 
 #define DEBUG_OUT "/var/tmp/volte-debug-bundle"
 
-/* --- debug bundle --- */
-
 void app_debug_report_run(void)
 {
     char zip[512];

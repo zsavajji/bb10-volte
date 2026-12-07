@@ -23,8 +23,6 @@ dial_state_t g_dial = {
     .call = {"no call seen"},
 };
 
-/* --- per-carrier data files (dial-modes / learned-domains) --- */
-
 static int read_kv(const char *path, int id, char *out, size_t out_len)
 {
     char buf[16384];
@@ -82,9 +80,8 @@ static int write_kv(const char *path, int id, const char *value)
     return write_file(path, out, 0644);
 }
 
-/* --- automatic selection state, <carrier_id> <token> in dial-auto ---
-   Tokens: manual | forced (VoLTE turned off by the user) | ok (confirmed) |
-   off or off-<SIM hash> (VoLTE off, once "done") | auto | auto-<failed letters> (testing). */
+/* dial-auto holds "<carrier_id> <token>": manual | forced (VoLTE turned off by the user) | ok (confirmed) |
+   off or off-<SIM hash> (VoLTE off) | auto | auto-<failed letters> (testing). */
 
 void dial_state_save_auto(void)
 {
@@ -207,14 +204,13 @@ void dial_state_load(int carrier_id)
         }
     }
 
-    /* The IMSI-derived domain is always known from the SIM: use it as the initial learned
-       domain so the toggle is available on carriers whose IMPU lives in 3gppnetwork.org.
-       A scan that finds the operator's own domain replaces it. */
+    /* The IMSI-derived domain is always known from the SIM, so it is the initial learned domain: the toggle
+       then works on carriers whose IMPU lives in 3gppnetwork.org. A scan that finds the operator's domain replaces it. */
     if (g_dial.learned[0] == '\0' && g_dial.imsi[0] != '\0')
         snprintf(g_dial.learned, sizeof(g_dial.learned), "%s", g_dial.imsi);
 
-    /* sip-learned without a domain would dial an empty R-URI domain: keep tel until one is seen.
-       With the IMSI domain it dials the same as sip-imsi, only through the patched setter. */
+    /* sip-learned without a domain would dial an empty R-URI domain, so tel is kept until one is seen. With
+       the IMSI domain it dials the same as sip-imsi. */
     if (g_dial.mode == DIAL_SIP_LEARNED && g_dial.learned[0] == '\0')
         g_dial.mode = DIAL_TEL;
     else if (g_dial.mode == DIAL_SIP_LEARNED && strcmp(g_dial.learned, g_dial.imsi) == 0)
@@ -228,8 +224,6 @@ int dial_call_active(void)
         return 0;
     return strstr(buf, "phone_active:b:true") != NULL;
 }
-
-/* --- sip log, read only when the app asks --- */
 
 void dial_state_scan_log(void)
 {

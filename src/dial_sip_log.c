@@ -54,18 +54,16 @@ int dial_sip_log_learned_domain(const char *slog, char *out, size_t out_len)
         char cand[256];
         int is_3gpp = 0;
 
-        /* Only our own identity: P-Associated-Uri (ims_rrm logs that spelling) and the reginfo
-           aor. From/To carry the other party on incoming calls and reginfo <uri> holds contact
-           IPs, both seen poisoning learned-domains on Spark NZ. */
+        /* Only our own identity: P-Associated-Uri (the spelling ims_rrm logs) and the reginfo aor. From/To carry
+           the other party on incoming calls and reginfo <uri> holds contact IPs, which would poison the domain. */
         if (!(strstr(line, "P-Associated-URI") || strstr(line, "P-Associated-Uri") ||
               strstr(line, "aor=\"sip:")))
             continue;
         if (!domain_from_line(line, cand, sizeof(cand), &is_3gpp))
             continue;
 
-        /* slog wraps the reginfo body, so a line can end inside the aor: "...3gppnetwork." with
-           "org" on the next line read as an operator domain (CoopVoce). A domain that runs to the
-           end of its line is not a whole one. */
+        /* slog wraps the reginfo body, so a line can end inside the aor ("...3gppnetwork." with "org" on the
+           next line). A domain that runs to the end of its line is not a whole one. */
         const char *at = strstr(line, cand);
         if (at && at[strlen(cand)] == '\0')
             continue;
@@ -81,8 +79,7 @@ int dial_sip_log_learned_domain(const char *slog, char *out, size_t out_len)
             snprintf(fallback, sizeof(fallback), "%s", cand);
     }
 
-    /* No operator domain in the log: the IMPU uses the IMSI domain, which is what the
-       pre-2.33 sip: form sent. Still a valid "learned" domain for the toggle. */
+    /* No operator domain in the log: the IMPU uses the IMSI domain, which is still a valid learned domain. */
     if (!found && fallback[0])
     {
         snprintf(out, out_len, "%s", fallback);
@@ -127,8 +124,8 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
 
     for (line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
     {
-        /* After each registration ims_rrm subscribes to its own reg event, and that SUBSCRIBE
-           logs the same createOutDialog line as a call: skip the one that follows it. */
+        /* After each registration ims_rrm subscribes to its own reg event, and that SUBSCRIBE logs the same
+           createOutDialog line as a call: skip the one that follows it. */
         if (strstr(line, "SubscribeToRegInfo("))
         {
             reg_subscribe = 1;
@@ -148,8 +145,8 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
             call->uri[0] = '\0';
             uri_domain(line, call->uri, sizeof(call->uri));
 
-            /* djb2 of the line, which holds the number: the hash is all that leaves this
-               function, so a repeated log yields the same id and a new call a new one. */
+            /* djb2 of the line, which holds the number: only the hash leaves this function, so a repeated log
+               yields the same id and a new call a new one. */
             call->id = 5381;
             for (c = line; *c; c++)
                 call->id = call->id * 33 + (unsigned char)*c;
@@ -158,8 +155,7 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
         {
             detail_1223 = 1;
         }
-        /* State 2 is the answered call. 4 is the end, which a refused call reaches straight
-           from 0 (Telekom 503: "0 => 4"), so it says nothing about connecting. */
+        /* State 2 is the answered call. State 4 is the end, which a refused call reaches straight from 0. */
         else if (strstr(line, "onDialogStateChange") && strstr(line, "=> 2"))
         {
             call->connected = 1;

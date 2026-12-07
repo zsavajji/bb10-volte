@@ -183,10 +183,8 @@ static void add_tuple_rows(FILE *f, row_list_t *rows, row_list_t *aosp, const db
     if (row_add(aosp, &row) != 0)
         return;
 
-    /*
-     * A GID row outranks the network's row, and a new ID has no stock config. On a network the
-     * stock list covers, it would cost that SIM its working config, so those SIMs stay as they are.
-     */
+    /* A GID row outranks the network's stock row, and an ID taken from AOSP has no stock config: on a
+       covered network, skip it so that SIM keeps its working config. */
     if (gid[0] != '\0' && stock_covers_network(rows, row.mcc, row.mnc))
         return;
 
@@ -202,9 +200,9 @@ static void add_tuple_rows(FILE *f, row_list_t *rows, row_list_t *aosp, const db
 }
 
 /*
- * Walks carrier_list.textpb line by line. Only attributes made of mccmnc_tuple and gid1 become
- * rows: one also limited by SPN or IMSI prefix describes a virtual operator, and a plain row
- * for it would capture every SIM on the host network.
+ * Walks carrier_list.textpb line by line. Only attributes made of mccmnc_tuple and gid1 become rows:
+ * an attribute also limited by SPN or IMSI prefix is a virtual operator, and a plain row would capture
+ * every SIM on the host network.
  */
 int carrier_list_append_aosp_rows(FILE *f, const char *textpb, row_list_t *rows, row_list_t *aosp)
 {

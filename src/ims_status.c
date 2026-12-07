@@ -7,8 +7,7 @@
 #include <string.h>
 #include <sys/pps.h>
 
-/* Initialize PPS decoder struct and enter root object */
-/* Parse raw IMS PPS buffer and check for active VoLTE state */
+/* Returns 1 when the IMS PPS buffer shows a connected LTE registration with a VoLTE device config. */
 int ims_status_parse(char *buf)
 {
     pps_decoder_t d;
@@ -34,7 +33,7 @@ int ims_status_parse(char *buf)
     return active;
 }
 
-/* Check if IMS is connected via PPS file */
+/* Returns 1 when the IMS PPS status shows an active VoLTE registration. */
 int ims_status_registered(void)
 {
     char buf[16384];

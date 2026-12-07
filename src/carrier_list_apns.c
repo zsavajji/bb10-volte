@@ -103,7 +103,7 @@ static int has_type(const char *types, const char *wanted)
     return 0;
 }
 
-/* Downloaded text ends up in a file the phone's data service reads. */
+/* Downloaded text reaches a file the data service reads, so it is checked here. */
 static int valid_apn_name(const char *s)
 {
     /* Android lists a literal "default" for some carriers: a placeholder, not an APN. */
@@ -150,8 +150,8 @@ static int carrier_has_tagged_apn(const apn_t *apns, size_t count, int id, const
 }
 
 /*
- * Prefers entries tagged with this carrier. Only a carrier with none falls back to the network's own
- * APN: one whose tagged APN is unusable must not borrow another on its network.
+ * Prefers APNs tagged with this carrier. Only a carrier with none falls back to its network's APN,
+ * and an unusable tagged APN is not replaced by another one on the network.
  */
 static const apn_t *pick_apn(const apn_t *apns, size_t count, const row_list_t *rows, int id, const char *type)
 {
@@ -183,8 +183,8 @@ static const apn_t *pick_apn(const apn_t *apns, size_t count, const row_list_t *
 }
 
 /*
- * The Android APN for one stock row. A row limited to a GID only takes an exact Android match. A
- * carrier whose own APN is unusable stays on stock, rather than borrowing another APN on its network.
+ * The Android APN for one stock row. A GID-only row takes only an exact match. A carrier whose own
+ * APN is unusable stays on stock rather than borrowing one from its network.
  */
 static const apn_t *stock_row_apn(const apn_t *apns, size_t count, const row_list_t *aosp, const db_row_t *row,
                                   const char *type)
@@ -244,9 +244,9 @@ static int same_carrier(const apn_t *a, const apn_t *b)
 }
 
 /*
- * Android lists several APNs for some carriers, one per plan: Mobily has web1 and web2, and the network
- * rejects the one a SIM isn't on. So the field lists the others after the pick, comma separated (APN
- * names can't hold a comma), and the profile keeps the stock APN when it is one of them.
+ * Some carriers list one Android APN per plan (Mobily: web1 and web2), and the network rejects the one
+ * a SIM is not on. The field lists the others after the pick, comma separated (APN names cannot hold
+ * a comma). The profile keeps the stock APN when it is one of them.
  */
 static void write_apn_fields(FILE *f, const apn_t *apns, size_t count, const apn_t *a, const char *type)
 {
@@ -288,9 +288,9 @@ int carrier_list_write_apns(const char *path, const row_list_t *rows, const row_
                 continue;
 
             /*
-             * A stock carrier's rows can be different networks, each with its own Android APN (Bell has
-             * 302/610, 630 and 640, plus GID rows), so each row gets a line, keyed id:mcc:mnc:gid. The
-             * profile takes the line of the SIM's own row; a row Android has nothing for keeps stock.
+             * A stock carrier's rows can be different networks, each with its own Android APN, so each
+             * row gets a line keyed id:mcc:mnc:gid. The profile takes the SIM's own row; a row with no
+             * Android APN keeps stock.
              */
             const apn_t *internet = is_new ? pick_apn(apns, count, aosp, row->id, "default")
                                            : stock_row_apn(apns, count, aosp, row, "default");
@@ -299,7 +299,7 @@ int carrier_list_write_apns(const char *path, const row_list_t *rows, const row_
             if (!internet && !mms)
                 continue;
 
-            /* A stock carrier keeps the name it shipped with, which is empty here. */
+            /* Stock rows keep their shipped name, which is empty here. */
             char name[NAME_SIZE];
             snprintf(name, sizeof(name), "%s", row->name);
             name[strcspn(name, "\t\r\n")] = '\0';
@@ -309,7 +309,7 @@ int carrier_list_write_apns(const char *path, const row_list_t *rows, const row_
                 fprintf(f, "%d:%d:%d:%s\t%s", row->id, row->mcc, row->mnc, row->gid, name);
             write_apn_fields(f, apns, count, internet, "default");
             write_apn_fields(f, apns, count, mms, "mms");
-            /* Last column, so a file written before it existed still parses. The name check keeps tabs and newlines out. */
+            /* Last column, optional for files written before it existed. The name check keeps tabs and newlines out. */
             fprintf(f, "\t%s", internet && internet->protocol && valid_apn_name(internet->protocol) ? internet->protocol : "");
             fputc('\n', f);
         }

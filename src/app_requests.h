@@ -1,12 +1,10 @@
 #ifndef APP_REQUESTS_H
 #define APP_REQUESTS_H
 
-/* The root side of the settings app. The app only writes a request file in its own sandbox
- * and reads a status file in the shared documents folder; this module does the privileged
- * work: hold the dial mode for the current carrier, learn the operator domain from ims_rrm's sip log, write
- * the DCA config and restart ims_rrm when the mode changes, and build the debug zip.
- *
- * The sip log is read only on a new request (app open, Refresh, Apply), never periodically. */
+/* The root side of the settings app. The app writes a request file in its own sandbox and reads a status
+ * file in the shared documents folder; this module does the privileged work: hold the dial mode of the
+ * carrier, learn the operator domain from ims_rrm's sip log, write the DCA config, restart ims_rrm when
+ * the mode changes, and build the debug zip. The sip log is read only on a new request. */
 
 void app_requests_init(void);
 void app_requests_poll(void);

@@ -8,13 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* network_service bits, as tested by ims_rrm and named by cellular-control */
+/* network_service bits, as tested by ims_rrm. */
 #define NET_SERVICE_DATA_LTE 0x200000UL
 #define NET_SERVICE_IMS_VOICE 0x2000000UL
 
 int g_force_ims_voice = 0;
-
-/* --- Forced IMS voice (opt-in) --- */
 
 /* ims_rrm refuses IMS calls without this bit. Some networks serve them anyway. */
 unsigned long radio_voice_flag_next(unsigned long service, int ims_up)
@@ -25,10 +23,9 @@ unsigned long radio_voice_flag_next(unsigned long service, int ims_up)
     return service & ~NET_SERVICE_IMS_VOICE;
 }
 
-/* cellular-control overwrites the bit whenever it republishes, so this keeps
- * reapplying it. Clearing it when IMS is down lets calls fall back to CS.
- * ponytail: read then write can briefly republish an old mask; the next change
- * from cellular-control corrects it. */
+/* cellular-control overwrites the bit on every republish, so it is reapplied here.
+ * Clearing it while IMS is down lets calls fall back to CS. */
+/* ponytail: read then write can briefly publish a stale mask; cellular-control's next update corrects it. */
 void radio_voice_flag_sync(int allowed)
 {
     static int logged = -1;

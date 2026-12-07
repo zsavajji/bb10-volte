@@ -52,8 +52,7 @@ int ims_registration_wait(void)
     for (int i = 0; i < REGISTER_WAIT_SEC / 2; i++)
     {
         ims_routes_add_missing();
-        /* The monitor thread sits in this wait while IMS retries, which is exactly when mobile
-           data has been detached and these two need to run. */
+        /* The monitor thread sits in this wait while IMS retries, which is when mobile data may be detached. */
         data_dns_check();
         data_reattach_check();
         if (ims_status_registered())
@@ -61,7 +60,7 @@ int ims_registration_wait(void)
         if (g_stop_requested)
             return 0;
         idle();
-        /* The app asked for a restart, or VoLTE off: this wait is moot. */
+        /* The app asked for a restart or VoLTE off: the wait is moot. */
         if (dial_state_voice_off() || g_restart_requested)
             return 0;
         if (i % 5 == 0)
@@ -73,17 +72,11 @@ int ims_registration_wait(void)
     return 0;
 }
 
-/* --- Reconnection Logic with Exponential Backoff --- */
-
-/* A connection rejected on 2G stays stalled after LTE returns, and restarting
- * ims_rrm can't clear it. Cycling the radio does, as airplane mode would.
- * A radio that's already off is left alone: IMS reads idle in airplane mode too,
- * and the cycle would turn the radio back on.
- * One reset per failure: a network refusing the IMS APN also leaves IMS idle, and
- * cycling the radio can't change that, so it would only cut service every 30 minutes.
- * No LTE service is not a stall either: IMS reads idle while the network is gone (a TBayTel
- * phone reset 11 s after carrier_mgr reinstalled the modem config and LTE dropped).
- * ponytail: a second stall before IMS ever connects waits for the next daemon start. */
+/* A connection rejected on 2G stays stalled after LTE returns, and restarting ims_rrm cannot clear it;
+   cycling the radio does. Skipped when the radio is already off (IMS reads idle in airplane mode) or
+   there is no LTE service. One reset per failure, since a network refusing the IMS APN would otherwise
+   lose service every 30 minutes. */
+/* ponytail: a second stall before IMS ever connects waits for the next daemon start. */
 static void reset_radio_if_stalled(void)
 {
     static time_t last_reset = 0;
@@ -103,14 +96,12 @@ static void reset_radio_if_stalled(void)
     g_radio_reset_spent = 1;
     log_msg("[BBE] RADIO_RESET: IMS connection stalled");
     radio_power_set("OFF");
-    /* An ON sent during shutdown is lost, which leaves the phone with no mobile network.
-       Shutdown has taken over 6 s. */
+    /* An ON sent during shutdown is lost and leaves the phone with no mobile network. */
     for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
         sleep(1);
     radio_power_set("ON");
 
-    /* ims_rrm registers by itself once the radio is back. network_technology can't show
-       that: it may still read "lte" from before the reset. */
+    /* ims_rrm registers by itself once the radio is back. network_technology may still read "lte" from before the reset. */
     for (int i = 0; i < 30 && g_lte_monitor_running && !ims_status_registered(); i++)
         sleep(2);
 }
@@ -134,8 +125,7 @@ int ims_registration_reconnect(void)
 
     while (g_lte_monitor_running && attempt <= MAX_RETRY_ATTEMPTS)
     {
-        /* The settings app can turn VoLTE off or restart the daemon while this runs
-           (app_requests_poll_busy). */
+        /* The app can turn VoLTE off or restart the daemon while this runs. */
         if (dial_state_voice_off() || g_restart_requested || g_stop_requested)
             return 0;
 
@@ -157,8 +147,7 @@ int ims_registration_reconnect(void)
         log_msg("[BBE] RECONNECT_ATTEMPT:%d", attempt);
 
         ims_service_stop();
-        /* A stop that arrived while ims_rrm was stopping (start.sh during an update, a shutdown)
-           must not start an ims_rrm that the next daemon then has to kill. */
+        /* A stop that arrives while ims_rrm is stopping must not start an ims_rrm that the next daemon has to kill. */
         if (g_stop_requested)
             return 0;
         ims_service_allow_provisioning();
@@ -172,9 +161,8 @@ int ims_registration_reconnect(void)
             return 1;
         }
 
-        /* ims_registration_wait() ended early for one of these, which says nothing about a stalled
-           connection, so the radio must not be power-cycled (a daemon killed between radio OFF
-           and ON would leave the phone with no network). */
+        /* The wait ended early for one of these, which says nothing about a stalled connection. A power cycle
+           here could leave the phone with no network if the daemon were killed between OFF and ON. */
         if (g_stop_requested || g_restart_requested || dial_state_voice_off())
             return 0;
 
@@ -203,11 +191,8 @@ int ims_registration_reconnect(void)
     return 0;
 }
 
-/* --- IMS Health Check --- */
-
-/* ims_rrm is checked too: a crashed process leaves its last PPS status behind.
- * Incoming readiness is not: without an imsconfig file it never becomes ready,
- * and restarting IMS would only drop a working registration. */
+/* ims_rrm is checked too: a crashed process leaves its last PPS status behind. Incoming readiness is
+   not, since without an imsconfig file it never becomes ready and a restart would drop a working registration. */
 static int ims_healthy(void)
 {
     return find_pid_by_name("ims_rrm", 0) > 0 && ims_status_registered();
@@ -254,14 +239,12 @@ void ims_registration_check_health(int *was_ready)
     }
     else if (g_wifi_calling && find_pid_by_name("ims_rrm", 0) > 0)
     {
-        /* ponytail: with Wi-Fi calling on, a running ims_rrm is left alone even unregistered. A
-           restart detaches its rove manager, and cellular-control configures the ePDG again only
-           after a carrier reload, so restarts would end every Wi-Fi attempt. ims_rrm retries its
-           own REGISTER. Count a Wi-Fi registration as connected once one has been seen. */
+        /* ponytail: with Wi-Fi calling on, a running ims_rrm is left alone even unregistered, since a restart
+           detaches its rove manager and ends every Wi-Fi attempt; restart it if a stuck ims_rrm needs it. */
         down_since = 0;
 
-        /* A tunnel teardown can break the alias while the daemon runs. cellular-control has then
-           already failed its bind and does not try again, so redo the startup order (daemon_main.c). */
+        /* A tunnel teardown can break an alias while the daemon runs, and cellular-control does not retry its
+           bind, so the startup order is redone. */
         if (now - last_alias_check >= ALIAS_CHECK_INTERVAL_SEC)
         {
             last_alias_check = now;

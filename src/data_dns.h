@@ -3,15 +3,11 @@
 
 #include <stddef.h>
 
-/* Mobile DNS override for the internet APN's interface (never the ims PDN or Wi-Fi). Modes:
- * carrier | google | cloudflare | manual. net_pps takes the servers through a net_dyn message on
- * /pps/services/networking/control and republishes them in interfaces/msmN (verified on msm0 on
- * a Q20, 2026-11-28). _CS_RESOLVE is not what the resolver reads, so it is never touched.
- *
- * Data folder: dns-mode holds the setting ("google", "manual,1.2.3.4,5.6.7.8"; missing means
- * carrier), dns-carrier the carrier's own pair "a,b", so a restart can still put it back. */
-
-/* Pure helpers, no QNX. */
+/* DNS override for the internet APN's interface (never the ims PDN or Wi-Fi). Modes: carrier, google,
+ * cloudflare, manual. The servers go to net_pps as a net_dyn message, which republishes them in
+ * interfaces/msmN. _CS_RESOLVE is not read by the resolver, so it is never touched.
+ * The data folder holds dns-mode ("google", "manual,1.2.3.4,5.6.7.8"; missing means carrier) and
+ * dns-carrier (the carrier's own "a,b"), so a restart can put the carrier's back. */
 
 /* 1 for a strict dotted quad: four 0-255 parts, no leading zeros, nothing before or after.
    0.0.0.0 and 255.255.255.255 are refused. */
@@ -26,12 +22,10 @@ int data_dns_parse_nameservers(const char *pps_text, char out[2][16]);
 int data_dns_build_msg(char *out, size_t n, int id, const char *ifname, const char *a,
                          const char *b);
 
-/* The msmN that carries the internet APN: connected and `type::cellular`. Which msmN that is
-   depends on the order the PDNs came up: msm0 on the Q20 (2026-11-28 research), msm1 on the
-   Classic after an IMS restart the same day, with ims on msm0 as `type::cellular_system`.
-   Fills name ("" if none) and text with that interface's PPS object. 1 if found.
-   ponytail: assumes the ims PDN is always cellular_system (seen on the Classic only); if a phone
-   types it cellular, prefer status_public's default_interface4 when it names an msm. */
+/* The msmN carrying the internet APN: connected and type::cellular. Which msmN it is depends on the
+   order the PDNs came up, since ims may take msm0 as type::cellular_system. Fills name ("" if none)
+   and text with that interface's PPS object. Returns 1 if found. */
+/* ponytail: assumes the ims PDN is always cellular_system; if a phone types it cellular, prefer status_public's default_interface4 when it names an msm. */
 int data_inet_iface(char *name, size_t name_n, char *text, size_t text_n);
 
 /* The app's string: "carrier" | "google" | "cloudflare" | "manual,<ip>[,<ip>]" (case-sensitive).
@@ -43,8 +37,6 @@ int data_dns_parse_setting(const char *spec, char *mode, size_t mode_n, char *a,
    mode without a preset. */
 const char *data_dns_preset(const char *mode, const char **a, const char **b);
 
-/* Daemon side. */
-
 /* From the monitor loop, every ~5 s: reads the msmN objects up to the internet one.
    Applies the chosen servers when net_pps (re)learned the carrier's, and puts the carrier's back
    in carrier mode. At most one net_dyn per 10 s, and every 5 min once the same one was sent 3
@@ -52,7 +44,7 @@ const char *data_dns_preset(const char *mode, const char **a, const char **b);
 void data_dns_check(void);
 
 /* For the status file: mode, the servers it wants "a,b" (empty for carrier) and the internet
-   interface's now. */
+   interface's current servers. */
 void data_dns_status(char *mode, size_t mode_n, char *servers, size_t servers_n, char *active,
                        size_t active_n);
 

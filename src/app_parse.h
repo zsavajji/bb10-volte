@@ -3,8 +3,8 @@
 
 #include <stddef.h>
 
-/* Pure parsers for the settings app's request file and a carrier profile's APNs. No QNX or daemon
- * dependencies, so tests/test_volte_settings.c can feed them text on the host. */
+/* Pure parsers for the app's request file and a carrier profile's APNs, with no QNX or daemon
+ * dependencies, so tests can feed them text on the host. */
 
 /* "mode=sip-learned\nrefresh=1\nrequest=1234\n"; "knob=<name>:<0|1>" is copied to knob as is, and
    "action=restart" or "action=fetch" (restart IMS, download the carrier list) to action. */

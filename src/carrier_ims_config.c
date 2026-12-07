@@ -11,10 +11,6 @@
 #include <libxml/tree.h>
 #include <libxml/xpath.h>
 
-/* -------------------------------------------------------------------------
- * SAX Parser Context & Callbacks (carrierIds.xml)
- * ------------------------------------------------------------------------- */
-
 typedef struct
 {
     const char *target_mcc;
@@ -92,10 +88,6 @@ static void sax_end_element_cb(void *ctx, const xmlChar *name)
         }
     }
 }
-
-/* -------------------------------------------------------------------------
- * Public API Implementation
- * ------------------------------------------------------------------------- */
 
 int carrier_plain_id_from(const char *ids_path, const char *mcc, const char *mnc)
 {
@@ -187,7 +179,7 @@ int carrier_ims_config_path(const char *mcc, const char *mnc, const char *gid1,
         }
     }
 
-    /* Fallback if carrier_id is not found or corresponding XML file is missing */
+    /* Fall back when the carrier id or its XML file is missing. */
     snprintf(out_path, max_len, "%s/imsconfig_0%s.xml", IMS_CONFIG_DIR, mnc);
     return (access(out_path, F_OK) == 0) ? 0 : -1;
 }

@@ -16,8 +16,6 @@
 
 char g_ims_xml_path[256] = {0};
 
-/* --- Provider & IMS control --- */
-
 void ims_service_enable_crypto_provider(void)
 {
     char module_path[512];
@@ -75,7 +73,7 @@ void ims_service_start(void)
     sigaddset(&sigdefault, SIGINT);
 
     posix_spawnattr_setsigdefault(&attr, &sigdefault);
-    /* The monitor thread starts most ims_rrm processes, and it blocks the stop signals. */
+    /* The monitor thread blocks the stop signals and starts most ims_rrm processes. */
     spawnattr_unblock_stop_signals(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSID);
 

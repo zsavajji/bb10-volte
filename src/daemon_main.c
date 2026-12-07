@@ -24,8 +24,6 @@
 #include "platform_file.h"
 #include "platform_proc.h"
 
-/* --- Signal Handlers & Usage --- */
-
 static void sigusr1_handler(int sig)
 {
     (void)sig;
@@ -120,13 +118,10 @@ static void become_own_app(char *argv[])
     log_msg("[BBE] NEWAPP_FAILED: %s", strerror(rc));
 }
 
-/* --- Main Entry Point --- */
-
 int main(int argc, char *argv[])
 {
-    /* Whoever started us may have leaked its descriptors (an app's navigator, GPU and screen
-       connections did): the system ends every process holding them when that app exits, and
-       ims_rrm would inherit them from us too. Keep only stdin, stdout and stderr. */
+    /* Close inherited descriptors: the system ends every process holding them when the starting app
+       exits, and ims_rrm would inherit them too. Only stdin, stdout and stderr stay open. */
     for (long fd = 3, max = sysconf(_SC_OPEN_MAX); fd < max; fd++)
         close((int)fd);
 
@@ -220,10 +215,9 @@ int main(int argc, char *argv[])
     setenv("LD_LIBRARY_PATH", "/base/usr/lib:/base/lib:/proc/boot:/base/lib/dll:/base/usr/lib/qt4/lib:/radio/lib:/radio/lib/dll:/radio/usr/lib", 1);
     mkdir_p(RUN_PATH, 0755);
 
-    /* The boot hook starts the daemon with a real group that is not root's (32 on the Passport,
-       effective 0); an install over SSH starts it with 0. With the mix `on -u` refuses to run
-       vpn_pps and iked as the vpn user ("on: Not allowed to switch to user", every boot up to
-       2.51-37), so the real group follows the effective one (2.51-38: the boot start works). */
+    /* The boot hook starts the daemon with a real group that differs from its effective group. With
+       that mix, `on -u` refuses to run vpn_pps and iked as the vpn user, so the real group follows the
+       effective one. */
     gid_t real_gid = getgid(), effective_gid = getegid();
     if (real_gid != effective_gid)
         log_msg("[BBE] REAL_GID: %d to %d %s", (int)real_gid, (int)effective_gid,

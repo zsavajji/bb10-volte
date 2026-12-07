@@ -62,16 +62,14 @@ void daemon_ready_check(void)
 }
 
 #define CARRIER_MGR_SETTLE_SEC 5
-#define CARRIER_MGR_BUSY_MAX_SEC 180 /* its rebrand took 55 to 104 s in a tester's bundles */
+#define CARRIER_MGR_BUSY_MAX_SEC 180 /* Rebrands have taken 55 to 104 s. */
 
 /*
- * When the SIM turns READY, carrier_mgr rebrands for it: it uninstalls the DCA and modem config,
- * then installs the carrier's bars. In a tester's bundle IMS registered at 14:30:45 and lost it at 14:31:41
- * when that uninstall ran, and the two calls in between fell to 3G. The newer of its two slog
+ * When the SIM turns READY, carrier_mgr rebrands: it uninstalls the DCA and modem config, then installs
+ * the carrier's bars, and IMS registration is lost when that uninstall runs. The newer of its two slog
  * markers says whether a rebrand is running.
- * ponytail: overlapping rebrands can end on a "Finished" while another still runs; a missing
- * marker is bounded by the cap. Swap in PPS config_status if it ever proves a better signal.
  */
+/* ponytail: overlapping rebrands can end on "Finished" while another still runs; a missing marker is bounded by the cap. Use PPS config_status if it proves a better signal. */
 static int carrier_mgr_busy(void)
 {
     char last[512];
@@ -108,7 +106,7 @@ static void wait_carrier_mgr_idle(void)
         log_msg("[BBE] CARRIER_MGR_DONE: waited %ds", waited);
 }
 
-/* Started at boot with nobody to retry: the SIM or data may just not be up yet. */
+/* Started at boot with nobody to retry: the SIM or data may not be up yet. */
 void daemon_ready_wait(void)
 {
     const char *failure;
@@ -121,7 +119,7 @@ void daemon_ready_wait(void)
             log_msg("[BBE] NOT_READY: %s", failure);
             logged = failure;
         }
-        /* Mobile data can stay off for hours. The SIM and carrier are known by now, so the
+        /* Mobile data can stay off for hours. The SIM and carrier are known, so the
            settings app can be answered (main() runs app_requests_init() again later). */
         if (strcmp(failure, "DATA_OFF") == 0)
         {

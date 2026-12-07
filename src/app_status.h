@@ -1,7 +1,7 @@
 #ifndef APP_STATUS_H
 #define APP_STATUS_H
 
-/* The status file the settings app reads in the shared documents folder. */
+/* The status file the app reads in the shared documents folder. */
 
 #include "switches.h"
 
@@ -14,8 +14,7 @@ extern char g_app_request_id[32];
 /* Rewrites the status file; a NULL message keeps the last one. */
 void app_status_write(const char *state, const char *message);
 
-/* The debug report's state ("idle", "running", "done", "error") and its zip name, as shown in the
-   status file. */
+/* The debug report's state ("idle", "running", "done", "error") and its zip name, as shown in the status file. */
 void app_status_set_debug(const char *state, const char *file);
 
 /* Whether the app may see and flip this switch now. */

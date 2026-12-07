@@ -21,15 +21,12 @@ extern char **environ;
 #define VPN_PPS_BIN "/base/usr/sbin/vpn_pps"
 #define VPN_PPS_STATUS "/pps/services/vpn/status"
 #define VPN_PPS_ADAPTERS "iked ims anyconnect p2e niap"
-/* uid 49 (vpn), gid 0 and the supplementary groups of the stock vpn_pps (pidin, Passport 10.3.3). */
+/* uid 49 (vpn), gid 0 and the supplementary groups of the stock vpn_pps. */
 #define VPN_ID "49:0,49,25,385,1000,1200,1002,1202,1006,1206,1007,1207,1008,1208"
 
-/*
- * Runs `on` as the vpn user with its output, and the program's, appended to vpn-start.log. That is
- * the only trace of a program that dies before it logs. stdin is /dev/null in case the daemon
- * was started with none.
- * ponytail: the file only grows until the next reboot clears RUN_PATH; cap it if iked turns out chatty.
- */
+/* Runs `on` as the vpn user, appending its output to vpn-start.log: the only trace of a program that
+   dies before it logs. stdin is /dev/null in case the daemon was started with none. */
+/* ponytail: the log only grows until a reboot clears RUN_PATH; cap it if iked turns out chatty. */
 static int spawn_as_vpn(const char *what, char *const args[], posix_spawnattr_t *attr, pid_t *pid)
 {
     char log_path[512], header[128];
@@ -47,9 +44,8 @@ static int spawn_as_vpn(const char *what, char *const args[], posix_spawnattr_t 
     return status;
 }
 
-/* Reaps `on`, and after a failed start logs how it ended. `on -d` prints nothing when it fails:
-   status 1 was its refusal to switch users at boot (daemon_main.c, real group), and it exits
-   with 10 after a good detached start. */
+/* Reaps `on` and, after a failed start, logs how it ended. `on -d` prints nothing on failure and
+   exits with 10 after a good detached start. */
 static void reap_on(const char *who, pid_t pid, int started)
 {
     int status = 0;
@@ -61,7 +57,7 @@ static void reap_on(const char *who, pid_t pid, int started)
         log_msg("[BBE] %s: killed by signal %d", who, WTERMSIG(status));
 }
 
-/* The end of vpn-start.log, for the daemon log: what the failed start printed. */
+/* The tail of vpn-start.log, for the daemon log: what a failed start printed. */
 static void log_vpn_start_output(const char *who)
 {
     static char text[4096]; /* also runs on the reconnect thread */
@@ -74,21 +70,15 @@ static void log_vpn_start_output(const char *who)
     log_msg("[BBE] %s: start output: %s", who, tail);
 }
 
-/*
- * Starts vpn_pps with this adapter list as uid 49 (vpn), gid 0, as the phone runs it: authman only
- * lets uid 49 register vpn_pps's CSM service, and as root it exits at once with
- * "csm_service_initialize 89" (2.51-9). gid 0 because the binary is rwxr-x--- root:nto, so `-u vpn`
- * (gid 49) can't even exec it (2.51-11). The abilities its launcher grants are unknown, so every
- * non-root ability is allowed. Not inherited: after its adapters load, vpn_pps denies and locks
- * PROT_EXEC (23) and ability 53, and with `inherit` the epdg adapter's iked inherited the deny,
- * couldn't load its libraries, and spawn failed with EPERM ("IKED failed to launch 1", 2.51-13).
- * Returns 1 if it is still running 3 s later.
- * ponytail: broader abilities than stock; copy the launcher's grants if this outlives the test.
- */
+/* Starts vpn_pps with this adapter list as uid 49 (vpn), gid 0, as the phone runs it. authman lets
+   only uid 49 register vpn_pps's CSM service, and the binary is root:nto rwxr-x---, so gid 0 is needed
+   to exec it. All non-root abilities are allowed but not inherited: vpn_pps denies PROT_EXEC and ability
+   53 after loading its adapters, and iked would inherit that and fail to spawn.
+   Returns 1 if it is still running 3 s later. */
+/* ponytail: broader abilities than stock; copy the launcher's grants if this outlives the test. */
 static int start_vpn_pps(const char *adapters)
 {
-    /* The epdg one runs our copy with the EAP-AKA answer fix (ims_patch.c); the stock adapter list
-       keeps the system binary. */
+    /* The epdg list runs our patched copy; the stock list keeps the system binary. */
     const char *bin = strstr(adapters, " epdg") ? wifi_patches_vpn_pps_binary() : VPN_PPS_BIN;
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
@@ -100,9 +90,7 @@ static int start_vpn_pps(const char *adapters)
     spawnattr_unblock_stop_signals(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSID);
 
-    /* The phone's `on` has no -U (that one in ims_service_start() is ims_rrm's own option): -u
-       uid:gid,groups. The groups are the stock vpn_pps's (pidin, Passport 10.3.3): without them
-       certmgr_Init fails with EACCES; with them vpn_pps starts and loads epdg (2026-12-06). */
+    /* -u takes uid:gid,groups. Without the stock groups, certmgr_Init fails with EACCES. */
     char *args[] = {"on", "-d", "-u", VPN_ID, "-A", "nonroot,allow",
                     (char *)bin, "-p", "-a", (char *)adapters, NULL};
     pid_t pid;
@@ -122,16 +110,10 @@ static int start_vpn_pps(const char *adapters)
     return started;
 }
 
-/*
- * Wi-Fi calling needs vpn_pps's epdg adapter. vpn_pps loads its adapters once, at start, from -a;
- * the phone starts it as `vpn_pps -p`, and the built-in list leaves epdg out, so the rove
- * manager's ePDG profile got "unknown adapter type". It is restarted with epdg added, once: the pid
- * file names the vpn_pps started here. ims_rrm must be stopped, since its IPsec sessions live in
- * vpn_pps; user VPNs drop for the restart. The phone is never left without vpn_pps: if the epdg one
- * doesn't stay up, the stock list comes back, and data/vpn-pps-epdg-failed stops further epdg
- * attempts until the next install (it counts only if newer than the daemon binary), but still lets
- * a missing vpn_pps be started again.
- */
+/* vpn_pps loads its adapters once, at start, so adding epdg means restarting it, once: the pid file
+   names the vpn_pps started here. ims_rrm must be stopped first, since its IPsec sessions live in
+   vpn_pps. If the epdg one does not stay up, the stock list comes back and data/vpn-pps-epdg-failed
+   stops further attempts until the next install; a missing vpn_pps can still be started. */
 static void vpn_pps_add_epdg(void)
 {
     char pid_path[512], failed_path[600], bin_path[600], buf[16] = "";
@@ -151,8 +133,7 @@ static void vpn_pps_add_epdg(void)
         return;
     }
 
-    /* The stock epdg adapter crashes vpn_pps at the first ePDG login (ims_patch.c), so no epdg
-       without the patched copy. */
+    /* The stock epdg adapter crashes vpn_pps at the first login, so epdg needs the patched copy. */
     if (!wifi_patches_link_epdg_adapter())
     {
         if (old <= 0)
@@ -166,7 +147,7 @@ static void vpn_pps_add_epdg(void)
         log_msg("[BBE] VPN_PPS: stop failed");
         return;
     }
-    /* Its status object is critical: it goes when the old vpn_pps is fully gone. */
+    /* The status object goes when the old vpn_pps is fully gone. */
     for (int i = 0; i < 50 && access(VPN_PPS_STATUS, F_OK) == 0; i++)
         usleep(100000);
 
@@ -184,14 +165,9 @@ static void vpn_pps_add_epdg(void)
                                             : "[BBE] VPN_PPS: down, a reboot restores it");
 }
 
-/*
- * With Wi-Fi calling off. The rove manager's ePDG profile is saved in vpn_pps.conf, and a vpn_pps
- * without the epdg adapter (the stock one at every boot) exits at start on it: "Adapter type 0 not
- * implemented", profile_mgr_initialize 22 (2026-12-06). It rewrites the file without the profile
- * as it exits, but nothing starts it again, so the phone is left with no VPNs and no IMS IPsec.
- * So: stop our epdg vpn_pps, drop the RoveMgr profiles, and start the stock vpn_pps if none runs.
- * The file is rewritten in place to keep its owner (vpn) and mode.
- */
+/* With Wi-Fi calling off, a vpn_pps without the epdg adapter exits at start on the saved ePDG profile
+   and nothing restarts it. So: stop our epdg vpn_pps, drop the RoveMgr profiles, and start the stock
+   one if none runs. The file is rewritten in place to keep its owner and mode. */
 #define VPN_PPS_CONF "/var/etc/netsecure/vpn_pps.conf"
 
 static void vpn_pps_drop_epdg(void)
@@ -204,8 +180,7 @@ static void vpn_pps_drop_epdg(void)
     int ours = old > 0 && read_file(pid_path, buf, sizeof(buf)) > 0 && atoi(buf) == old;
     int profile = read_file(VPN_PPS_CONF, conf, sizeof(conf)) > 0 && strstr(conf, "\"owner\":\"RoveMgr\"");
 
-    /* Only after Wi-Fi calling was used here: the patched adapter copy stays once written. The
-       stock vpn_pps may already have dropped the profile while dying at boot. */
+    /* Only after Wi-Fi calling was used here; the stock vpn_pps may already have dropped the profile. */
     if (!ours && !profile && (old > 0 || access(adapter, F_OK) != 0))
         return;
 
@@ -220,8 +195,8 @@ static void vpn_pps_drop_epdg(void)
             usleep(100000);
         unlink(pid_path);
     }
-    /* Read again: vpn_pps saves its profiles as it exits. A file that fills the buffer may hold
-       more (the user's own VPN profiles), so it is never rewritten from a partial read. */
+    /* Read again, since vpn_pps saves its profiles as it exits. A file that fills the buffer may hold the
+       user's own VPN profiles, so it is never rewritten from a partial read. */
     int len = read_file(VPN_PPS_CONF, conf, sizeof(conf));
     if (len > 0 && len < (int)sizeof(conf) - 1 && drop_lines_with(conf, "\"owner\":\"RoveMgr\"") > 0)
     {
@@ -237,13 +212,9 @@ static void vpn_pps_drop_epdg(void)
                                                 : "[BBE] VPN_PPS: down, a reboot restores it");
 }
 
-/*
- * vpn_pps's epdg adapter starts iked itself (`iked -F -v3`) only when none runs, and from vpn_pps
- * that spawn fails with EPERM ("IKED failed to launch 1", 2.51-13/14), most likely because of the
- * ability vpn_pps denies and locks after init (53, a BB10 one). Started here as the same user, it
- * runs, and the adapter attaches to it ("IKED exists", adapter LOADED, 2026-12-06).
- * ponytail: started once; if iked dies, the adapter can't start another until the next ims_service_start().
- */
+/* iked is started here because vpn_pps cannot spawn it (EPERM, probably the ability it denies after
+   init); the adapter attaches to the running one. */
+/* ponytail: started once; if iked dies the adapter cannot start another until the next ims_service_start(). */
 static void start_iked(void)
 {
     if (find_pid_by_name("iked", 0) > 0)

@@ -62,13 +62,9 @@ static size_t base64_decode(char *s)
     return out;
 }
 
-/*
- * The peer stays verified: this data decides which APN the phone uses and is read by root.
- * TLS 1.2 is what the phone's OpenSSL 1.0.2 negotiates by default; libcurl 7.24 has no option
- * to request it by name.
- * ponytail: relies on the OS GlobalSign root, which expires in 2028; ship a CA file in data/ if
- * the phone can no longer verify the chain by then.
- */
+/* Peer verification stays on: this data decides the APN the phone uses. The phone's OpenSSL 1.0.2
+   negotiates TLS 1.2 by default, and libcurl 7.24 cannot select it by name. */
+/* ponytail: relies on the OS GlobalSign root, which expires in 2028; ship a CA file if the phone can no longer verify the chain. */
 static int download(CURL *curl, const char *url, download_t *d)
 {
     curl_easy_setopt(curl, CURLOPT_URL, url);

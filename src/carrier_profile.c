@@ -10,13 +10,9 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 
-/* -------------------------------------------------------------------------
- * VoLTE profile builder
- * ------------------------------------------------------------------------- */
-
 #define RIM_CARRIER_NS "http://www.rim.com/CarrierConfig/2012-01"
 
-/* Both services come from the CoopVoce profile that has passed real VoLTE calls. */
+/* Service templates for the mms and ims services, from a working VoLTE profile. */
 static const char k_service_templates[] =
     "<templates xmlns=\"" RIM_CARRIER_NS "\">"
     "<ServiceConfiguration>"
@@ -122,7 +118,7 @@ static void add_service(xmlDocPtr doc, xmlNodePtr data, xmlDocPtr templates, con
     if (!copy)
         return;
 
-    /* The copy declares its own namespace; profiles the data service has read declare one. */
+    /* Profiles the data service reads declare one namespace: the copy takes the profile's. */
     xmlFreeNsList(copy->nsDef);
     copy->nsDef = NULL;
     copy->ns = data->ns;
@@ -179,9 +175,9 @@ static void set_service_apn(xmlDocPtr doc, xmlNodePtr service, const char *apn, 
 }
 
 /*
- * list is the Android pick, then any other APNs Android has for the carrier. A stock APN among them is
- * BlackBerry's choice of the same plans, so it stays with its login; otherwise the pick replaces it.
- * Returns 0 when nothing was set, 1 when the pick was set under the stock name, 2 when the name differs.
+ * list is the Android pick, then the carrier's other Android APNs. A stock APN found among them is kept
+ * as it is; otherwise the pick replaces it. Returns 0 when nothing was set, 1 when the pick was set under
+ * the stock name, 2 when the name differs.
  */
 static int set_listed_apn(xmlDocPtr doc, xmlNodePtr service, const char *list, const char *user, const char *password)
 {
@@ -247,8 +243,8 @@ static void add_setting(xmlNodePtr service, const char *name, const char *after_
 }
 
 /* The unfiltered IMSConfiguration is the one LTE uses, and it only asks for a P-CSCF. Without the IM CN
-   Subsystem Signalling Flag a network may treat the ims PDN as general-purpose data (TS 23.228 annex E);
-   TBayTel/Rogers hands out an internet-type bearer with no P-CSCF. */
+   Subsystem Signalling Flag, a network may treat the ims PDN as general data (TS 23.228 annex E) and
+   give no P-CSCF. */
 static void request_ims_signalling(xmlNodePtr ims)
 {
     for (xmlNodePtr n = ims->children; n; n = n->next)
@@ -260,7 +256,7 @@ static void request_ims_signalling(xmlNodePtr ims)
     }
 }
 
-/* The data service refuses APN changes on a service marked false, and 25 stock configs do that. */
+/* The data service refuses APN changes on a service marked AppModifiable false, as many stock configs do. */
 static void make_internet_editable(xmlDocPtr doc, xmlNodePtr data)
 {
     xmlNodePtr internet = find_named(data, "ServiceConfiguration", "internet");
@@ -275,9 +271,9 @@ static void make_internet_editable(xmlDocPtr doc, xmlNodePtr data)
 }
 
 /*
- * Most stock "ims" services are plain data bearers with no IMS settings, so only one with an
- * IMSConfiguration is kept. A replaced one leaves two things behind: a carrier's own APN, and the
- * LTE attach role, because a profile with no attach service can strand the phone off LTE.
+ * Most stock "ims" services are plain data bearers, so only one with an IMSConfiguration is kept. A
+ * replacement keeps the carrier's own APN and the LTE attach role: a profile with no attach service
+ * can strand the phone off LTE.
  */
 static void ensure_ims_service(xmlDocPtr doc, xmlNodePtr data, xmlDocPtr templates)
 {
@@ -326,11 +322,10 @@ static int has_blank_apn(xmlNodePtr service)
 }
 
 /*
- * A stock attach service with no APN lets the network choose, and Telekom DE chooses ims. Our ims
- * service then shares that bearer, which was opened without asking for a P-CSCF, so IMS never
- * registers. Attaching on internet instead lost Telekom service entirely (2.30), so ims takes the
- * attach role: the attach bearer then asks for a P-CSCF. It keeps lte_admin's terms, always on
- * and never gated on the data switch, since dropping the attach bearer drops LTE.
+ * A stock attach service with no APN lets the network choose, and it may choose ims. The ims service
+ * would then share a bearer opened without a P-CSCF request, so IMS never registers. Attaching on
+ * internet instead lost the service, so ims takes the attach role and asks for a P-CSCF. It keeps
+ * lte_admin's terms (always on, not gated on the data switch), since dropping the attach bearer drops LTE.
  */
 static void attach_on_ims(xmlDocPtr doc, xmlNodePtr data)
 {
@@ -378,8 +373,8 @@ static char *next_tsv_field(char *field, char *out, size_t size)
 
 /*
  * A stock carrier has a line per network row, keyed id:mcc:mnc:gid. The SIM takes the row its carrier
- * lookup would match: its network, and the longest GID that starts the SIM's. A plain id line is a
- * new carrier, or a table from before the row keys, which still applies until it is regenerated.
+ * lookup would match: its network, and the longest GID prefix of the SIM's. A plain id line is a
+ * carrier taken from AOSP, or an older table without row keys, which still applies until regenerated.
  */
 static int load_carrier_apns(const char *path, int carrier_id, const char *mcc, const char *mnc, const char *gid1,
                              carrier_apns_t *out)
@@ -519,7 +514,7 @@ static int save_profile(xmlDocPtr doc, const char *path)
 }
 
 /* Returns 1 when it changed the setting. An ims service with the attach role has no
-   Connectivity: never gated, nothing to set. */
+   Connectivity, so nothing is gated. */
 static int set_data_gate(xmlDocPtr doc, xmlNodePtr data, int without_data)
 {
     const char *want = without_data ? "Allow" : "AllowIfDataServicesEnabledOrVoLTECallActive";
@@ -544,7 +539,7 @@ int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, cons
     memset(&apns, 0, sizeof(apns));
     int has_apns = load_carrier_apns(apns_path, carrier_id, mcc, mnc, gid1, &apns);
 
-    /* Once linked, <id>.xml is this profile. Rebuilding it from itself changes nothing. */
+    /* Once linked, <id>.xml is this profile, and rebuilding from it changes nothing. */
     snprintf(source, sizeof(source), "%s/%d.xml", config_dir, carrier_id);
     if (access(source, R_OK) != 0)
         snprintf(source, sizeof(source), "%s/0.xml", config_dir);
@@ -567,8 +562,8 @@ int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, cons
         attach_on_ims(doc, data);
         make_internet_editable(doc, data);
 
-        /* TBayTel's ims APN only reaches the IMS gateway when requested IPv6-only (LineageOS lists it
-           so); an IPv4v6 request gets a plain data bearer with no P-CSCF. */
+        /* Some carriers' ims APN reaches the IMS gateway only when requested IPv6-only; IPv4v6 gets a
+           data bearer with no P-CSCF. */
         xmlNodePtr ims = ims_ip_type ? find_named(data, "ServiceConfiguration", "ims") : NULL;
         if (ims)
             set_ip_type(doc, ims, ims_ip_type);

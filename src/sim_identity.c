@@ -87,7 +87,7 @@ unsigned long sim_identity_hash(const char *buf)
 
 int sim_identity_detect(void)
 {
-    char buf[8192]; /* about 20 attributes, some long: iccid must not fall off the end */
+    char buf[8192]; /* Holds about 20 attributes, so iccid is not cut off. */
     if (read_file(PPS_UICC_PATH, buf, sizeof(buf)) < 0)
         return 0;
 
@@ -108,7 +108,7 @@ int sim_identity_changed(void)
 
     if (strcmp(mcc, g_sim.mcc) == 0 && strcmp(mnc, g_sim.mnc) == 0 && strcmp(gid1, g_sim.gid1) == 0)
     {
-        /* Same carrier, but another contract may allow what the old SIM was refused. */
+        /* Same carrier, but another contract may allow what the previous SIM was refused. */
         unsigned long id = sim_identity_hash(buf);
 
         if (id && g_sim.id && id != g_sim.id)

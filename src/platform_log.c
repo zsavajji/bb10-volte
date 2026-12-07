@@ -10,10 +10,8 @@
 
 int g_verbose = 0;
 
-/* Global slog2 buffer handle */
 slog2_buffer_t g_slog_buffer = NULL;
 
-/* Initialize QNX slog2 buffer registration */
 void init_slog2_logging(const char *app_name)
 {
     slog2_buffer_set_config_t buffer_config;
@@ -50,7 +48,6 @@ void log_msg(const char *fmt, ...)
     char buffer[1024];
     va_list args;
 
-    /* 1. Send to slog2 system logger if initialized */
     if (g_slog_buffer != NULL)
     {
         va_start(args, fmt);
@@ -58,7 +55,6 @@ void log_msg(const char *fmt, ...)
         va_end(args);
     }
 
-    /* 2. Format string for stdout and log file */
     va_start(args, fmt);
     vsnprintf(buffer, sizeof(buffer), fmt, args);
     va_end(args);

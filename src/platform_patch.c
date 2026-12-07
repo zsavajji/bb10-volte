@@ -9,8 +9,8 @@
 #include <string.h>
 #include <unistd.h>
 
-/* A site may already hold its patched bytes, since other addons copy and stack on our copy.
-   Anything else at a site means a different build, and nothing is touched. */
+/* A site may already hold its patched bytes (another addon may have copied our file).
+   Any other bytes mean another build: nothing is changed. */
 int platform_patch_apply(const patch_t *t, size_t count, unsigned char *buf, size_t len, unsigned wanted)
 {
     int changed = 0;
@@ -106,9 +106,8 @@ int platform_patch_write(const char *dst, const unsigned char *buf, size_t len)
     return ok ? 0 : -1;
 }
 
-/* Writes dst as the patched src (exactly size bytes) and trusts it: runtime-written files can't be
-   loaded or run untrusted, and trust holds for an inode until reboot, so this runs before each use.
-   0 and a log line under tag when src is another build or a step fails. */
+/* Writes dst as the patched src and trusts it. Runtime-written files cannot run untrusted, and trust
+   is per inode until reboot, so this runs before each use. Returns 0 and logs under tag on failure. */
 int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag)
 {
     char trust[PATH_BUF + 1];

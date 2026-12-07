@@ -60,12 +60,10 @@ static int start_and_register(void)
         bbe_exit_fail("DCA_FAILED", 1);
     }
 
-    /* cellular-control hands the ePDG config to the rove manager, a thread of ims_rrm, only when
-       it loads the carrier config (2.51-7). With Wi-Fi calling on, ims_rrm (and vpn_pps, with
-       epdg) restart before the reload and not after it, or the new ims_rrm never gets the ePDG
-       (2.51-13: configured, then lost to the restart).
-       ponytail: 3 s for the new rove manager to attach to cellular-control; wait for its
-       attach if the configure turns out to be missed. */
+    /* cellular-control hands the ePDG config to the rove manager, a thread of ims_rrm, only when it
+       loads the carrier config. With Wi-Fi calling on, ims_rrm (and vpn_pps, with epdg) restart before
+       the reload, not after it, or the new ims_rrm never gets the ePDG. */
+    /* ponytail: 3 s for the new rove manager to attach to cellular-control; wait for its attach if the configure is missed. */
     if (g_wifi_calling)
     {
         /* A broken or missing alias makes cellular-control fail to connect the LTE IMS bearer,

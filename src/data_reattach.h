@@ -35,7 +35,7 @@ typedef enum
     REATTACH_CYCLE_RADIO
 } reattach_action_t;
 
-/* No I/O apart from logging: decides from in, at monotonic time now. A zeroed state starts it. */
+/* No I/O apart from logging: decides from in, at the monotonic time given. A zeroed state starts it. */
 reattach_action_t data_reattach_decide(const reattach_in_t *in, reattach_state_t *st, time_t now);
 
 /* Monitor thread, every pass: power-cycles the radio when the network has detached mobile data

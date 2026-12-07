@@ -12,68 +12,34 @@
 extern "C" {
 #endif
 
-/* carrier_lookup_id(mcc, mnc, gid1) lives in carrier_lookup.h: it also matches the SIM's
-   GID, the way carrier_mgr does. This file keeps only the plain, GID-less lookup. */
-
-/**
- * Same as carrier_lookup_find_id(), reading the given carrierIds.xml instead of CARRIER_IDS_PATH.
- * Ignores GIDs and IMSI/ICCID ranges, so prefer carrier_lookup_id() when gid1 is known.
- */
+/* Like carrier_lookup_find_id() but reads ids_path. Ignores GIDs and IMSI/ICCID ranges:
+   use carrier_lookup_id() when gid1 is known. */
 int carrier_plain_id_from(const char *ids_path, const char *mcc, const char *mnc);
 
-/**
- * Looks up the carrier's home domain in data_dir/home-domains. That file holds one
- * "<carrier_id> <domain>" per line; blank lines and lines starting with # are ignored.
- * The domain goes into the ims DCA config as Home_network_domain_name, which then makes
- * the dial code build sip:<number>@<domain>;user=phone instead of tel:<number>.
- *
- * @return 0 and the domain in out (NUL-terminated), or -1 if the carrier has no entry
- */
+/* Reads the "<carrier_id> <domain>" line for carrier_id from data_dir/home-domains. Returns 0 and
+   the NUL-terminated domain in out, or -1 when there is no entry. The domain becomes
+   Home_network_domain_name in the ims DCA config, so dialled numbers use sip:<number>@<domain>;user=phone. */
 int carrier_home_domain(const char *data_dir, int carrier_id, char *out, size_t max_len);
 
-/**
- * Finds the carrier profile in data_dir. Prefers carrier-<carrier_id>-volte.xml; otherwise
- * falls back to the first carrier-*.xml found (single-profile packages).
- *
- * @return 0 and the full path in out_path, or -1 if data_dir has no carrier-*.xml
- */
+/* Finds carrier-<carrier_id>-volte.xml in data_dir, else the first carrier-*.xml (single-profile
+   packages). Returns 0 and the full path in out_path, or -1 when there is none. */
 int carrier_find_profile(const char *data_dir, int carrier_id, char *out_path, size_t max_len);
 
-/**
- * Fills out with the IR.92 DCA object to write for carrier_id: the contents of
- * data_dir/ir92-<carrier_id> when that file exists and starts with "@ir92", else default_cfg.
- *
- * @return 0 on success, -1 if the chosen config does not fit in max_len
- */
+/* Fills out with data_dir/ir92-<carrier_id> when it exists and starts with "@ir92", else default_cfg.
+   Returns 0, or -1 if the chosen config does not fit in max_len. */
 int carrier_load_ir92(const char *data_dir, int carrier_id, const char *default_cfg,
                          char *out, size_t max_len);
 
-/**
- * Checks that every attribute line of expected (after its "@ir92" header) appears as a whole
- * line in actual, in any order.
- *
- * @return 1 if applied, 0 otherwise
- */
+/* Checks that every attribute line of expected (after its "@ir92" header) appears as a whole line
+   in actual, in any order. Returns 1 if applied, 0 otherwise. */
 int carrier_ir92_applied(const char *actual, const char *expected);
 
-/**
- * Resolves the path to the imsconfig_<carrier_id>.xml file for the given MCC/MNC.
- *
- * @param mcc Mobile Country Code
- * @param mnc Mobile Network Code
- * @param out_path Output buffer to store the generated path
- * @param max_len Maximum size of the out_path buffer
- * @return 0 on success, -1 on error or if the file does not exist
- */
+/* Writes the path of imsconfig_<carrier_id>.xml for mcc/mnc into out_path, falling back to
+   imsconfig_0<mnc>.xml. Returns 0 if the file exists, -1 on error or if it does not. */
 int carrier_ims_config_path(const char *mcc, const char *mnc, const char *gid1, char *out_path, size_t max_len);
 
-/**
- * Sets the value of the <AllowVoLteProvisioning> node to "enabled" in the specified XML file.
- * Uses libxml2 XPath/DOM API.
- *
- * @param xml_path Full path to the imsconfig_*.xml file
- * @return 0 on success, -1 on error or if the node is not found
- */
+/* Sets <AllowVoLteProvisioning> to "enabled" in the XML file at xml_path. Returns 0 on success,
+   -1 on error or if the node is not found. */
 int carrier_ims_config_allow_provisioning(const char *xml_path);
 
 #ifdef __cplusplus

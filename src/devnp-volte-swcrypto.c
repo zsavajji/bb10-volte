@@ -1,7 +1,5 @@
-/* Reversible io-pkt loader for the software provider already built into BB10.
- * No packet hooks, patches, hardware drivers, or cipher implementations.
- * Explicit mount options must be either enable or disable.
- */
+/* Loader for the software crypto provider built into BB10: no hooks, patches or ciphers.
+ * Mount options: enable or disable. */
 #include <stdint.h>
 #include <errno.h>
 #include <string.h>

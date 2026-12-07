@@ -42,12 +42,10 @@ static int main_thread_joining(pid_t pid)
 #endif
 }
 
-/* ims_rrm hangs up a call by joining its mic thread. io-audio sometimes never answers
- * that thread's read (seen on a Passport), so the main thread waits forever, the phone
- * is never told the call ended and the dialer shows "ending". Killing ims_rrm clears
- * the call, and it is started again (cellular-restarter or ims_registration_check_health). A normal
- * teardown joins in about 20 ms, so 5 s of JOIN is never normal. SIGKILL, because the
- * stuck main thread cannot run a clean shutdown. */
+/* ims_rrm hangs up a call by joining its mic thread, and io-audio sometimes never answers that read.
+   The phone is then never told the call ended. Killing ims_rrm clears the call and it starts again. A
+   normal teardown joins in about 20 ms, so 5 s of JOIN is not normal. SIGKILL: the stuck main thread
+   cannot run a clean shutdown. */
 void ims_watchdog_check(void)
 {
     static pid_t join_pid = 0;

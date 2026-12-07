@@ -33,8 +33,8 @@ static int alias_unit(const char *line, size_t len)
     return strcmp(check, name) == 0 ? (int)unit : -1;
 }
 
-/* "input: 52 packets" is a counter, so only "input iface:" and "output iface:" match. How several
-   inputs are printed is not known, so every name after the colon counts, on one line or many. */
+/* "input: 52 packets" is a counter, so only "input iface:" and "output iface:" match. Every name
+   after the colon counts, on one line or many. */
 static void read_iface_line(const char *line, size_t len, int *has_output, char inputs[][16], int *ninputs)
 {
     const char *p = line;
@@ -140,12 +140,9 @@ static int fault_listed(const struct alias_fault *f, const struct alias_fault *l
     return 0;
 }
 
-/*
- * Two stock bugs in how cellular-control uses the Wi-Fi calling aliases. A tunnel teardown can
- * leave an alias with an input interface and no output, and from then on every bind of msm0 to it
- * fails with "File exists": the LTE IMS bearer never connects. And cellular-control can't use an
- * alias it has just created itself, so the first attempt after boot fails on all 16.
- */
+/* Works around two cellular-control faults. A tunnel teardown can leave an alias with an input and no
+   output, which makes every bind of msm0 to it fail with "File exists". And it cannot use an alias it
+   just created, so the first attempt after boot fails on all 16. */
 int wifi_alias_repair(void)
 {
     static char buf[16384];

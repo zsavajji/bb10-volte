@@ -27,14 +27,12 @@ static struct
     char mode[16];     /* carrier | google | cloudflare | manual */
     dns_pair_t manual;
     dns_pair_t carrier; /* the carrier's own servers, from dns-carrier */
-    dns_pair_t ours;    /* last pair of ours seen live on the internet interface */
+    dns_pair_t ours;    /* last pair of ours found live on the internet interface */
     dns_pair_t sent;    /* last pair written to net_pps */
     time_t sent_at;
     int tries;          /* writes of sent in a row that have not shown up live */
     int msg_id;
 } g_dns;
-
-/* --- pure helpers --- */
 
 int data_dns_valid_ipv4(const char *s)
 {
@@ -136,10 +134,8 @@ int data_dns_parse_nameservers(const char *pps_text, char out[2][16])
     return count;
 }
 
-/* dhclient_pid must be there: net_pps's net_dyn_pre_check (FUN_0001d6fc in the Classic's net_pps)
-   reads it into an uninitialised double and refuses the message unless it is 0 or the
-   interface's running DHCP client. Without it the check passed on the Q20 by luck and failed on
-   the Classic with pid 2147483647 (2026-11-28). Only that check reads the field. */
+/* dhclient_pid must be present: net_pps's net_dyn check reads it into an uninitialised value and
+   refuses the message unless it is 0 or the interface's running DHCP client. Only that check reads it. */
 #define NET_DYN_HEAD "msg::net_dyn\nid::%d\ndat:json:[\"%s\",{\"type\":\"cellular\",\"manual\":\"yes\"," \
                      "\"manual6\":\"off\",\"dhclient_pid\":0,\"nameservers\":["
 
@@ -230,8 +226,6 @@ int data_inet_iface(char *name, size_t name_n, char *text, size_t text_n)
     return 0;
 }
 
-/* --- daemon side --- */
-
 static time_t now_sec(void)
 {
     struct timespec ts;
@@ -303,14 +297,13 @@ static void load(void)
         parse_pair(buf, g_dns.carrier);
     }
 
-    /* A run before this one applied the stored override: seen live before our first check (the
-       app switching to carrier at once), it is still not the carrier's.
-       ponytail: in carrier mode a restore still pending from that run is forgotten; persist the
-       applied pair if that ever shows up. */
+    /* A previous run may have left its override live: seeding ours with it stops it being taken
+       for the carrier's. */
+    /* ponytail: in carrier mode a restore still pending from that run is forgotten; persist the applied pair if that shows up. */
     wanted(g_dns.ours);
 }
 
-/* A pair we put on the interface, as opposed to one net_pps learned from the carrier. */
+/* A pair written to the interface, as opposed to one net_pps learned from the carrier. */
 static int is_ours(dns_pair_t p)
 {
     return p[0][0] && (same(p, g_dns.ours) || same(p, g_dns.sent));
@@ -360,7 +353,7 @@ void data_dns_check(void)
             g_dns.tries = 0;
             return;
         }
-        /* Anything else not of ours is the carrier's own, new servers: leave them. */
+        /* Anything else not of ours is the carrier's own servers: leave them. */
         if (is_ours(cur) && send_pair(ifname, g_dns.carrier))
             log_msg("[BBE] DNS: carrier restored on %s", ifname);
         return;

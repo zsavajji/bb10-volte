@@ -14,26 +14,24 @@
 #include <time.h>
 #include <unistd.h>
 
-/* The network can detach mobile data (EMM cause 10 "implicitly detached", PS domain: the Classic
- * on 2026-11-28 at 18:32:10), and this modem stack then never attaches again. msm0 stays down
- * while LTE, voice and the data switch all read normal, cellular_restarter suspends itself
- * because msm0 has no DNS, and only a radio power cycle brought data back (in 7 s).
+/* The network can detach mobile data (EMM cause 10, implicitly detached, PS domain), and this modem
+ * stack then never attaches again. msm0 stays down while LTE, voice and the data switch all read
+ * normal, and cellular_restarter suspends itself because msm0 has no DNS. A radio power cycle brings
+ * data back.
  *
- * The signal is msm0 without an IP while the modem still reports LTE data service: DATA_LTE
- * stayed set through the whole outage (network_service 0x0020040a). Bit 0x2000000 is not a data
- * bit: it is the IMS voice bit, which radio_voice_flag.c clears whenever IMS is down, so it is missing
- * on every phone where IMS is not registered.
- * msm0 must have been up since the daemon started, so a SIM with no data plan or a wrong APN
- * never gets a cycle, and neither does any phone where data_inet_iface() finds nothing.
+ * The signal is msm0 without an IP while the modem still reports LTE data service: DATA_LTE stays set
+ * through the outage. Bit 0x2000000 is not a data bit: it is the IMS voice bit, which the voice flag
+ * sync clears whenever IMS is down, so it is missing on every phone where IMS is not registered.
+ * msm0 must have been up since the daemon started, so a SIM with no data plan or a wrong APN never
+ * gets a cycle, and neither does any phone where data_inet_iface() finds nothing.
  *
- * "msm0" here means the internet APN's interface: data_inet_iface() finds it, since it is msm1
- * whenever the ims PDN came up first (the Classic, 2026-11-28). Watching a fixed msm0 there
- * would have watched the ims PDN. */
+ * "msm0" here means the internet APN's interface, found by data_inet_iface(): it is msm1 when the ims
+ * PDN came up first. A fixed msm0 would watch the ims PDN. */
 
 #define NET_STATUS_PATH "/pps/services/networking/status_public"
 #define PHONE_STATUS_PATH "/pps/services/phone/public/status"
 
-#define NET_SERVICE_DATA_LTE 0x200000UL /* as in radio_voice_flag.c */
+#define NET_SERVICE_DATA_LTE 0x200000UL
 
 #define HOLD_SEC 30          /* every condition held this long before a cycle */
 #define BOOT_GRACE_SEC 300   /* no cycle this soon after the daemon starts */
@@ -136,9 +134,7 @@ reattach_action_t data_reattach_decide(const reattach_in_t *in, reattach_state_t
         return REATTACH_NONE;
     }
 
-    /* ponytail: retries every 5 minutes for as long as msm0 stays down, so a network that
-       refuses data after it worked (a used-up plan) gets a cycle every 5 minutes; cap the
-       attempts if that shows up. */
+    /* ponytail: retries every 5 minutes while msm0 stays down, so a network that refuses data after it worked gets a cycle every 5 minutes; cap the attempts if that shows up. */
     st->attempts++;
     log_msg("[BBE] DATA_REATTACH: cycling the radio, attempt %d (network_service 0x%08lx%s)",
             st->attempts, in->service, in->wifi_default ? ", Wi-Fi is the default" : "");
@@ -194,11 +190,8 @@ void data_reattach_check(void)
     if (data_reattach_decide(&in, &st, monotonic_sec()) != REATTACH_CYCLE_RADIO)
         return;
 
-    /* Same sequence as reset_radio_if_stalled(): an ON sent while the radio is still shutting
-       down is lost, which leaves the phone with no mobile network.
-       ponytail: start.sh sends SIGKILL 20 s after SIGTERM, so a stop that arrives during a
-       shutdown slower than that still leaves the radio off; only a stop already pending is
-       ruled out (decide). */
+    /* Same sequence as reset_radio_if_stalled(): an ON sent while the radio is still shutting down is lost. */
+    /* ponytail: start.sh sends SIGKILL 20 s after SIGTERM, so a stop during a slower shutdown still leaves the radio off; only a stop already pending is ruled out. */
     radio_power_set("OFF");
     for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
         sleep(1);

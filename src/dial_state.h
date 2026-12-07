@@ -1,9 +1,9 @@
 #ifndef DIAL_STATE_H
 #define DIAL_STATE_H
 
-/* The dial format of the carrier and what the settings app shows about it: the stored mode,
- * the learned domain, the automatic selection and the last outgoing call. It is kept in dial-modes,
- * learned-domains and dial-auto in the data directory, and read once at the start. */
+/* The dial format of the carrier and what the app shows about it: the stored mode, the learned domain,
+ * the automatic selection and the last outgoing call. Kept in dial-modes, learned-domains and dial-auto
+ * in the data directory, and read once at the start. */
 
 #include "dial_format.h"
 #include "dial_sip_log.h"
@@ -26,8 +26,8 @@ typedef struct
 
 extern dial_state_t g_dial;
 
-/* Loads the stored state of the carrier (mode, learned domain, automatic token) and applies the
-   new-SIM and learned-domain rules. */
+/* Loads the carrier's stored state (mode, learned domain, automatic token) and applies the new-SIM and
+   learned-domain rules. */
 void dial_state_load(int carrier_id);
 
 /* Writes the automatic selection token, or the mode, to the carrier's data file. */

@@ -1,9 +1,8 @@
 #ifndef DIAL_FORMAT_H
 #define DIAL_FORMAT_H
 
-/* Pure dial-format rules. No QNX or daemon dependencies, so tests/test_volte_settings.c can
- * exercise them on the host. The names are what leaves the process (status file, data files,
- * logs, the app's requests). */
+/* Pure dial-format rules, with no QNX or daemon dependencies, so tests can exercise them on the host.
+ * The names are what leaves the process (status file, data files, logs, the app's requests). */
 
 #include <stdbool.h>
 

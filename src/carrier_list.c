@@ -9,7 +9,7 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 
-#define MIN_NEW_ROWS 100 /* Fewer means the upstream format changed: keep the old list. */
+#define MIN_NEW_ROWS 100 /* Fewer means the upstream format changed: keep the existing list. */
 
 static char *read_all(const char *path, size_t *len)
 {

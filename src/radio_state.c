@@ -11,14 +11,12 @@
 
 radio_state_t g_radio_state = {0};
 
-/* --- PPS checks and parsing --- */
-
 radio_state_t radio_state_read(void)
 {
     radio_state_t state;
     state.lte_ok = pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte");
     state.sim_ok = pps_attr_contains(PPS_UICC_PATH, "uicc_state", "READY");
-    /* ims-without-data on: IMS ignores the Mobile Data switch (carrier_profile.c) */
+    /* With ims-without-data on, IMS ignores the Mobile Data switch. */
     state.data_ok = switch_on(SWITCH_IMS_WITHOUT_DATA, 0) || pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON");
     return state;
 }

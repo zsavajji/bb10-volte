@@ -10,8 +10,6 @@
 
 connection_stats_t g_stats = {0};
 
-/* --- Statistics Management --- */
-
 void stats_reset(void)
 {
     memset(&g_stats, 0, sizeof(g_stats));

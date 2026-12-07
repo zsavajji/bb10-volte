@@ -29,11 +29,9 @@ void app_status_set_debug(const char *state, const char *file)
     snprintf(g_debug_file, sizeof(g_debug_file), "%s", file);
 }
 
-/* The settings app flips the first SWITCH_APP_COUNT switches (switches.c). A file shipped in
-   pkg/data comes back on a reinstall. */
+/* The app flips the first SWITCH_APP_COUNT switches. A file shipped in pkg/data comes back on a reinstall. */
 
-/* Whether the app may see and flip this switch now. Wi-Fi calling also needs the carrier to have
-   an ePDG file, so it is hidden on one that has none. */
+/* Whether the app may see and flip this switch now. Wi-Fi calling also needs an ePDG file for the carrier. */
 int app_switch_available(switch_id_t id)
 {
     char path[512];
@@ -47,10 +45,8 @@ int app_switch_available(switch_id_t id)
     return 1;
 }
 
-/* --- status file --- */
-
-/* APNs of the ims and internet services in the carrier config cellular-control reads (a link to
-   the addon's profile, or the stock file). Both are empty when it cannot be read. */
+/* APNs of the ims and internet services in the carrier config cellular-control reads (the addon's
+   profile or the stock file). Both are empty when it cannot be read. */
 static void read_apns(char *ims, char *internet, size_t len)
 {
     char path[128];

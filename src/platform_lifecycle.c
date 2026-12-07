@@ -12,8 +12,8 @@ volatile sig_atomic_t g_reset_stats_requested = 0;
 
 volatile int g_lte_monitor_running = 0;
 
-/* Starts the whole startup path again in the same process: the new SIM, or a carrier list that
-   was just downloaded, need their XML built and reloaded. */
+/* Restarts the startup path in this process, so the carrier XML is rebuilt and reloaded
+   after a SIM or carrier list change. */
 void lifecycle_request_restart(void)
 {
     g_restart_requested = 1;

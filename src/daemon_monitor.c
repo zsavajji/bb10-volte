@@ -44,8 +44,6 @@ enum
 
 static pthread_t g_lte_thread;
 
-/* --- Background Multi-PPS Monitor Thread --- */
-
 static void *detailed_pps_monitor_thread(void *arg)
 {
     (void)arg;
@@ -94,8 +92,8 @@ static void *detailed_pps_monitor_thread(void *arg)
             stats_export_to_file();
         }
 
-        /* Right after a reboot the phone service may not have published its status yet
-           (a tester's bundle: PPS_OPEN_FAILED at 14:02:49): keep trying, it costs one open(). */
+        /* Right after a reboot the phone service may not have published its status yet: keep trying,
+           a retry costs one open(). */
         if (pfds[FD_PHONE].fd < 0)
         {
             pfds[FD_PHONE].fd = open(paths[FD_PHONE], O_RDONLY | O_NONBLOCK);
@@ -108,10 +106,9 @@ static void *detailed_pps_monitor_thread(void *arg)
         if (g_restart_requested)
             break;
 
-        /* The list is fetched once at start; if that failed (data off, no APN yet) nothing else
-           asks again, and without it the SIM gets no profile and IMS never registers.
-           ponytail: the download blocks this thread for up to ~20 s offline, every 5 minutes;
-           move it to its own thread if that matters. */
+        /* The list is fetched once at start. If that failed (data off, no APN yet), nothing else asks
+           again, and without it the SIM gets no profile and IMS never registers. */
+        /* ponytail: the download blocks this thread for up to ~20 s offline, every 5 minutes; move it to its own thread if that matters. */
         static time_t last_db_try = 0;
         time_t now = time(NULL);
         if (!carrier_publish_list_present() && radio_state_ready(&g_radio_state) &&
@@ -182,10 +179,9 @@ static void *detailed_pps_monitor_thread(void *arg)
             {
                 stats_on_drop();
                 /* A network drop leaves ims_rrm running: it registers again by itself, and
-                   ims_registration_check_health() restarts it if not. Stopping it drops its IPsec keys
-                   first, so its FIN leaves in cleartext and goes unanswered. That socket
-                   then blocks the next REGISTER from the same address with "Address already
-                   in use" for up to about 2 minutes. */
+                   ims_registration_check_health() restarts it if needed. Stopping it drops its IPsec keys
+                   first, so its FIN goes out in cleartext and unanswered, and that socket blocks the next
+                   REGISTER from the same address for up to about 2 minutes. */
                 if (!new_state.sim_ok || !new_state.data_ok)
                     ims_service_stop();
                 was_ready = 0;
@@ -256,9 +252,8 @@ void daemon_monitor_exit_if_stopped(void)
    The VoLTE-off start runs without it. */
 int daemon_monitor_run_until_stopped(int with_berry)
 {
-    /* A stop signal interrupts sleep(), since only this thread takes it (lifecycle_start_worker).
-       ponytail: a signal landing between the check and sleep() waits out the 60 s;
-       sigsuspend() with the signal blocked closes that if it ever matters. */
+    /* A stop signal interrupts sleep(), since only this thread takes it. */
+    /* ponytail: a signal landing between the check and sleep() waits out the 60 s; use sigsuspend() with the signal blocked if that matters. */
     while ((g_daemon_indicator_running || !with_berry) && !g_stop_requested && !g_restart_requested)
     {
         sleep(60);
@@ -271,8 +266,8 @@ int daemon_monitor_run_until_stopped(int with_berry)
 
     if (g_restart_requested && !g_stop_requested)
     {
-        /* Same process and pid: the startup path then waits for the new SIM or list, builds and
-           reloads its XML and restarts ims_rrm, as a reboot would. */
+        /* Same process and pid. The startup path then rebuilds and reloads the XML and restarts ims_rrm,
+           as a reboot would. */
         char self[600];
         snprintf(self, sizeof(self), "%s/ims_manager", g_init_path);
         char *args[] = {self, "-a", "enable", "-r", NULL};

@@ -25,10 +25,9 @@
 #include <glob.h>
 #include <sys/stat.h>
 
-/* The app writes its requests in its own sandbox: only the app (uid/gid of its install) and root
-   can write there. The shared documents folder is open to every app with access_shared, so a
-   request read from it could come from any app. The sandbox name ends in a signing-dependent
-   suffix, hence the glob. */
+/* The app writes its requests in its own sandbox, where only it and root can write. The shared documents
+   folder is open to every app with access_shared, so a request read from it could come from any app. The
+   sandbox name ends in a signing-dependent suffix, hence the glob. */
 #define REQUEST_GLOB "/accounts/1000/appdata/com.zsavajji.voltedomain.*/data/volte-domain.request"
 #define OLD_REQUEST_PATH DOCS_DIR "/volte-domain.request" /* where older apps wrote it */
 
@@ -62,24 +61,21 @@ static int read_request(char *text, size_t len)
     return r;
 }
 
-/* --- public --- */
-
 void app_requests_init(void)
 {
     dial_state_load(carrier_lookup_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
 
     g_ims_patch_home_domain = g_dial.mode == DIAL_SIP_LEARNED;
 
-    /* Test for Telekom DE's 503 (1:223): data/rtcp-bw-<id> turns on the ims_patch.c site that
-       gives our SDP non-zero b=RS/b=RR, as Telekom's own offers have. Set here, not with the DCA
-       configs, because every start path runs this before ims_rrm starts. */
+    /* data/rtcp-bw-<id> turns on the SDP bandwidth patch, so our SDP carries non-zero b=RS and b=RR. Set
+       here, not with the DCA configs, because every start path runs this before ims_rrm starts. */
     g_ims_patch_rtcp_bw = switch_on(SWITCH_RTCP_BW, g_dial.carrier_id);
     if (g_ims_patch_rtcp_bw)
         log_msg("[BBE] RTCP_BW: patch on for carrier %d", g_dial.carrier_id);
 
-    /* A request left from before this start was already handled (or is stale, like a debug
-       run): only a newer one, written while the daemon runs, counts. This also stops a restart
-       or fetch request from the app from running again after the daemon starts over for it. */
+    /* A request left from before this start was already handled or is stale: only a newer one, written while
+       the daemon runs, counts. This also stops a restart or fetch request from running again after the
+       daemon starts over for it. */
     {
         char text[1024], m[16], req[32] = {0}, k[96], a[16];
         int r, d;
@@ -98,8 +94,8 @@ void app_requests_init(void)
     app_status_write("idle", "");
 }
 
-/* "<name>:<0|1>" from the app: flip the flag file, then make it take effect. "dns:<setting>" is
-   the mobile DNS override (data_dns.c), which never touches IMS. */
+/* "<name>:<0|1>" from the app: flip the flag file, then make it take effect. "dns:<setting>" is the
+   mobile DNS override, which never touches IMS. */
 static void apply_knob(char *spec)
 {
     char *colon = strchr(spec, ':');
@@ -139,8 +135,7 @@ static void apply_knob(char *spec)
         app_status_write("idle", "No change");
         return;
     }
-    /* Checked before anything changes: these two restart IMS, and rtcp-bw also decides how
-       ims_rrm is patched. */
+    /* Checked before anything changes: these knobs restart IMS, and rtcp-bw also decides how ims_rrm is patched. */
     if (id != SWITCH_FORCE_IMS_VOICE && id != SWITCH_DATA_REATTACH && dial_call_active())
     {
         app_status_write("error", "A call is in progress; try again");
@@ -171,9 +166,9 @@ static void apply_knob(char *spec)
 
     if (id == SWITCH_IMS_WITHOUT_DATA || id == SWITCH_WIFI_CALLING)
     {
-        /* The profile and the data gate are set at start: start over, as for a new carrier list.
-           The same goes for Wi-Fi calling: only the start sets up or removes the VPN adapter,
-           repairs the aliases and reloads the carrier config, in that order. */
+        /* The profile and the data gate are set at start, so the daemon starts over, as for a new carrier list.
+           Wi-Fi calling too: only the start sets up or removes the VPN adapter, repairs the aliases and reloads
+           the carrier config, in that order. */
         app_status_write("applying", "Saved; restarting VoLTE...");
         lifecycle_request_restart();
         return;
@@ -208,9 +203,8 @@ static void apply_knob(char *spec)
     app_status_write(ok ? "idle" : "error", ok ? "Saved; VoLTE restarted" : "IMS did not connect");
 }
 
-/* Downloads the carrier list now. A new list needs its XML built and reloaded, which only a
-   clean start does, so the daemon starts over (as for a new SIM). A restart drops IMS, so not
-   during a call. */
+/* Downloads the carrier list now. A new list needs its XML built and reloaded, which only a clean start
+   does, so the daemon starts over. A restart drops IMS, so not during a call. */
 static void fetch_carrier_list(void)
 {
     if (dial_call_active())
@@ -229,8 +223,8 @@ static void fetch_carrier_list(void)
     lifecycle_request_restart();
 }
 
-/* Same path as Apply with the stored format. With no carrier list yet there is no profile to
-   restart with (first run, or a reinstall wiped it), so that fetches it first. */
+/* Same path as Apply with the stored format. With no carrier list yet there is no profile to restart
+   with, so it fetches the list first. */
 static void restart_ims(void)
 {
     if (dial_call_active())
@@ -252,11 +246,9 @@ static void restart_ims(void)
     dial_selection_apply(g_dial.mode, "IMS restarted");
 }
 
-/* For the loops that keep the monitor from polling: the boot wait for mobile data and IMS
-   reconnects, which can block for many minutes. Unanswered, the app stays busy and Apply is
-   greyed out (a tester on 2.42 could not turn VoLTE off). VoLTE off and the debug report run at
-   once; the reconnect loop stops when VoLTE is off. Anything else is answered "busy" so the
-   app can retry it later. */
+/* For the loops that keep the monitor from polling: the boot wait for mobile data and IMS reconnects,
+   which can block for many minutes. Unanswered, the app stays busy and Apply is greyed out. VoLTE off
+   and the debug report run at once; anything else is answered "busy" so the app can retry later. */
 void app_requests_poll_busy(void)
 {
     char text[1024];
@@ -297,9 +289,8 @@ void app_requests_poll_busy(void)
     else if (strncmp(knob, "dns:", 4) == 0)
         apply_knob(knob); /* never blocks and never touches IMS */
     else if (strncmp(knob, "wifi-calling:", 13) == 0 || strncmp(knob, "ims-without-data:", 17) == 0)
-        /* These two only save a flag and restart the daemon, which drops the attempt in
-           progress. On a network that refuses IMS the daemon is nearly always reconnecting, so
-           the switch could otherwise not be flipped (Vodafone IT, 2.51-36). */
+        /* These two only save a flag and restart the daemon, which drops the attempt in progress. On a network
+           that refuses IMS the daemon is nearly always reconnecting, so they could otherwise not be flipped. */
         apply_knob(knob);
     else if (mode[0] || knob[0] || action[0])
         app_status_write("error", "VoLTE is still connecting; try again in a few minutes. VoLTE off works now.");

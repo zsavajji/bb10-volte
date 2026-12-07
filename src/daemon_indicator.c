@@ -21,7 +21,6 @@
 static pthread_t g_berry_thread;
 volatile sig_atomic_t g_daemon_indicator_running = 0;
 
-/* Parse Navigator indicator icon state from PPS buffer */
 int daemon_indicator_icon_state(char *buf)
 {
     pps_decoder_t d;
@@ -49,7 +48,6 @@ int daemon_indicator_check(void)
     return (desired == actual) ? 0 : 1;
 }
 
-/* Update Navigator UI indicator state via PPS write */
 static int set_icon(int on)
 {
     static const char yes[] = "[n]dat:json:{\"bb_service\":{\"state\":\"on\"}}\n";
@@ -66,7 +64,7 @@ static int set_icon(int on)
     return result == (ssize_t)n ? 0 : -1;
 }
 
-/* Restore original BBM / RCP indicator state on shutdown */
+/* Sets the indicator back to the state BBM/RCP had before the daemon. */
 static void restore_bbio(void)
 {
     char buf[16384];
@@ -91,7 +89,6 @@ static void restore_bbio(void)
         log_msg("[BBE] failed to restore BBM indicator");
 }
 
-/* Main background monitor thread function using poll() and PPS delta mode */
 static void *berry_monitor_thread(void *arg)
 {
     (void)arg;

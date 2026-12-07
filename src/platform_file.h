@@ -4,7 +4,6 @@
 #include <sys/types.h>
 #include <stddef.h>
 
-/* File I/O & directory management */
 int read_file(const char *path, char *buf, size_t max_len);
 int write_file(const char *path, const char *content, mode_t mode);
 /* Write via a fresh temp file and rename(): safe in a folder other apps can write. */

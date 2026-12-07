@@ -368,7 +368,7 @@ static void failed_write(void)
     size_t len;
     put_file("/src", stock, IMS_RRM_SIZE);
     put_file("/dst", sentinel, 10);
-    CHECK_INT("rc", ims_patch_file("/src", "/dst"), -1);
+    CHECK_INT("rc", ims_patch_file("/src", "/dst"), -2);
     out = get_file("/dst", &len);
     CHECK_INT("dst len", len, 10);
     CHECK_INT("dst bytes", memcmp(out, sentinel, 10), 0);
@@ -408,7 +408,7 @@ static void t_file_dst_too_long(void)
     memset(dst, 'a', sizeof(dst));
     dst[0] = '/';
     dst[560] = '\0';
-    CHECK_INT("rc", ims_patch_file("/src", dst), -1);
+    CHECK_INT("rc", ims_patch_file("/src", dst), -2);
 }
 
 /* ====================================================================================== */
@@ -536,9 +536,9 @@ static void t_rrm_write_fails(void)
     put_file(S_RRM, stock, IMS_RRM_SIZE);
     g_immutable = S_RRM;
     g_fail_write = 1;
-    /* A failed write counts as -1, like an unknown build: the system file is unlinked and retried. */
+    /* A failed write is not retried: the system file is left linked. */
     CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
-    EXPECT_EVENTS("unlink " S_RRM, "log [BBE] IMS_RRM: unpatched (unknown build)");
+    EXPECT_EVENTS("log [BBE] IMS_RRM: unpatched (write failed)");
     CHECK_INT("no tmp", exists(I_RRM ".tmp"), 0);
     CHECK_INT("no copy", exists(I_RRM), 0);
 }

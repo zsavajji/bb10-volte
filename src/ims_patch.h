@@ -15,7 +15,7 @@ extern int g_ims_patch_rtcp_bw;
 int ims_patch_buffer(unsigned char *buf, size_t len);
 
 /* Writes dst as the patched src. 1 when written, 0 when src already carries the patches (dst is
-   left alone), -1 if src is not the known build. src and dst may be the same file. */
+   left alone), -1 if src is not the known build, -2 if dst could not be written. src and dst may be the same file. */
 int ims_patch_file(const char *src, const char *dst);
 
 /* Path ims_rrm should be started from: /radio/bin/ims_rrm, which resolves to a patched copy (ours,

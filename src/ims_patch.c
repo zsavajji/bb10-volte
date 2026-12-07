@@ -140,7 +140,7 @@ int ims_patch_file(const char *src, const char *dst)
 
     rc = ims_patch_buffer(buf, IMS_RRM_SIZE);
     if (rc == 1 && platform_patch_write(dst, buf, IMS_RRM_SIZE) != 0)
-        rc = -1;
+        rc = -2;
 
     free(buf);
     return rc;
@@ -159,7 +159,7 @@ const char *ims_patch_rrm_binary(void)
     snprintf(path, sizeof(path), "%s/ims_rrm", g_init_path);
 
     rc = ims_patch_file(SYSTEM_PATH, path);
-    if (rc < 0)
+    if (rc == -1)
     {
         /* Drops a link to a broken copy. The real file on the read-only rcfs can't be deleted. */
         unlink(SYSTEM_PATH);
@@ -167,7 +167,7 @@ const char *ims_patch_rrm_binary(void)
     }
     if (rc < 0)
     {
-        log_msg("[BBE] IMS_RRM: unpatched (unknown build)");
+        log_msg(rc == -2 ? "[BBE] IMS_RRM: unpatched (write failed)" : "[BBE] IMS_RRM: unpatched (unknown build)");
         return SYSTEM_PATH;
     }
 

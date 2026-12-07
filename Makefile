@@ -162,6 +162,7 @@ test:
 	./build/test_carrier_list_refresh
 	cc -std=gnu99 -Wall -Isrc tests/test_switches.c src/platform_file.c -o build/test_switches
 	./build/test_switches
+	sh tests/test_include_cycles.sh
 	sh tests/test_start.sh
 	sh tests/test_update.sh
 	sh tests/test_cleanup.sh

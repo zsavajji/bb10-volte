@@ -1282,18 +1282,17 @@ static void forced_off_selection_never_switches(void)
     CHECK_FILE("/data/dial-auto", "42 forced\n");
 }
 
-static void connected_call_while_off_by_the_network_confirms_it(void)
+static void connected_call_while_off_by_the_network_changes_nothing(void)
 {
-    /* The log still shows a call that connected: it confirms the format and turns VoLTE on. */
+    /* ims_rrm is stopped while off, so a connected call in the log is stale: VoLTE stays off. */
     setup("auto-ti", NULL, NULL);
     call_ends('t', 1, 503);
     CHECK(dial_state_voice_off());
     trace_clear();
     call_ends('t', 2, 1);
-    CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 ok\\n)\n"
-                "status[idle] <>\n");
-    CHECK(!dial_state_voice_off());
+    CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
+    CHECK(dial_state_voice_off());
+    CHECK_FILE("/data/dial-auto", "42 off\n");
 }
 
 static void refused_call_while_off_by_the_network_changes_nothing(void)
@@ -1446,7 +1445,7 @@ int main(void)
     RUN(manual_selection_never_switches);
     RUN(manual_selection_from_the_app_never_switches);
     RUN(forced_off_selection_never_switches);
-    RUN(connected_call_while_off_by_the_network_confirms_it);
+    RUN(connected_call_while_off_by_the_network_changes_nothing);
     RUN(refused_call_while_off_by_the_network_changes_nothing);
     RUN(request_in_the_same_poll_runs_after_the_check);
     RUN(status_shows_the_call_of_another_mode_after_the_next_write);

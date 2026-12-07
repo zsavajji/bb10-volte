@@ -60,7 +60,8 @@ void app_dial_after_call(void)
         return;
     g_last_call_id = g_dial.call.id;
 
-    if (g_dial.selection != DIAL_SELECT_AUTO)
+    /* While off by the network ims_rrm is stopped, so a call in the log predates it. */
+    if (g_dial.selection != DIAL_SELECT_AUTO || g_dial.auto_state == DIAL_AUTO_OFF)
     {
         app_status_write("idle", NULL);
         return;

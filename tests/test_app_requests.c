@@ -229,7 +229,7 @@ static void init_unlinks_old_request(void)
     CHECK(fs_get(T_OLD_REQUEST) == NULL);
     volte_settings_poll();
     CHECK_TRACE("");
-    CHECK_STR(volte_settings_selection(), "auto");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
 }
 
 static void init_rtcp_flag_sets_global(void)
@@ -251,7 +251,7 @@ static void poll_before_init_does_nothing(void)
     CHECK_TRACE("");
     CHECK(status_text() == NULL);
     CHECK(g_capture_n == 0);
-    CHECK_STR(volte_settings_selection(), "auto");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
 }
 
 static void request_from_before_init_is_not_run(void)
@@ -444,7 +444,7 @@ static void fetch_comes_before_mode(void)
     boot();
     do_request("mode=tel\naction=fetch");
     CHECK_TRACE(FETCH_TRACE_OK);
-    CHECK_STR(volte_settings_selection(), "auto");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
 }
 
 /* ================= action=restart ================= */
@@ -575,8 +575,8 @@ static void mode_unknown(void)
     mode_env();
     do_request("mode=bogus");
     CHECK_TRACE("status[error] <Unknown dial mode>\n");
-    CHECK_STR(volte_settings_selection(), "auto");
-    CHECK_STR(volte_settings_mode(), "tel");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
 }
 
 static void mode_unknown_before_call_check(void)
@@ -593,8 +593,8 @@ static void mode_sip_learned_equals_imsi(void)
     boot(); /* no learned domain in the log: the IMSI domain stands in for it */
     do_request("mode=sip-learned");
     CHECK_TRACE("status[error] <The learned domain is the IMSI domain: use sip-imsi>\n");
-    CHECK_STR(volte_settings_selection(), "auto");
-    CHECK_STR(volte_settings_mode(), "tel");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
 }
 
 static void mode_call_active(void)
@@ -603,8 +603,8 @@ static void mode_call_active(void)
     set_call(1);
     do_request("mode=sip-imsi");
     CHECK_TRACE("status[error] <" CALL_ERROR ">\n");
-    CHECK_STR(volte_settings_selection(), "auto");
-    CHECK_STR(volte_settings_mode(), "tel");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
     CHECK_FILE("/data/dial-auto", NULL);
 }
 
@@ -616,10 +616,10 @@ static void mode_tel(void)
                 "write_file(/data/dial-modes,42 tel\\n)\n"
                 "write_dca_configs(mode=tel,domain=)\n"
                 "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(volte_settings_mode(), "tel");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
     CHECK_STR(volte_settings_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
-    CHECK_STR(volte_settings_selection(), "manual");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "manual");
     CHECK_ST("selection", "manual");
     CHECK_ST("auto_state", "testing");
     CHECK_ST("mode", "tel");
@@ -634,7 +634,7 @@ static void mode_sip_imsi(void)
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
                 "write_dca_configs(mode=sip-imsi,domain=)\n"
                 "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(volte_settings_mode(), "sip-imsi");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
     CHECK_STR(volte_settings_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
 }
@@ -647,7 +647,7 @@ static void mode_sip_learned(void)
                 "write_file(/data/dial-modes,42 sip-learned\\n)\n"
                 "write_dca_configs(mode=sip-learned,domain=ims.telekom.de)\n"
                 "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(volte_settings_mode(), "sip-learned");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
     CHECK_STR(volte_settings_domain(), "ims.telekom.de");
     CHECK(g_ims_patch_home_domain == 1);
     CHECK_ST("learned_domain", "ims.telekom.de");
@@ -696,8 +696,8 @@ static void mode_push_fails(void)
                 "push_dca_configs\n"
                 "status[error] <Could not load the new config (dca failed)>\n");
     /* The mode and the selection stay changed. */
-    CHECK_STR(volte_settings_mode(), "sip-imsi");
-    CHECK_STR(volte_settings_selection(), "manual");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "manual");
 }
 
 static void mode_reconnect_fails(void)
@@ -767,8 +767,8 @@ static void mode_without_carrier_id(void)
     do_request("mode=sip-imsi");
     CHECK_TRACE("write_dca_configs(mode=sip-imsi,domain=)\n"
                 "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(volte_settings_mode(), "sip-imsi");
-    CHECK_STR(volte_settings_selection(), "manual");
+    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "manual");
 }
 
 /* ================= mode=off ================= */
@@ -781,11 +781,11 @@ static void mode_off(void)
     do_request("mode=off");
     CHECK_TRACE(TURN_OFF_TRACE);
     CHECK(volte_settings_voice_off());
-    CHECK_STR(volte_settings_selection(), "off");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "off");
     CHECK_ST("selection", "off");
     CHECK_ST("auto_state", "testing");
     CHECK_ST("message", "VoLTE is off; calls use 3G or 2G");
-    CHECK_STR(volte_settings_mode(), "sip-imsi"); /* the format stays */
+    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi"); /* the format stays */
     CHECK_FILE("/data/dial-modes", "42 sip-imsi\n");
 }
 
@@ -832,7 +832,7 @@ static void mode_auto_when_on(void)
     do_request("mode=auto");
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
                 "status[idle] <Automatic selection on>\n");
-    CHECK_STR(volte_settings_selection(), "auto");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
     CHECK_ST("selection", "auto");
     CHECK_ST("auto_state", "testing");
 }
@@ -1084,7 +1084,7 @@ static void knob_turned_on(void)
     CHECK_FILE(ROW->file, "on\n");
     if (ROW->global)
         CHECK(*ROW->global == 1);
-    CHECK_STR(volte_settings_selection(), "auto");
+    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
     CHECK(strstr(st("knobs"), ROW->name) != NULL);
 }
 

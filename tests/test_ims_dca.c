@@ -132,7 +132,7 @@ static void t_defaults(void)
 /* ====================================================================================== */
 static void t_mode_sip_imsi(void)
 {
-    g_mode = "sip-imsi";
+    g_mode = DIAL_SIP_IMSI;
     write_dca_configs();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-imsi", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_IMSI G_UDP_1300, G_CELL_NOSMS);
@@ -140,7 +140,7 @@ static void t_mode_sip_imsi(void)
 
 static void t_mode_sip_imsi_ignores_domain(void)
 {
-    g_mode = "sip-imsi";
+    g_mode = DIAL_SIP_IMSI;
     g_domain = "ims.example.net";
     write_dca_configs();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-imsi", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
@@ -149,7 +149,7 @@ static void t_mode_sip_imsi_ignores_domain(void)
 
 static void t_mode_sip_learned(void)
 {
-    g_mode = "sip-learned";
+    g_mode = DIAL_SIP_LEARNED;
     g_domain = "ims.example.net";
     write_dca_configs();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-learned, domain ims.example.net", "unlink " P_WFC,
@@ -161,16 +161,8 @@ static void t_mode_sip_learned(void)
 /* Pinned: sip-learned with no domain yet falls back to the tel: form, not to sip-imsi. */
 static void t_mode_sip_learned_empty_domain(void)
 {
-    g_mode = "sip-learned";
+    g_mode = DIAL_SIP_LEARNED;
     g_domain = "";
-    write_dca_configs();
-    EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
-    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
-}
-
-static void t_mode_unknown(void)
-{
-    g_mode = "whatever";
     write_dca_configs();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -180,7 +172,7 @@ static void t_mode_unknown(void)
    loses the whole "NatUrlFmt:n:1" line. */
 static void t_mode_sip_learned_long_domain(void)
 {
-    g_mode = "sip-learned";
+    g_mode = DIAL_SIP_LEARNED;
     g_domain = repeat("d", 150);
     write_dca_configs();
     char want[2048];
@@ -426,7 +418,7 @@ static void t_ir92_loader_arguments(void)
 /* ====================================================================================== */
 static void t_combination(void)
 {
-    g_mode = "sip-learned";
+    g_mode = DIAL_SIP_LEARNED;
     g_domain = "ims.example.net";
     fs_put("/data/no-cs-70", "");
     g_ir92_out = "@ir92\nUsePreconditions:b:true\namr_modeset_list::none\namrwb_modeset_list::none\n";
@@ -599,7 +591,6 @@ int main(void)
     RUN(t_mode_sip_imsi_ignores_domain);
     RUN(t_mode_sip_learned);
     RUN(t_mode_sip_learned_empty_domain);
-    RUN(t_mode_unknown);
     RUN(t_mode_sip_learned_long_domain);
     RUN(t_no_cs);
     RUN(t_sip_udp);

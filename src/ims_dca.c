@@ -34,25 +34,30 @@ void write_dca_configs(void)
        user=phone. The home domain is the IMSI one unless sip-learned writes
        Home_network_domain_name, which the home-domain patch in ims_patch.c lets win.
        EE and Telekom DE answered the IMSI-domain form with 503 "(1:223)". */
-    const char *mode = volte_settings_mode();
+    dial_format_t mode = volte_settings_mode();
     const char *domain = volte_settings_domain();
 
     char dial_cfg[192];
-    if (strcmp(mode, "sip-learned") == 0 && domain[0])
+    switch (mode)
     {
-        snprintf(dial_cfg, sizeof(dial_cfg),
-                 "Home_network_domain_name::%s\nIntUrlFmt:n:1\nNatUrlFmt:n:1\n", domain);
-        LOG_VERBOSE("DIAL_MODE: sip-learned, domain %s", domain);
-    }
-    else if (strcmp(mode, "sip-imsi") == 0)
-    {
-        snprintf(dial_cfg, sizeof(dial_cfg), "IntUrlFmt:n:1\nNatUrlFmt:n:1\n");
-        LOG_VERBOSE("DIAL_MODE: sip-imsi");
-    }
-    else
-    {
+    case DIAL_SIP_LEARNED:
+        if (domain[0])
+        {
+            snprintf(dial_cfg, sizeof(dial_cfg),
+                     "Home_network_domain_name::%s\nIntUrlFmt:n:1\nNatUrlFmt:n:1\n", domain);
+            LOG_VERBOSE("DIAL_MODE: %s, domain %s", dial_format_name(mode), domain);
+            break;
+        }
+        /* No domain yet: the tel: form, as for DIAL_TEL. */
+        /* fall through */
+    case DIAL_TEL:
         snprintf(dial_cfg, sizeof(dial_cfg), "IntUrlFmt:n:0\nNatUrlFmt:n:0\n");
-        LOG_VERBOSE("DIAL_MODE: tel");
+        LOG_VERBOSE("DIAL_MODE: %s", dial_format_name(DIAL_TEL));
+        break;
+    case DIAL_SIP_IMSI:
+        snprintf(dial_cfg, sizeof(dial_cfg), "IntUrlFmt:n:1\nNatUrlFmt:n:1\n");
+        LOG_VERBOSE("DIAL_MODE: %s", dial_format_name(mode));
+        break;
     }
 
     /* A network with no 2G or 3G (data/no-cs-<id>) has nothing to redial on: the CS attempt

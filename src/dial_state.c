@@ -16,9 +16,9 @@
 
 dial_state_t g_dial = {
     .carrier_id = -1,
-    .mode = "tel",
-    .selection = "auto",
-    .auto_state = "testing",
+    .mode = DIAL_TEL,
+    .selection = DIAL_SELECT_AUTO,
+    .auto_state = DIAL_AUTO_TESTING,
     .call = {"no call seen"},
 };
 
@@ -91,15 +91,15 @@ void dial_state_save_auto(void)
 
     if (g_dial.carrier_id <= 0)
         return;
-    if (strcmp(g_dial.selection, "off") == 0)
+    if (g_dial.selection == DIAL_SELECT_OFF)
         snprintf(tok, sizeof(tok), "forced");
-    else if (strcmp(g_dial.selection, "manual") == 0)
+    else if (g_dial.selection == DIAL_SELECT_MANUAL)
         snprintf(tok, sizeof(tok), "manual");
-    else if (strcmp(g_dial.auto_state, "confirmed") == 0)
+    else if (g_dial.auto_state == DIAL_AUTO_CONFIRMED)
         snprintf(tok, sizeof(tok), "ok");
-    else if (strcmp(g_dial.auto_state, "off") == 0 && g_dial.off_sim)
+    else if (g_dial.auto_state == DIAL_AUTO_OFF && g_dial.off_sim)
         snprintf(tok, sizeof(tok), "off-%08lx", g_dial.off_sim);
-    else if (strcmp(g_dial.auto_state, "off") == 0)
+    else if (g_dial.auto_state == DIAL_AUTO_OFF)
         snprintf(tok, sizeof(tok), "off");
     else if (g_dial.failed[0])
         snprintf(tok, sizeof(tok), "auto-%s", g_dial.failed);
@@ -112,22 +112,22 @@ void dial_state_save_auto(void)
 /* A missing or unknown token means automatic, nothing tried yet. */
 static void load_auto(const char *tok)
 {
-    snprintf(g_dial.selection, sizeof(g_dial.selection), "auto");
-    snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "testing");
+    g_dial.selection = DIAL_SELECT_AUTO;
+    g_dial.auto_state = DIAL_AUTO_TESTING;
     g_dial.failed[0] = '\0';
     g_dial.off_sim = 0;
 
     if (strcmp(tok, "manual") == 0)
-        snprintf(g_dial.selection, sizeof(g_dial.selection), "manual");
+        g_dial.selection = DIAL_SELECT_MANUAL;
     else if (strcmp(tok, "forced") == 0)
-        snprintf(g_dial.selection, sizeof(g_dial.selection), "off");
+        g_dial.selection = DIAL_SELECT_OFF;
     else if (strcmp(tok, "ok") == 0)
-        snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "confirmed");
+        g_dial.auto_state = DIAL_AUTO_CONFIRMED;
     else if (strcmp(tok, "off") == 0 || strcmp(tok, "done") == 0)
-        snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "off");
+        g_dial.auto_state = DIAL_AUTO_OFF;
     else if (strncmp(tok, "off-", 4) == 0)
     {
-        snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "off");
+        g_dial.auto_state = DIAL_AUTO_OFF;
         g_dial.off_sim = strtoul(tok + 4, NULL, 16);
     }
     else if (strncmp(tok, "auto-", 5) == 0)
@@ -141,7 +141,7 @@ void dial_state_save_mode(void)
     {
         char path[512];
         snprintf(path, sizeof(path), "%s/dial-modes", g_data_path);
-        write_kv(path, g_dial.carrier_id, g_dial.mode);
+        write_kv(path, g_dial.carrier_id, dial_format_name(g_dial.mode));
     }
 }
 
@@ -149,18 +149,21 @@ void dial_state_save_mode(void)
 void dial_state_load(int carrier_id)
 {
     char tok[16];
+    char stored[16];
+    bool have_mode = false;
 
     g_dial.carrier_id = carrier_id;
 
     snprintf(g_dial.imsi, sizeof(g_dial.imsi), "ims.mnc%03d.mcc%s.3gppnetwork.org", atoi(g_sim.mnc), g_sim.mcc);
 
-    g_dial.mode[0] = '\0';
     g_dial.learned[0] = '\0';
     if (g_dial.carrier_id > 0)
     {
         char path[512];
         snprintf(path, sizeof(path), "%s/dial-modes", g_data_path);
-        read_kv(path, g_dial.carrier_id, g_dial.mode, sizeof(g_dial.mode));
+        /* A word that is not a format name counts as no stored mode. */
+        have_mode = read_kv(path, g_dial.carrier_id, stored, sizeof(stored)) == 0 &&
+                    dial_format_from_name(stored, &g_dial.mode);
         snprintf(path, sizeof(path), "%s/learned-domains", g_data_path);
         read_kv(path, g_dial.carrier_id, g_dial.learned, sizeof(g_dial.learned));
         snprintf(path, sizeof(path), "%s/dial-auto", g_data_path);
@@ -169,7 +172,7 @@ void dial_state_load(int carrier_id)
         load_auto(tok);
 
         /* Another SIM of the same carrier may be on a contract that allows VoLTE. */
-        if (g_sim.id && strcmp(g_dial.selection, "auto") == 0 && strcmp(g_dial.auto_state, "off") == 0)
+        if (g_sim.id && g_dial.selection == DIAL_SELECT_AUTO && g_dial.auto_state == DIAL_AUTO_OFF)
         {
             if (g_dial.off_sim == 0)
             {
@@ -180,7 +183,7 @@ void dial_state_load(int carrier_id)
             {
                 g_dial.failed[0] = '\0';
                 g_dial.off_sim = 0;
-                snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "testing");
+                g_dial.auto_state = DIAL_AUTO_TESTING;
                 snprintf(g_dial.auto_note, sizeof(g_dial.auto_note), "New SIM: trying VoLTE again");
                 dial_state_save_auto();
                 log_msg("[BBE] DIAL_AUTO: new SIM, VoLTE back on");
@@ -188,18 +191,18 @@ void dial_state_load(int carrier_id)
         }
     }
 
-    if (g_dial.mode[0] == '\0')
+    if (!have_mode)
     {
         char domain[128];
         if (g_dial.carrier_id > 0 &&
             ims_lookup_home_domain(g_data_path, g_dial.carrier_id, domain, sizeof(domain)) == 0)
         {
-            snprintf(g_dial.mode, sizeof(g_dial.mode), "sip-learned");
+            g_dial.mode = DIAL_SIP_LEARNED;
             snprintf(g_dial.learned, sizeof(g_dial.learned), "%s", domain);
         }
         else
         {
-            snprintf(g_dial.mode, sizeof(g_dial.mode), "tel");
+            g_dial.mode = DIAL_TEL;
         }
     }
 
@@ -211,10 +214,10 @@ void dial_state_load(int carrier_id)
 
     /* sip-learned without a domain would dial an empty R-URI domain: keep tel until one is seen.
        With the IMSI domain it dials the same as sip-imsi, only through the patched setter. */
-    if (strcmp(g_dial.mode, "sip-learned") == 0 && g_dial.learned[0] == '\0')
-        snprintf(g_dial.mode, sizeof(g_dial.mode), "tel");
-    else if (strcmp(g_dial.mode, "sip-learned") == 0 && strcmp(g_dial.learned, g_dial.imsi) == 0)
-        snprintf(g_dial.mode, sizeof(g_dial.mode), "sip-imsi");
+    if (g_dial.mode == DIAL_SIP_LEARNED && g_dial.learned[0] == '\0')
+        g_dial.mode = DIAL_TEL;
+    else if (g_dial.mode == DIAL_SIP_LEARNED && strcmp(g_dial.learned, g_dial.imsi) == 0)
+        g_dial.mode = DIAL_SIP_IMSI;
 }
 
 int dial_call_active(void)
@@ -261,23 +264,23 @@ void dial_state_scan_log(void)
     free(buf);
 }
 
-const char *volte_settings_mode(void)
+dial_format_t volte_settings_mode(void)
 {
     return g_dial.mode;
 }
 
 const char *volte_settings_domain(void)
 {
-    return strcmp(g_dial.mode, "sip-learned") == 0 ? g_dial.learned : "";
+    return g_dial.mode == DIAL_SIP_LEARNED ? g_dial.learned : "";
 }
 
 int volte_settings_voice_off(void)
 {
-    return strcmp(g_dial.selection, "off") == 0 ||
-           (strcmp(g_dial.selection, "auto") == 0 && strcmp(g_dial.auto_state, "off") == 0);
+    return g_dial.selection == DIAL_SELECT_OFF ||
+           (g_dial.selection == DIAL_SELECT_AUTO && g_dial.auto_state == DIAL_AUTO_OFF);
 }
 
-const char *volte_settings_selection(void)
+dial_selection_t volte_settings_selection(void)
 {
     return g_dial.selection;
 }

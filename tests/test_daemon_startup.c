@@ -163,7 +163,7 @@ int g_wifi_calling;
 volatile int g_lte_monitor_running; /* unused: daemon_monitor.h only declares it */
 
 static int g_connected, g_incoming[3] = {0, 0, 0}, g_voice_off, g_daemon_pid;
-static const char *g_selection = "auto";
+static dial_selection_t g_selection = DIAL_SELECT_AUTO;
 static int g_wc[2] = {1, 1}, g_wc_n;
 static int g_push_ret, g_axml_ret = 1, g_refresh_ret, g_run_ret, g_wfc_written;
 static int g_start_ims_n; /* incoming_ready_pps() answers g_incoming[start_ims calls so far] */
@@ -259,7 +259,7 @@ void ready_check(void)
 int ims_connected_pps(void) { return g_connected; }
 int incoming_ready_pps(void) { return g_incoming[g_start_ims_n < 2 ? g_start_ims_n : 2]; }
 int volte_settings_voice_off(void) { return g_voice_off; }
-const char *volte_settings_selection(void) { return g_selection; }
+dial_selection_t volte_settings_selection(void) { return g_selection; }
 int refresh_carrier_db(int force)
 {
     ev("refresh_carrier_db %d", force);
@@ -689,7 +689,7 @@ static void t_stop_line_before_any_signal(void)
 static void t_voice_off_by_user(void)
 {
     g_voice_off = 1;
-    g_selection = "off";
+    g_selection = DIAL_SELECT_OFF;
     g_run_ret = 9;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "write_dca_configs",
@@ -699,7 +699,7 @@ static void t_voice_off_by_user(void)
 static void t_voice_off_all_formats_refused(void)
 {
     g_voice_off = 1;
-    g_selection = "auto";
+    g_selection = DIAL_SELECT_AUTO;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: network refused every dial format; calls use 3G or 2G", "write_dca_configs",
                   "push_dca_configs", "apply_carrier_xml", APPEND, "stop_ims", "start_lte_monitor", "run_until_stopped 0",
@@ -708,14 +708,14 @@ static void t_voice_off_all_formats_refused(void)
 static void t_voice_off_manual_selection_is_refused_text(void)
 {
     g_voice_off = 1;
-    g_selection = "manual"; /* only "off" gets the first line */
+    g_selection = DIAL_SELECT_MANUAL; /* only "off" gets the first line */
     go("ims_manager", "-a", "enable", END);
     CHECK_STR("log", g_ev[EN_PRE_N], "log [BBE] VOLTE_OFF: network refused every dial format; calls use 3G or 2G");
 }
 static void t_voice_off_push_fails(void)
 {
     g_voice_off = 1;
-    g_selection = "off";
+    g_selection = DIAL_SELECT_OFF;
     g_push_ret = -1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "write_dca_configs",
@@ -725,7 +725,7 @@ static void t_voice_off_push_fails(void)
 static void t_voice_off_wins_over_connected(void)
 {
     g_voice_off = 1;
-    g_selection = "off";
+    g_selection = DIAL_SELECT_OFF;
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
@@ -736,7 +736,7 @@ static void t_voice_off_wins_over_connected(void)
 static void t_voice_off_with_wifi_calling_skips_wifi_steps(void)
 {
     g_voice_off = 1;
-    g_selection = "off";
+    g_selection = DIAL_SELECT_OFF;
     g_wfc_written = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "write_dca_configs",

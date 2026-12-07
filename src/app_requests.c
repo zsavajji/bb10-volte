@@ -70,7 +70,7 @@ void volte_settings_init(void)
 {
     dial_state_load(ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
 
-    g_ims_patch_home_domain = strcmp(g_dial.mode, "sip-learned") == 0;
+    g_ims_patch_home_domain = g_dial.mode == DIAL_SIP_LEARNED;
 
     /* Test for Telekom DE's 503 (1:223): data/rtcp-bw-<id> turns on the ims_patch.c site that
        gives our SDP non-zero b=RS/b=RR, as Telekom's own offers have. Set here, not with the DCA

@@ -127,9 +127,10 @@ void write_status(const char *state, const char *message)
              "ims_apn=%s\n"
              "internet_apn=%s\n"
              "updated=%ld\n",
-             g_app_request_id, g_dial.carrier_id, g_dial.mode, state, g_dial.imsi, g_dial.learned,
+             g_app_request_id, g_dial.carrier_id, dial_format_name(g_dial.mode), state, g_dial.imsi, g_dial.learned,
              g_dial.call.result, g_dial.call.uri, g_debug_state, g_debug_file, g_message,
-             g_dial.selection, g_dial.auto_state, g_dial.auto_note, knobs, dns_mode, dns_servers, dns_active,
+             dial_selection_name(g_dial.selection), dial_auto_state_name(g_dial.auto_state),
+             g_dial.auto_note, knobs, dns_mode, dns_servers, dns_active,
              carrier_db_present() ? "ok" : "missing",
              pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON") ? "on" : "off",
              ims_connected_pps() ? "connected" : "disconnected",

@@ -531,7 +531,8 @@ int ims_lookup_home_domain(const char *data_dir, int carrier_id, char *out, size
 
 void write_dca_configs(void)
 {
-    tr("write_dca_configs(mode=%s,domain=%s)", volte_settings_mode(), volte_settings_domain());
+    tr("write_dca_configs(mode=%s,domain=%s)", dial_format_name(volte_settings_mode()),
+       volte_settings_domain());
 }
 
 int push_dca_configs(void)

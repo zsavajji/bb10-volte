@@ -185,20 +185,21 @@ static void test_auto(void)
     volte_call_t c;
     const char *imsi = "ims.mnc001.mcc262.3gppnetwork.org";
 
-    assert(volte_mode_letter("tel") == 't');
-    assert(volte_mode_letter("sip-imsi") == 'i');
-    assert(volte_mode_letter("sip-learned") == 'l');
-    assert(volte_mode_letter("auto") == 0 && volte_mode_letter(NULL) == 0);
-    assert(strcmp(volte_mode_from_letter('l'), "sip-learned") == 0);
-    assert(strcmp(volte_mode_from_letter('t'), "tel") == 0);
-    assert(volte_mode_from_letter('x') == NULL);
+    dial_format_t f;
 
-    assert(strcmp(volte_auto_next("", 0), "tel") == 0);
-    assert(strcmp(volte_auto_next("t", 1), "sip-learned") == 0);
-    assert(strcmp(volte_auto_next("t", 0), "sip-imsi") == 0);
-    assert(strcmp(volte_auto_next("tl", 1), "sip-imsi") == 0);
-    assert(volte_auto_next("tli", 1) == NULL);
-    assert(volte_auto_next("ti", 0) == NULL);
+    assert(dial_format_letter(DIAL_TEL) == 't');
+    assert(dial_format_letter(DIAL_SIP_IMSI) == 'i');
+    assert(dial_format_letter(DIAL_SIP_LEARNED) == 'l');
+    assert(dial_format_from_letter('l', &f) && f == DIAL_SIP_LEARNED);
+    assert(dial_format_from_letter('t', &f) && f == DIAL_TEL);
+    assert(!dial_format_from_letter('x', &f));
+
+    assert(dial_format_auto_next("", false, &f) && f == DIAL_TEL);
+    assert(dial_format_auto_next("t", true, &f) && f == DIAL_SIP_LEARNED);
+    assert(dial_format_auto_next("t", false, &f) && f == DIAL_SIP_IMSI);
+    assert(dial_format_auto_next("tl", true, &f) && f == DIAL_SIP_IMSI);
+    assert(!dial_format_auto_next("tli", true, &f));
+    assert(!dial_format_auto_next("ti", false, &f));
 
     memset(&c, 0, sizeof(c));
     c.code = 503;
@@ -223,13 +224,13 @@ static void test_auto(void)
     assert(volte_call_refused(&c) == 0);
 
     memset(&c, 0, sizeof(c));
-    assert(volte_call_mode(&c, imsi) == NULL);
+    assert(!volte_call_mode(&c, imsi, &f));
     snprintf(c.uri, sizeof(c.uri), "tel:");
-    assert(strcmp(volte_call_mode(&c, imsi), "tel") == 0);
+    assert(volte_call_mode(&c, imsi, &f) && f == DIAL_TEL);
     snprintf(c.uri, sizeof(c.uri), "%s", imsi);
-    assert(strcmp(volte_call_mode(&c, imsi), "sip-imsi") == 0);
+    assert(volte_call_mode(&c, imsi, &f) && f == DIAL_SIP_IMSI);
     snprintf(c.uri, sizeof(c.uri), "ims.example.net");
-    assert(strcmp(volte_call_mode(&c, imsi), "sip-learned") == 0);
+    assert(volte_call_mode(&c, imsi, &f) && f == DIAL_SIP_LEARNED);
 }
 
 static void test_apn(void)

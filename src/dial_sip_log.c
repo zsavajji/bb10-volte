@@ -194,13 +194,15 @@ int volte_call_refused(const volte_call_t *call)
     return !call->connected && call->code == 503;
 }
 
-const char *volte_call_mode(const volte_call_t *call, const char *imsi_domain)
+bool volte_call_mode(const volte_call_t *call, const char *imsi_domain, dial_format_t *format)
 {
     if (call->uri[0] == '\0')
-        return NULL;
+        return false;
     if (strcmp(call->uri, "tel:") == 0)
-        return "tel";
-    if (imsi_domain && strcmp(call->uri, imsi_domain) == 0)
-        return "sip-imsi";
-    return "sip-learned";
+        *format = DIAL_TEL;
+    else if (imsi_domain && strcmp(call->uri, imsi_domain) == 0)
+        *format = DIAL_SIP_IMSI;
+    else
+        *format = DIAL_SIP_LEARNED;
+    return true;
 }

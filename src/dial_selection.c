@@ -16,10 +16,10 @@
 static unsigned long g_last_call_id;     /* last outgoing call already evaluated */
 
 /* Stores the mode and pushes the DCA config. The caller decides whether IMS restarts. */
-static int store_mode(const char *mode)
+static int store_mode(dial_format_t mode)
 {
-    snprintf(g_dial.mode, sizeof(g_dial.mode), "%s", mode);
-    g_ims_patch_home_domain = strcmp(g_dial.mode, "sip-learned") == 0;
+    g_dial.mode = mode;
+    g_ims_patch_home_domain = g_dial.mode == DIAL_SIP_LEARNED;
     dial_state_save_mode();
 
     write_dca_configs();
@@ -27,7 +27,7 @@ static int store_mode(const char *mode)
 }
 
 /* Stores the mode and restarts IMS through the daemon's own path. */
-void dial_selection_apply(const char *mode, const char *done_message)
+void dial_selection_apply(dial_format_t mode, const char *done_message)
 {
     if (store_mode(mode) != 0)
     {
@@ -51,76 +51,78 @@ void dial_selection_apply(const char *mode, const char *done_message)
    and a connected call confirms the current one. */
 void dial_selection_after_call(void)
 {
-    const char *used, *next;
-    char letter, old[16];
-    int learned_differs;
+    dial_format_t used, next;
+    const char *old;
+    char letter;
+    bool learned_differs;
 
     dial_state_scan_log();
     if (g_dial.call.id == 0 || g_dial.call.id == g_last_call_id || g_dial.call.in_progress)
         return;
     g_last_call_id = g_dial.call.id;
 
-    if (strcmp(g_dial.selection, "auto") != 0)
+    if (g_dial.selection != DIAL_SELECT_AUTO)
     {
         write_status("idle", NULL);
         return;
     }
 
     /* A call dialled with another mode than the current one predates a switch. */
-    used = volte_call_mode(&g_dial.call, g_dial.imsi);
-    if (!used || strcmp(used, g_dial.mode) != 0)
+    if (!volte_call_mode(&g_dial.call, g_dial.imsi, &used) || used != g_dial.mode)
         return;
 
     if (g_dial.call.connected)
     {
-        if (strcmp(g_dial.auto_state, "confirmed") != 0)
+        if (g_dial.auto_state != DIAL_AUTO_CONFIRMED)
         {
-            snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "confirmed");
+            g_dial.auto_state = DIAL_AUTO_CONFIRMED;
             dial_state_save_auto();
-            snprintf(g_dial.auto_note, sizeof(g_dial.auto_note), "Calls connect with %s", g_dial.mode);
+            snprintf(g_dial.auto_note, sizeof(g_dial.auto_note), "Calls connect with %s",
+                     dial_format_name(g_dial.mode));
         }
         write_status("idle", NULL);
         return;
     }
-    if (strcmp(g_dial.auto_state, "testing") != 0 || !volte_call_refused(&g_dial.call))
+    if (g_dial.auto_state != DIAL_AUTO_TESTING || !volte_call_refused(&g_dial.call))
     {
         write_status("idle", NULL);
         return;
     }
 
-    letter = volte_mode_letter(g_dial.mode);
-    if (letter && !strchr(g_dial.failed, letter) && strlen(g_dial.failed) < sizeof(g_dial.failed) - 1)
+    letter = dial_format_letter(g_dial.mode);
+    if (!strchr(g_dial.failed, letter) && strlen(g_dial.failed) < sizeof(g_dial.failed) - 1)
     {
         size_t n = strlen(g_dial.failed);
         g_dial.failed[n] = letter;
         g_dial.failed[n + 1] = '\0';
     }
     learned_differs = g_dial.learned[0] && strcmp(g_dial.learned, g_dial.imsi) != 0;
-    next = volte_auto_next(g_dial.failed, learned_differs);
 
-    if (!next)
+    if (!dial_format_auto_next(g_dial.failed, learned_differs, &next))
     {
         /* The network takes no VoLTE call from this phone. Leave ims_rrm stopped so calls use
            3G or 2G, and keep the mode testing started with (the default, or a seeded one) for when
            VoLTE is turned back on. Nothing reconnects while off (voice_off() gates it). */
-        const char *first = volte_mode_from_letter(g_dial.failed[0]);
+        dial_format_t first;
+        bool have_first = dial_format_from_letter(g_dial.failed[0], &first);
 
-        snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "off");
+        g_dial.auto_state = DIAL_AUTO_OFF;
         g_dial.off_sim = g_sim.id;
         snprintf(g_dial.auto_note, sizeof(g_dial.auto_note),
                  "Network refused every dial format; VoLTE is off on this network and calls use 3G or 2G");
         dial_state_save_auto();
         log_msg("[BBE] VOLTE_OFF: %s", g_dial.auto_note);
-        if (first && strcmp(first, g_dial.mode) != 0 && store_mode(first) != 0)
+        if (have_first && first != g_dial.mode && store_mode(first) != 0)
             log_msg("[BBE] DCA_FAILED: VoLTE off");
         stop_ims();
         write_status("idle", NULL);
         return;
     }
 
-    snprintf(old, sizeof(old), "%s", g_dial.mode);
+    old = dial_format_name(g_dial.mode);
     snprintf(g_dial.auto_note, sizeof(g_dial.auto_note),
-             "Network refused a call with %d using %s; switched to %s", g_dial.call.code, old, next);
+             "Network refused a call with %d using %s; switched to %s", g_dial.call.code, old,
+             dial_format_name(next));
     dial_state_save_auto();
     log_msg("[BBE] DIAL_AUTO: %s", g_dial.auto_note);
     dial_selection_apply(next, "Switched automatically");
@@ -134,7 +136,7 @@ void dial_selection_turn_off(void)
         write_status("error", "A call is in progress; try again");
         return;
     }
-    snprintf(g_dial.selection, sizeof(g_dial.selection), "off");
+    g_dial.selection = DIAL_SELECT_OFF;
     dial_state_save_auto();
     log_msg("[BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G");
     stop_ims();
@@ -148,22 +150,24 @@ void dial_selection_skip_past_calls(void)
     g_last_call_id = g_dial.call.id;
 }
 
-void dial_selection_request(const char *mode)
+void dial_selection_request(const char *word)
 {
+    dial_format_t mode;
+
     /* Apply always reapplies, even the current mode: it is the user's way to bring the live
        config back in line with the stored mode. */
-    if (strcmp(mode, "off") == 0)
+    if (strcmp(word, "off") == 0)
     {
         dial_selection_turn_off();
         return;
     }
-    if (strcmp(mode, "auto") == 0)
+    if (strcmp(word, "auto") == 0)
     {
         int was_off = volte_settings_voice_off();
 
-        snprintf(g_dial.selection, sizeof(g_dial.selection), "auto");
+        g_dial.selection = DIAL_SELECT_AUTO;
         g_dial.failed[0] = '\0';
-        snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "testing");
+        g_dial.auto_state = DIAL_AUTO_TESTING;
         dial_state_save_auto();
         if (!was_off)
         {
@@ -181,18 +185,17 @@ void dial_selection_request(const char *mode)
         write_status(ok ? "idle" : "error", ok ? "VoLTE is back on" : "IMS did not connect");
         return;
     }
-    if (strcmp(mode, "tel") != 0 && strcmp(mode, "sip-imsi") != 0 &&
-        strcmp(mode, "sip-learned") != 0)
+    if (!dial_format_from_name(word, &mode))
     {
         write_status("error", "Unknown dial mode");
         return;
     }
-    if (strcmp(mode, "sip-learned") == 0 && g_dial.learned[0] == '\0')
+    if (mode == DIAL_SIP_LEARNED && g_dial.learned[0] == '\0')
     {
         write_status("error", "No learned domain seen on this network");
         return;
     }
-    if (strcmp(mode, "sip-learned") == 0 && strcmp(g_dial.learned, g_dial.imsi) == 0)
+    if (mode == DIAL_SIP_LEARNED && strcmp(g_dial.learned, g_dial.imsi) == 0)
     {
         write_status("error", "The learned domain is the IMSI domain: use sip-imsi");
         return;
@@ -203,8 +206,8 @@ void dial_selection_request(const char *mode)
         return;
     }
 
-    snprintf(g_dial.selection, sizeof(g_dial.selection), "manual");
-    snprintf(g_dial.auto_state, sizeof(g_dial.auto_state), "testing");
+    g_dial.selection = DIAL_SELECT_MANUAL;
+    g_dial.auto_state = DIAL_AUTO_TESTING;
     dial_state_save_auto();
     dial_selection_apply(mode, "Applied");
     return;

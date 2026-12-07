@@ -463,6 +463,7 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #define posix_spawnattr_setsigdefault(a, set) fake_setsigdefault(set)
 
 #include "../src/ims_service.c"
+#include "../src/dial_format.c"
 #include "../src/ims_dca.c"
 #include "../src/wifi_calling.c"
 #include "../src/wifi_epdg_vpn.c"
@@ -495,7 +496,7 @@ static const char *g_ir92_out; /* what it hands back; NULL: the default it was g
 static int g_resolve_ret;
 static const char *g_resolve_path = "/var/ims/carrier/imsconfig_70.xml";
 static int g_prov_ret;
-static const char *g_mode = "tel";
+static dial_format_t g_mode = DIAL_TEL;
 static const char *g_domain = "";
 static int g_run_ret;
 static int g_slay_ret = 1;
@@ -595,7 +596,7 @@ int ims_enable_volte_provisioning(const char *xml_path)
     return g_prov_ret;
 }
 
-const char *volte_settings_mode(void) { return g_mode; }
+dial_format_t volte_settings_mode(void) { return g_mode; }
 const char *volte_settings_domain(void) { return g_domain; }
 
 void log_msg(const char *fmt, ...)

@@ -1,11 +1,13 @@
 #ifndef DIAL_SELECTION_H
 #define DIAL_SELECTION_H
 
+#include "dial_format.h"
+
 /* What happens to the dial format: a request from the app (off, automatic, a format), the check
    after a call ends, and turning VoLTE off. */
 
 /* Stores the mode and restarts IMS through the daemon's own path. */
-void dial_selection_apply(const char *mode, const char *done_message);
+void dial_selection_apply(dial_format_t mode, const char *done_message);
 
 /* After a call ends: in automatic mode, a refused address moves on to the next dial format
    and a connected call confirms the current one. */

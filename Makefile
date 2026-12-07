@@ -132,6 +132,8 @@ test:
 	./build/test_sim_carrier
 	cc -std=gnu99 -Isrc tests/test_volte_settings.c src/app_parse.c src/dial_sip_log.c src/dial_format.c src/platform_zip.c src/platform_file.c -o build/test_volte_settings
 	./build/test_volte_settings
+	cc -std=gnu99 -Wall -Isrc tests/test_dial_format.c src/dial_format.c -o build/test_dial_format
+	./build/test_dial_format
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_mobile_dns.c -o build/test_mobile_dns
 	./build/test_mobile_dns
 	cc -std=gnu99 -Isrc tests/test_data_reattach.c -o build/test_data_reattach

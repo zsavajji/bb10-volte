@@ -21,7 +21,7 @@
 
 static int start_with_volte_off(void)
 {
-    if (strcmp(volte_settings_selection(), "off") == 0)
+    if (volte_settings_selection() == DIAL_SELECT_OFF)
         log_msg("[BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G");
     else
         log_msg("[BBE] VOLTE_OFF: network refused every dial format; calls use 3G or 2G");

@@ -1,6 +1,8 @@
 #ifndef DIAL_SIP_LOG_H
 #define DIAL_SIP_LOG_H
 
+#include "dial_format.h"
+
 #include <stddef.h>
 
 /* Pure parsers for ims_rrm's sip log. No QNX or daemon dependencies, so
@@ -33,8 +35,8 @@ void volte_settings_parse_last_call(const char *slog, volte_call_t *call);
    number gets those too. Our own 580 (preconditions), 486 and 487 are not refusals. */
 int volte_call_refused(const volte_call_t *call);
 
-/* The dial mode a call used, from its R-URI: "tel" for "tel:", "sip-imsi" when the domain equals
-   imsi_domain, "sip-learned" for any other domain, NULL when unknown/empty. */
-const char *volte_call_mode(const volte_call_t *call, const char *imsi_domain);
+/* The dial format a call used, from its R-URI: DIAL_TEL for "tel:", DIAL_SIP_IMSI when the domain
+   equals imsi_domain, DIAL_SIP_LEARNED for any other domain. false when unknown/empty. */
+bool volte_call_mode(const volte_call_t *call, const char *imsi_domain, dial_format_t *format);
 
 #endif /* DIAL_SIP_LOG_H */

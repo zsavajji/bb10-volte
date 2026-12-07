@@ -463,6 +463,9 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #define posix_spawnattr_setsigdefault(a, set) fake_setsigdefault(set)
 
 #include "../src/ims_service.c"
+#include "../src/ims_dca.c"
+#include "../src/wifi_calling.c"
+#include "../src/wifi_epdg_vpn.c"
 #include "../src/switches.c"
 
 #undef access

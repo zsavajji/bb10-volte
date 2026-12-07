@@ -5,7 +5,7 @@
 #include "platform_paths.h"
 #include "daemon_indicator.h"
 #include "carrier_publish.h"
-#include "ims_service.h"
+#include "ims_dca.h"
 #include "daemon_monitor.h"
 #include "app_requests.h"
 

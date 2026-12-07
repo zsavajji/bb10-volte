@@ -4,6 +4,8 @@
 #include "carrier_profile.h"
 #include "platform_proc.h"
 #include "ims_service.h"
+#include "ims_dca.h"
+#include "wifi_calling.h"
 #include "carrier_ims_config.h"
 #include "carrier_lookup.h"
 #include "ims_registration.h"
@@ -71,8 +73,7 @@ static int knob_available(switch_id_t id)
         return 0;
     if (id == SWITCH_WIFI_CALLING)
     {
-        snprintf(path, sizeof(path), "%s/epdg-%d", g_data_path, g_carrier_id);
-        return g_carrier_id > 0 && access(path, F_OK) == 0;
+        return wifi_calling_offered(g_carrier_id);
     }
     return 1;
 }

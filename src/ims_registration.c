@@ -7,6 +7,7 @@
 #include "carrier_publish.h"
 #include "daemon_stats.h"
 #include "ims_service.h"
+#include "wifi_calling.h"
 #include "ims_routes.h"
 #include "data_reattach.h"
 #include "data_dns.h"

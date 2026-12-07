@@ -17,6 +17,8 @@
 #include "carrier_publish.h"
 #include "daemon_stats.h"
 #include "ims_service.h"
+#include "ims_dca.h"
+#include "wifi_calling.h"
 #include "ims_registration.h"
 #include "daemon_monitor.h"
 #include "daemon_self_test.h"

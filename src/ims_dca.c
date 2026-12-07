@@ -12,11 +12,11 @@
 #include <string.h>
 #include <unistd.h>
 
-void write_dca_configs(void)
+void ims_dca_write(void)
 {
     mkdir_p("/var/dca/sources/ims/services/carrier_config/ims", 0755);
 
-    int carrier_id = ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
+    int carrier_id = carrier_lookup_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
 
     /* The phone's SDP answer copies these lists. Answering a network offer of
        0,2,4,7 (AMR-WB 0,1,2) with only 7 (AMR-WB 2), the stock values, left
@@ -25,7 +25,7 @@ void write_dca_configs(void)
     const char *ir92_default = "@ir92\nUsePreconditions:b:true\nSMS_Format::3GPP\namr_modeset_list::0,2,4,7\namrwb_modeset_list::0,1,2\n";
     char ir92_cfg[512];
     if (carrier_id <= 0 ||
-        ims_load_ir92_config(g_data_path, carrier_id, ir92_default, ir92_cfg, sizeof(ir92_cfg)) != 0)
+        carrier_load_ir92(g_data_path, carrier_id, ir92_default, ir92_cfg, sizeof(ir92_cfg)) != 0)
         snprintf(ir92_cfg, sizeof(ir92_cfg), "%s", ir92_default);
     write_file(IR92_PATH, ir92_cfg, 0644);
 
@@ -34,8 +34,8 @@ void write_dca_configs(void)
        user=phone. The home domain is the IMSI one unless sip-learned writes
        Home_network_domain_name, which the home-domain patch in ims_patch.c lets win.
        EE and Telekom DE answered the IMSI-domain form with 503 "(1:223)". */
-    dial_format_t mode = volte_settings_mode();
-    const char *domain = volte_settings_domain();
+    dial_format_t mode = dial_state_format();
+    const char *domain = dial_state_home_domain();
 
     char dial_cfg[192];
     switch (mode)
@@ -141,7 +141,7 @@ void write_dca_configs(void)
 }
 
 /* Writing /var/dca/sources does nothing until dca copies it into /pps, where ims_rrm reads it. */
-int push_dca_configs(void)
+int ims_dca_push(void)
 {
     char log_file[512];
     snprintf(log_file, sizeof(log_file), "%s/dca-enable.log", RUN_PATH);

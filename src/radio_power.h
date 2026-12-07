@@ -5,6 +5,6 @@
 
 /* state "OFF" or "ON": msg::power to the radio control object. Wait for power_status OFF before
    sending ON, or the ON is lost. */
-void set_radio_power(const char *state);
+void radio_power_set(const char *state);
 
 #endif /* RADIO_POWER_H */

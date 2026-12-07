@@ -535,7 +535,7 @@ static int set_data_gate(xmlDocPtr doc, xmlNodePtr data, int without_data)
     return changed;
 }
 
-int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
+int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
                           const char *apns_path, const char *out_path, const char *ims_ip_type, int ims_signalling,
                           int without_data)
 {
@@ -588,7 +588,7 @@ int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, cons
     return status;
 }
 
-int ims_set_data_gate(const char *path, int without_data)
+int carrier_profile_set_data_gate(const char *path, int without_data)
 {
     int status = -1;
 

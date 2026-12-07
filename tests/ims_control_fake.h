@@ -491,7 +491,7 @@ char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
 
 static int g_carrier_id = 70;
-static int g_ir92_ret; /* ims_load_ir92_config result */
+static int g_ir92_ret; /* carrier_load_ir92 result */
 static const char *g_ir92_out; /* what it hands back; NULL: the default it was given */
 static int g_resolve_ret;
 static const char *g_resolve_path = "/var/ims/carrier/imsconfig_70.xml";
@@ -548,32 +548,32 @@ void spawnattr_unblock_stop_signals(posix_spawnattr_t *attr)
     ev("unblock_stop_signals");
 }
 
-const char *ims_rrm_binary(void)
+const char *ims_patch_rrm_binary(void)
 {
-    ev("ims_rrm_binary");
+    ev("ims_patch_rrm_binary");
     return "/radio/bin/ims_rrm";
 }
 
-const char *vpn_pps_binary(void)
+const char *wifi_patches_vpn_pps_binary(void)
 {
-    ev("vpn_pps_binary");
+    ev("wifi_patches_vpn_pps_binary");
     return "/init/vpn_pps_patched";
 }
 
-int epdg_adapter_link(void)
+int wifi_patches_link_epdg_adapter(void)
 {
-    ev("epdg_adapter_link");
+    ev("wifi_patches_link_epdg_adapter");
     return g_link_ok;
 }
 
-int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
+int carrier_lookup_id(const char *mcc, const char *mnc, const char *gid1)
 {
     return g_carrier_id;
 }
 
 static char g_ir92_data_dir[512];
 static int g_ir92_carrier_id;
-int ims_load_ir92_config(const char *data_dir, int carrier_id, const char *default_cfg, char *out, size_t max_len)
+int carrier_load_ir92(const char *data_dir, int carrier_id, const char *default_cfg, char *out, size_t max_len)
 {
     snprintf(g_ir92_data_dir, sizeof(g_ir92_data_dir), "%s", data_dir);
     g_ir92_carrier_id = carrier_id;
@@ -583,21 +583,21 @@ int ims_load_ir92_config(const char *data_dir, int carrier_id, const char *defau
     return 0;
 }
 
-int ims_resolve_config_path(const char *mcc, const char *mnc, const char *gid1, char *out_path, size_t max_len)
+int carrier_ims_config_path(const char *mcc, const char *mnc, const char *gid1, char *out_path, size_t max_len)
 {
     if (g_resolve_ret == 0)
         snprintf(out_path, max_len, "%s", g_resolve_path);
     return g_resolve_ret;
 }
 
-int ims_enable_volte_provisioning(const char *xml_path)
+int carrier_ims_config_allow_provisioning(const char *xml_path)
 {
     ev("provision %s", xml_path);
     return g_prov_ret;
 }
 
-dial_format_t volte_settings_mode(void) { return g_mode; }
-const char *volte_settings_domain(void) { return g_domain; }
+dial_format_t dial_state_format(void) { return g_mode; }
+const char *dial_state_home_domain(void) { return g_domain; }
 
 void log_msg(const char *fmt, ...)
 {

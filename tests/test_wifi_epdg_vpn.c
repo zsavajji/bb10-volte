@@ -1,4 +1,4 @@
-/* Characterization test for src/ims_service.c: everything start_ims() does, which is the vpn_pps and
+/* Characterization test for src/ims_service.c: everything ims_service_start() does, which is the vpn_pps and
  * iked handling for Wi-Fi calling and the ims_rrm spawn.
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
@@ -41,7 +41,7 @@
         "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/base/usr/sbin/vpn_pps][-p][-a][" L_STOCK        \
         "] env=inherit"
 #define EV_PPS_EPDG_SPAWN                                                                                          \
-    "vpn_pps_binary", EV_PPS_ATTR, EV_VPN_FILES(L_EPDG),                                                           \
+    "wifi_patches_vpn_pps_binary", EV_PPS_ATTR, EV_VPN_FILES(L_EPDG),                                                           \
         "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/init/vpn_pps_patched][-p][-a][" L_EPDG           \
         "] env=inherit"
 /* ... and the 3 s wait, the check, the reap. */
@@ -56,14 +56,14 @@
         "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/usr/sbin/iked][-F][-v3] env=inherit"
 #define EV_IKED(pid) EV_IKED_SPAWN, "sleep 2", "find iked 0", "waitpid " #pid " status WNOHANG"
 
-/* The ims_rrm spawn that ends every start_ims(). */
+/* The ims_rrm spawn that ends every ims_service_start(). */
 #define EV_RRM_OPEN                                                                                                \
     "open " RRMLOG " wronly|creat|trunc|cloexec 0644", "fa adddup2 50 1", "fa adddup2 50 2", "fa addclose 50"
 #define EV_RRM_ATTR "attr sigdefault INT TERM", "unblock_stop_signals", "attr flags SETSIGDEF|SETSIGMASK|SETSID"
 #define EV_RRM_SPAWN                                                                                               \
     "spawnp on [on][-d][/radio/bin/ims_rrm][-U][453:31,80,387,427,521,1001] env=none"
 #define EV_RRM(pid)                                                                                                \
-    EV_RRM_OPEN, EV_RRM_ATTR, "ims_rrm_binary", EV_RRM_SPAWN, "verbose Spawned ims_rrm successfully with PID " #pid, \
+    EV_RRM_OPEN, EV_RRM_ATTR, "ims_patch_rrm_binary", EV_RRM_SPAWN, "verbose Spawned ims_rrm successfully with PID " #pid, \
         "close 50"
 
 /* vpn_pps.conf: two RoveMgr lines among the user's own, the last line without a newline. */
@@ -83,7 +83,7 @@
 static void start_with_wifi(int on)
 {
     g_wifi_calling = on;
-    start_ims();
+    ims_service_start();
 }
 
 /* ====================================================================================== */
@@ -114,7 +114,7 @@ static void t_on_running_no_pid_file_restarts(void)
     pids("vpn_pps", 3, 500, 600, 600);
     pids("iked", 2, 0, 700);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_IKED(1002), "log [BBE] IKED: started", EV_RRM(1003));
     CHECK_STR("pid file", fs_get(PIDF), "600");
     CHECK_STR("failed marker", fs_get(FAILED), NULL);
@@ -127,7 +127,7 @@ static void t_on_running_other_pid_in_file_restarts(void)
     pids("iked", 1, 600);
     fs_put(PIDF, "499");
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
     CHECK_STR("pid file", fs_get(PIDF), "600");
 }
@@ -138,7 +138,7 @@ static void t_on_running_garbage_pid_file_restarts(void)
     pids("iked", 1, 600);
     fs_put(PIDF, "abc");
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
 }
 
@@ -149,7 +149,7 @@ static void t_on_slay_found_none_continues(void)
     pids("vpn_pps", 3, 500, 600, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
 }
 
@@ -161,7 +161,7 @@ static void t_on_marker_older_than_binary_retries(void)
     pids("vpn_pps", 3, 500, 600, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
     CHECK_STR("failed marker kept", fs_get(FAILED), "");
 }
@@ -173,7 +173,7 @@ static void t_on_stale_status_wait(void)
     pids("vpn_pps", 3, 500, 600, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", "usleep 100000", "usleep 100000",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", "usleep 100000", "usleep 100000",
                   "usleep 100000", EV_RESTART_OK(1001), "find iked 0", EV_RRM(1002));
 }
 
@@ -195,7 +195,7 @@ static void t_on_stale_status_never_goes(void)
         if (strcmp(g_ev[i], "usleep 100000") != 0)
             memmove(g_ev[n++], g_ev[i], sizeof(g_ev[0]));
     g_nev = n;
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
 }
 
@@ -204,7 +204,7 @@ static void t_on_down_no_marker_starts_epdg_without_slay(void)
     pids("vpn_pps", 3, 0, 600, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", EV_RESTART_OK(1001), "find iked 0", EV_RRM(1002));
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", EV_RESTART_OK(1001), "find iked 0", EV_RRM(1002));
     CHECK_STR("pid file", fs_get(PIDF), "600");
 }
 
@@ -214,7 +214,7 @@ static void t_on_epdg_fails_stock_back(void)
     pids("vpn_pps", 3, 500, 0, 700);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
                   "log [BBE] VPN_PPS: start output: --- " L_EPDG "\n", "write " FAILED " 0644", EV_PPS_STOCK(1002),
                   "log [BBE] VPN_PPS: epdg failed, stock adapters back", "find iked 0", EV_RRM(1003));
     CHECK_STR("failed marker", fs_get(FAILED), "");
@@ -226,7 +226,7 @@ static void t_on_epdg_fails_stock_fails_too(void)
     pids("vpn_pps", 3, 500, 0, 0);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
                   "log [BBE] VPN_PPS: start output: --- " L_EPDG "\n", "write " FAILED " 0644", EV_PPS_STOCK(1002),
                   "log [BBE] VPN_PPS: start output: --- " L_EPDG "\n--- " L_STOCK "\n",
                   "log [BBE] VPN_PPS: down, a reboot restores it", "find iked 0", EV_RRM(1003));
@@ -239,7 +239,7 @@ static void t_on_epdg_spawn_error(void)
     pids("vpn_pps", 2, 500, 700);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_PPS_EPDG_SPAWN,
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_PPS_EPDG_SPAWN,
                   "log [BBE] VPN_PPS: start failed: Operation not permitted", "write " FAILED " 0644",
                   EV_PPS_STOCK(1002), "log [BBE] VPN_PPS: epdg failed, stock adapters back", "find iked 0",
                   EV_RRM(1003));
@@ -252,7 +252,7 @@ static void t_on_epdg_exits_with_status(void)
     pids("vpn_pps", 3, 500, 0, 700);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
                   "log [BBE] VPN_PPS: exited with status 3", "log [BBE] VPN_PPS: start output: --- " L_EPDG "\n",
                   "write " FAILED " 0644", EV_PPS_STOCK(1002), "log [BBE] VPN_PPS: epdg failed, stock adapters back",
                   "find iked 0", EV_RRM(1003));
@@ -265,7 +265,7 @@ static void t_on_epdg_killed_by_signal(void)
     pids("vpn_pps", 3, 500, 0, 700);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_PPS_EPDG(1001),
                   "log [BBE] VPN_PPS: killed by signal 11", "log [BBE] VPN_PPS: start output: --- " L_EPDG "\n",
                   "write " FAILED " 0644", EV_PPS_STOCK(1002), "log [BBE] VPN_PPS: epdg failed, stock adapters back",
                   "find iked 0", EV_RRM(1003));
@@ -279,7 +279,7 @@ static void t_on_started_child_exited_is_quiet(void)
     pids("vpn_pps", 3, 500, 600, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
 }
 
@@ -354,7 +354,7 @@ static void t_on_link_fails_running_untouched(void)
     pids("vpn_pps", 1, 500);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "find iked 0", EV_RRM(1001));
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "find iked 0", EV_RRM(1001));
     CHECK_STR("failed marker", fs_get(FAILED), NULL);
 }
 
@@ -364,7 +364,7 @@ static void t_on_link_fails_down_starts_stock(void)
     pids("vpn_pps", 2, 0, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", EV_PPS_STOCK(1001),
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", EV_PPS_STOCK(1001),
                   "log [BBE] VPN_PPS: was down, stock adapters back", "find iked 0", EV_RRM(1002));
     CHECK_STR("failed marker", fs_get(FAILED), NULL);
 }
@@ -375,7 +375,7 @@ static void t_on_link_fails_down_stock_fails(void)
     pids("vpn_pps", 1, 0);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", EV_PPS_STOCK(1001),
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", EV_PPS_STOCK(1001),
                   "log [BBE] VPN_PPS: start output: --- " L_STOCK "\n",
                   "log [BBE] VPN_PPS: down, a reboot restores it", "find iked 0", EV_RRM(1002));
 }
@@ -387,7 +387,7 @@ static void t_on_stop_fails(void)
     pids("vpn_pps", 1, 500);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "epdg_adapter_link", "slay vpn_pps 5000", "log [BBE] VPN_PPS: stop failed",
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", "log [BBE] VPN_PPS: stop failed",
                   "find iked 0", EV_RRM(1001));
     CHECK_STR("failed marker", fs_get(FAILED), NULL);
     CHECK_STR("pid file", fs_get(PIDF), NULL);
@@ -799,7 +799,7 @@ static void t_rrm_log_open_fails(void)
     g_open_fail = RRMLOG;
     pids("vpn_pps", 1, 500);
     start_with_wifi(0);
-    EXPECT_EVENTS("find vpn_pps 0", "open " RRMLOG " wronly|creat|trunc|cloexec 0644", EV_RRM_ATTR, "ims_rrm_binary",
+    EXPECT_EVENTS("find vpn_pps 0", "open " RRMLOG " wronly|creat|trunc|cloexec 0644", EV_RRM_ATTR, "ims_patch_rrm_binary",
                   EV_RRM_SPAWN, "verbose Spawned ims_rrm successfully with PID 1001");
 }
 
@@ -808,7 +808,7 @@ static void t_rrm_spawn_fails(void)
     g_spawn_err[1] = ENOENT;
     pids("vpn_pps", 1, 500);
     start_with_wifi(0);
-    EXPECT_EVENTS("find vpn_pps 0", EV_RRM_OPEN, EV_RRM_ATTR, "ims_rrm_binary", EV_RRM_SPAWN,
+    EXPECT_EVENTS("find vpn_pps 0", EV_RRM_OPEN, EV_RRM_ATTR, "ims_patch_rrm_binary", EV_RRM_SPAWN,
                   "verbose Failed to spawn ims_rrm process, error: 2", "close 50");
 }
 
@@ -820,7 +820,7 @@ static void t_rrm_second_start_reaps_first(void)
     CHECK_INT("events after first", g_nev, 12);
     g_nev = 0;
     start_with_wifi(0);
-    EXPECT_EVENTS("find vpn_pps 0", EV_RRM_OPEN, EV_RRM_ATTR, "ims_rrm_binary", "waitpid 1001 NULL WNOHANG",
+    EXPECT_EVENTS("find vpn_pps 0", EV_RRM_OPEN, EV_RRM_ATTR, "ims_patch_rrm_binary", "waitpid 1001 NULL WNOHANG",
                   EV_RRM_SPAWN, "verbose Spawned ims_rrm successfully with PID 1002", "close 50");
 }
 
@@ -832,7 +832,7 @@ static void t_rrm_second_start_after_failed_spawn_reaps_nothing(void)
     start_with_wifi(0);
     g_nev = 0;
     start_with_wifi(0);
-    EXPECT_EVENTS("find vpn_pps 0", EV_RRM_OPEN, EV_RRM_ATTR, "ims_rrm_binary", EV_RRM_SPAWN,
+    EXPECT_EVENTS("find vpn_pps 0", EV_RRM_OPEN, EV_RRM_ATTR, "ims_patch_rrm_binary", EV_RRM_SPAWN,
                   "verbose Spawned ims_rrm successfully with PID 1002", "close 50");
 }
 

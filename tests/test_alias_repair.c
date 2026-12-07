@@ -71,7 +71,7 @@ void log_msg(const char *fmt, ...)
 
 static int scan(const char *text, unsigned *present, struct alias_fault *f)
 {
-    return alias_scan(text, present, f, 8);
+    return wifi_alias_scan(text, present, f, 8);
 }
 
 static void start(const char *first, const char *second, int fail)
@@ -120,7 +120,7 @@ int main(void)
 
     /* Every missing unit is created, then the fault both scans saw is cleared. */
     start(k_broken, k_broken, 0);
-    assert(alias_repair() == 1);
+    assert(wifi_alias_repair() == 1);
     assert(g_ncalls == 15);
     assert(strcmp(g_calls[0], "ifconfig alias1 create") == 0);
     assert(strcmp(g_calls[1], "ifconfig alias2 create") == 0);
@@ -130,17 +130,17 @@ int main(void)
 
     /* A bind caught halfway: gone on the second look, so nothing is dropped. */
     start(k_broken, k_healthy, 0);
-    assert(alias_repair() == 0);
+    assert(wifi_alias_repair() == 0);
     assert(g_ncalls == 14);
     for (int i = 0; i < g_ncalls; i++)
         assert(strstr(g_calls[i], "-aliasif") == NULL);
 
     /* No scan, no change. */
     start(k_broken, k_broken, -1);
-    assert(alias_repair() == 0 && g_ncalls == 0);
+    assert(wifi_alias_repair() == 0 && g_ncalls == 0);
     start(k_broken, k_broken, 0);
     g_captures[0] = "";
-    assert(alias_repair() == 0 && g_ncalls == 0);
+    assert(wifi_alias_repair() == 0 && g_ncalls == 0);
 
     puts("alias repair tests passed");
     return 0;

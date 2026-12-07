@@ -17,7 +17,7 @@ char g_ims_xml_path[256] = {0};
 
 /* --- Provider & IMS control --- */
 
-void provider_enable(void)
+void ims_service_enable_crypto_provider(void)
 {
     char module_path[512];
     char log_file[512];
@@ -36,7 +36,7 @@ void provider_enable(void)
         bbe_exit_fail("PROVIDER_FAILED", 1);
 }
 
-void stop_ims(void)
+void ims_service_stop(void)
 {
     int stopped = slay_by_name_graceful("ims_rrm", 15000);
 
@@ -46,7 +46,7 @@ void stop_ims(void)
         sleep(2);
 }
 
-void start_ims(void)
+void ims_service_start(void)
 {
     wifi_epdg_vpn_prepare();
 
@@ -79,7 +79,7 @@ void start_ims(void)
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSID);
 
     char *args[] = {
-        "on", "-d", (char *)ims_rrm_binary(),
+        "on", "-d", (char *)ims_patch_rrm_binary(),
         "-U", "453:31,80,387,427,521,1001",
         NULL};
 
@@ -109,18 +109,18 @@ void start_ims(void)
     }
 }
 
-void apply_volte_provisioning(void)
+void ims_service_allow_provisioning(void)
 {
     if (g_ims_xml_path[0] == '\0')
     {
-        if (ims_resolve_config_path(g_sim.mcc, g_sim.mnc, g_sim.gid1, g_ims_xml_path, sizeof(g_ims_xml_path)) != 0)
+        if (carrier_ims_config_path(g_sim.mcc, g_sim.mnc, g_sim.gid1, g_ims_xml_path, sizeof(g_ims_xml_path)) != 0)
         {
             snprintf(g_ims_xml_path, sizeof(g_ims_xml_path), "/var/ims/carrier/imsconfig_0%s.xml", g_sim.mnc);
         }
     }
 
     /* Not fatal: the registration and incoming checks decide the outcome. */
-    if (ims_enable_volte_provisioning(g_ims_xml_path) != 0)
+    if (carrier_ims_config_allow_provisioning(g_ims_xml_path) != 0)
     {
         log_msg("[BBE] PROVISIONING_FAILED: %s", g_ims_xml_path);
         return;

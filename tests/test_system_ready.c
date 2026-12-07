@@ -1,7 +1,7 @@
-/* Characterization test for src/radio_state.c and src/daemon_ready.c: pps_check_attribute_contains(),
- * get_current_system_state(), is_state_ready(), the ims-without-data switch, log_state_transition(),
- * incoming_ready_pps(), sim_carrier_changed(), ready_check() and wait_until_ready().
- * (parse_sim_carrier() and sim_id_from() are pinned by test_sim_carrier.c.)
+/* Characterization test for src/radio_state.c and src/daemon_ready.c: pps_attr_contains(),
+ * radio_state_read(), radio_state_ready(), the ims-without-data switch, radio_state_log_transition(),
+ * ims_status_incoming_ready(), sim_identity_changed(), daemon_ready_check() and daemon_ready_wait().
+ * (sim_identity_parse() and sim_identity_hash() are pinned by test_sim_carrier.c.)
  *
  * It pins today's behaviour so the file can be restructured without changing it. libc calls (sleep,
  * access) and neighbour modules are replaced by fakes that record one event line each; a scenario's
@@ -176,10 +176,10 @@ void bbe_exit_fail(const char *err_msg, int code)
     longjmp(g_exit_jb, 1);
 }
 
-void exit_if_stopped(void) { ev("exit_if_stopped"); }
-void volte_settings_init(void) { ev("volte_settings_init"); }
-void volte_settings_poll_busy(void) { ev("volte_settings_poll_busy"); }
-void fix_published_carrier_xml(void) { ev("fix_published_carrier_xml"); }
+void daemon_monitor_exit_if_stopped(void) { ev("daemon_monitor_exit_if_stopped"); }
+void app_requests_init(void) { ev("app_requests_init"); }
+void app_requests_poll_busy(void) { ev("app_requests_poll_busy"); }
+void carrier_publish_fix_before_lte(void) { ev("carrier_publish_fix_before_lte"); }
 
 /* Fake PPS objects, one text per path (NULL: unreadable). */
 static const char *g_radio, *g_uicc, *g_data, *g_phone, *g_ims, *g_ir92;
@@ -281,12 +281,12 @@ static void world(void)
     "log [BBE] RESTORED: ALL_SERVICES_OK", "verbose All conditions satisfied (LTE, SIM, Data). Restoring IMS..."
 
 /* ====================================================================================== */
-/* 1. pps_check_attribute_contains()                                                       */
+/* 1. pps_attr_contains()                                                       */
 /* ====================================================================================== */
 static int pps_has(const char *text, const char *attr, const char *val)
 {
     g_radio = text;
-    return pps_check_attribute_contains(PPS_RADIO_PATH, attr, val);
+    return pps_attr_contains(PPS_RADIO_PATH, attr, val);
 }
 
 static void t_pps_check(void)
@@ -321,17 +321,17 @@ static void t_pps_check(void)
     /* Reads the path it is given. */
     g_radio = "x::y\n";
     g_uicc = "uicc_state::READY\n";
-    CHECK_INT("path", pps_check_attribute_contains(PPS_UICC_PATH, "uicc_state", "READY"), 1);
-    CHECK_INT("path", pps_check_attribute_contains(PPS_RADIO_PATH, "uicc_state", "READY"), 0);
+    CHECK_INT("path", pps_attr_contains(PPS_UICC_PATH, "uicc_state", "READY"), 1);
+    CHECK_INT("path", pps_attr_contains(PPS_RADIO_PATH, "uicc_state", "READY"), 0);
     EXPECT_NONE();
 }
 
 /* ====================================================================================== */
-/* 2. get_current_system_state(), is_state_ready(), the ims-without-data switch            */
+/* 2. radio_state_read(), radio_state_ready(), the ims-without-data switch            */
 /* ====================================================================================== */
 static void state_is(int lte, int sim, int data)
 {
-    system_state_t s = get_current_system_state();
+    radio_state_t s = radio_state_read();
     check_int_at(__FILE__, __LINE__, "lte_ok", s.lte_ok, lte);
     check_int_at(__FILE__, __LINE__, "sim_ok", s.sim_ok, sim);
     check_int_at(__FILE__, __LINE__, "data_ok", s.data_ok, data);
@@ -405,23 +405,23 @@ static void t_is_state_ready(void)
     static const int want[8] = {0, 0, 0, 0, 0, 0, 0, 1}; /* index: lte * 4 + sim * 2 + data */
     for (int i = 0; i < 8; i++)
     {
-        system_state_t s = {(i >> 2) & 1, (i >> 1) & 1, i & 1};
-        check_int_at(__FILE__, __LINE__, "is_state_ready", is_state_ready(&s), want[i]);
+        radio_state_t s = {(i >> 2) & 1, (i >> 1) & 1, i & 1};
+        check_int_at(__FILE__, __LINE__, "radio_state_ready", radio_state_ready(&s), want[i]);
     }
     /* Any non-zero counts, and the result is 0 or 1. */
-    system_state_t big = {2, 3, 4};
-    CHECK_INT("non-zero", is_state_ready(&big), 1);
-    system_state_t neg = {-1, 1, 1};
-    CHECK_INT("negative", is_state_ready(&neg), 1);
+    radio_state_t big = {2, 3, 4};
+    CHECK_INT("non-zero", radio_state_ready(&big), 1);
+    radio_state_t neg = {-1, 1, 1};
+    CHECK_INT("negative", radio_state_ready(&neg), 1);
 }
 
 /* ====================================================================================== */
-/* 3. log_state_transition()                                                               */
+/* 3. radio_state_log_transition()                                                               */
 /* ====================================================================================== */
 static void trans(int ol, int os, int od, int nl, int ns, int nd)
 {
-    system_state_t o = {ol, os, od}, n = {nl, ns, nd};
-    log_state_transition(o, n);
+    radio_state_t o = {ol, os, od}, n = {nl, ns, nd};
+    radio_state_log_transition(o, n);
 }
 
 static void t_transition_lost(void)
@@ -467,51 +467,51 @@ static void t_transition_silent(void)
 }
 
 /* ====================================================================================== */
-/* 4. incoming_ready_pps()                                                                 */
+/* 4. ims_status_incoming_ready()                                                                 */
 /* ====================================================================================== */
 static void t_incoming_ready(void)
 {
     world();
-    CHECK_INT("ready", incoming_ready_pps(), 1);
+    CHECK_INT("ready", ims_status_incoming_ready(), 1);
 
     g_ims = "@status_public\nallowVoLteProvisioning::0\n";
-    CHECK_INT("provisioning 0", incoming_ready_pps(), 0);
+    CHECK_INT("provisioning 0", ims_status_incoming_ready(), 0);
     g_ims = "@status_public\nallowVoLteProvisioning::true\n";
-    CHECK_INT("provisioning true", incoming_ready_pps(), 0);
+    CHECK_INT("provisioning true", ims_status_incoming_ready(), 0);
     g_ims = "@status_public\nallowVoLteProvisioning::10\n";
-    CHECK_INT("provisioning, substring", incoming_ready_pps(), 1);
+    CHECK_INT("provisioning, substring", ims_status_incoming_ready(), 1);
     g_ims = "@status_public\nstatus::idle\n";
-    CHECK_INT("no provisioning attribute", incoming_ready_pps(), 0);
+    CHECK_INT("no provisioning attribute", ims_status_incoming_ready(), 0);
     g_ims = "@status_public\nother::1\n";
-    CHECK_INT("1 on another attribute", incoming_ready_pps(), 0);
+    CHECK_INT("1 on another attribute", ims_status_incoming_ready(), 0);
     g_ims = NULL;
-    CHECK_INT("ims object unreadable", incoming_ready_pps(), 0);
+    CHECK_INT("ims object unreadable", ims_status_incoming_ready(), 0);
     g_ims = "@status_public\nallowVoLteProvisioning::1\n";
 
     g_ir92 = NULL;
-    CHECK_INT("no ir92 file", incoming_ready_pps(), 0);
+    CHECK_INT("no ir92 file", ims_status_incoming_ready(), 0);
     g_ir92 = "";
-    CHECK_INT("empty ir92 file", incoming_ready_pps(), 0);
+    CHECK_INT("empty ir92 file", ims_status_incoming_ready(), 0);
     g_ir92 = "@ir92\nUsePreconditions:b:false\n";
-    CHECK_INT("preconditions false", incoming_ready_pps(), 0);
+    CHECK_INT("preconditions false", ims_status_incoming_ready(), 0);
     g_ir92 = "@ir92\nSMS_Format::3GPP\n";
-    CHECK_INT("no preconditions line", incoming_ready_pps(), 0);
+    CHECK_INT("no preconditions line", ims_status_incoming_ready(), 0);
     g_ir92 = "@ir92\nSMS_Format::3GPP\nUsePreconditions:b:true\namr_modeset_list::0,2,4,7\n";
-    CHECK_INT("line in the middle", incoming_ready_pps(), 1);
+    CHECK_INT("line in the middle", ims_status_incoming_ready(), 1);
     g_ir92 = "UsePreconditions:b:true";
-    CHECK_INT("bare line", incoming_ready_pps(), 1);
+    CHECK_INT("bare line", ims_status_incoming_ready(), 1);
     g_ir92 = "usepreconditions:b:true\n";
-    CHECK_INT("case", incoming_ready_pps(), 0);
+    CHECK_INT("case", ims_status_incoming_ready(), 0);
 
     /* Both missing. */
     g_ims = NULL;
     g_ir92 = NULL;
-    CHECK_INT("nothing", incoming_ready_pps(), 0);
+    CHECK_INT("nothing", ims_status_incoming_ready(), 0);
     EXPECT_NONE();
 }
 
 /* ====================================================================================== */
-/* 5. sim_carrier_changed()                                                                */
+/* 5. sim_identity_changed()                                                                */
 /* ====================================================================================== */
 static void known_sim(const char *mcc, const char *mnc, const char *gid1, unsigned long id)
 {
@@ -524,67 +524,67 @@ static void known_sim(const char *mcc, const char *mnc, const char *gid1, unsign
 static void t_sim_changed(void)
 {
     world();
-    unsigned long id = sim_id_from(UICC_OK);
+    unsigned long id = sim_identity_hash(UICC_OK);
     known_sim("234", "30", "eeff", id);
 
     /* Same SIM. */
-    CHECK_INT("same", sim_carrier_changed(), 0);
+    CHECK_INT("same", sim_identity_changed(), 0);
     EXPECT_NONE();
 
     /* Another carrier. */
     g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"15\"}\nuicc_state::READY\n";
-    CHECK_INT("mnc", sim_carrier_changed(), 1);
+    CHECK_INT("mnc", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=234 mnc=15 (was 234 30)");
     g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state::READY\n";
-    CHECK_INT("mcc", sim_carrier_changed(), 1);
+    CHECK_INT("mcc", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=310 mnc=260 (was 234 30)");
     /* A different GID1 is another carrier too; the line shows the same numbers on both sides. */
     g_uicc = "@status_private\ngid1::aa00\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state::READY\n";
-    CHECK_INT("gid1", sim_carrier_changed(), 1);
+    CHECK_INT("gid1", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=234 mnc=30 (was 234 30)");
     g_uicc = "@status_private\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state::READY\n";
-    CHECK_INT("gid1 gone", sim_carrier_changed(), 1);
+    CHECK_INT("gid1 gone", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=234 mnc=30 (was 234 30)");
 
     /* No GID1 on both sides is the same carrier; the hashes then decide. */
     const char *no_gid1 = "@status_private\niccid::8949000000000000001\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
     g_uicc = no_gid1;
-    known_sim("234", "30", "", sim_id_from(no_gid1));
-    CHECK_INT("both without gid1", sim_carrier_changed(), 0);
+    known_sim("234", "30", "", sim_identity_hash(no_gid1));
+    CHECK_INT("both without gid1", sim_identity_changed(), 0);
     EXPECT_NONE();
-    known_sim("234", "30", "", sim_id_from(no_gid1) + 1);
-    CHECK_INT("both without gid1, other SIM", sim_carrier_changed(), 1);
+    known_sim("234", "30", "", sim_identity_hash(no_gid1) + 1);
+    CHECK_INT("both without gid1, other SIM", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: new SIM, same carrier");
 
     /* Same carrier, another SIM. */
     known_sim("234", "30", "eeff", id);
     g_uicc = "@status_private\ngid1::eeff\niccid::8949000000000000002\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
-    CHECK_INT("new SIM", sim_carrier_changed(), 1);
+    CHECK_INT("new SIM", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: new SIM, same carrier");
 
     /* A hash unknown on either side: nothing to compare. */
     known_sim("234", "30", "eeff", 0);
-    CHECK_INT("old hash unknown", sim_carrier_changed(), 0);
+    CHECK_INT("old hash unknown", sim_identity_changed(), 0);
     known_sim("234", "30", "eeff", id);
     g_uicc = "@status_private\ngid1::eeff\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
-    CHECK_INT("new hash unknown", sim_carrier_changed(), 0);
+    CHECK_INT("new hash unknown", sim_identity_changed(), 0);
     known_sim("234", "30", "eeff", 0);
-    CHECK_INT("both unknown", sim_carrier_changed(), 0);
+    CHECK_INT("both unknown", sim_identity_changed(), 0);
     EXPECT_NONE();
 
     /* SIM not ready, whatever it says. */
     known_sim("234", "30", "eeff", id);
     g_uicc = "@status_private\ngid1::aa00\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state::PIN_REQUIRED\n";
-    CHECK_INT("not ready", sim_carrier_changed(), 0);
+    CHECK_INT("not ready", sim_identity_changed(), 0);
     g_uicc = "@status_private\ngid1::eeff\niccid::8949000000000000002\n" SIM_HPLMN_234_30 "uicc_state::PIN_REQUIRED\n";
-    CHECK_INT("not ready, other SIM", sim_carrier_changed(), 0);
+    CHECK_INT("not ready, other SIM", sim_identity_changed(), 0);
     /* Unreadable object, or no usable HPLMN. */
     g_uicc = NULL;
-    CHECK_INT("unreadable", sim_carrier_changed(), 0);
+    CHECK_INT("unreadable", sim_identity_changed(), 0);
     g_uicc = UICC_NO_HPLMN;
-    CHECK_INT("no hplmn", sim_carrier_changed(), 0);
+    CHECK_INT("no hplmn", sim_identity_changed(), 0);
     g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"234\"}\nuicc_state::READY\n";
-    CHECK_INT("no mnc", sim_carrier_changed(), 0);
+    CHECK_INT("no mnc", sim_identity_changed(), 0);
     EXPECT_NONE();
 
     /* The globals are only read. */
@@ -595,14 +595,14 @@ static void t_sim_changed(void)
 }
 
 /* ====================================================================================== */
-/* 6. ready_check()                                                                        */
+/* 6. daemon_ready_check()                                                                        */
 /* ====================================================================================== */
-/* Runs ready_check(); returns 1 when bbe_exit_fail() was called (it never returns in the daemon). */
+/* Runs daemon_ready_check(); returns 1 when bbe_exit_fail() was called (it never returns in the daemon). */
 static int run_ready_check(void)
 {
     if (setjmp(g_exit_jb))
         return 1;
-    ready_check();
+    daemon_ready_check();
     return 0;
 }
 
@@ -658,7 +658,7 @@ static void t_ready_fills_carrier(void)
     CHECK_STR("mcc", g_sim.mcc, "234");
     CHECK_STR("mnc", g_sim.mnc, "30");
     CHECK_STR("gid1", g_sim.gid1, "eeff");
-    CHECK_INT("sim id", g_sim.id, sim_id_from(UICC_OK));
+    CHECK_INT("sim id", g_sim.id, sim_identity_hash(UICC_OK));
     CHECK_INT("sim id set", g_sim.id != 0, 1);
 
     /* A SIM without GID1 clears it, and one without an ICCID has hash 0. */
@@ -689,7 +689,7 @@ static void t_ready_fills_before_failing(void)
     CHECK_STR("mcc", g_sim.mcc, "111");
     CHECK_STR("mnc", g_sim.mnc, "222");
     CHECK_STR("gid1", g_sim.gid1, "eeff");
-    CHECK_INT("sim id", g_sim.id, sim_id_from(UICC_NO_HPLMN));
+    CHECK_INT("sim id", g_sim.id, sim_identity_hash(UICC_NO_HPLMN));
 
     /* A HPLMN with an MCC but no MNC: the MCC was already copied. */
     g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\"}\nuicc_state::READY\n";
@@ -713,7 +713,7 @@ static void t_ready_waits_for_lte(void)
     g_on_sleep = lte_after_two_sleeps;
     CHECK_INT("exit", run_ready_check(), 0);
     EXPECT_EVENTS("verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
-                  "exit_if_stopped", "sleep 3", "exit_if_stopped", "sleep 3",
+                  "daemon_monitor_exit_if_stopped", "sleep 3", "daemon_monitor_exit_if_stopped", "sleep 3",
                   "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
     CHECK_STR("mcc", g_sim.mcc, "234");
 }
@@ -731,12 +731,12 @@ static void t_ready_waits_for_lte_once(void)
     g_on_sleep = lte_after_one_sleep;
     CHECK_INT("exit", run_ready_check(), 0);
     EXPECT_EVENTS("verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
-                  "exit_if_stopped", "sleep 3", "verbose LTE network detected. Proceeding...",
+                  "daemon_monitor_exit_if_stopped", "sleep 3", "verbose LTE network detected. Proceeding...",
                   "log [BBE] LTE_CONNECTED");
 }
 
 /* ====================================================================================== */
-/* 7. wait_until_ready()                                                                   */
+/* 7. daemon_ready_wait()                                                                   */
 /* ====================================================================================== */
 enum { OK, CALL, SIMNR, UNSUP, DATAOFF };
 
@@ -760,30 +760,30 @@ static void run_script(int n)
     set_failure(n < (int)(sizeof(g_script) / sizeof(g_script[0])) ? g_script[n] : OK);
 }
 
-#define ES3 "exit_if_stopped", "sleep 3"
+#define ES3 "daemon_monitor_exit_if_stopped", "sleep 3"
 
 static void t_wait_ready_at_once(void)
 {
     world();
-    wait_until_ready();
-    EXPECT_EVENTS("exit_if_stopped", "sleep 5", "fix_published_carrier_xml");
+    daemon_ready_wait();
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "carrier_publish_fix_before_lte");
 }
 
 static void t_wait_failures_logged_on_change(void)
 {
     set_failure(g_script[0]);
     g_on_sleep = run_script;
-    wait_until_ready();
+    daemon_ready_wait();
     EXPECT_EVENTS(
         "log [BBE] NOT_READY: CALL_ACTIVE", ES3,                       /* each failure is logged once... */
         ES3,
         "log [BBE] NOT_READY: SIM_NOT_READY", ES3,                     /* ...and again when it changes */
         "log [BBE] NOT_READY: SIM_UNSUPPORTED", ES3,
-        "log [BBE] NOT_READY: DATA_OFF", "volte_settings_init", "volte_settings_poll_busy", ES3,
-        "volte_settings_poll_busy", ES3,                               /* init only once, poll every pass */
+        "log [BBE] NOT_READY: DATA_OFF", "app_requests_init", "app_requests_poll_busy", ES3,
+        "app_requests_poll_busy", ES3,                               /* init only once, poll every pass */
         "log [BBE] NOT_READY: SIM_NOT_READY", ES3,                     /* no poll for the other failures */
-        "log [BBE] NOT_READY: DATA_OFF", "volte_settings_poll_busy", ES3, /* logged again, no second init */
-        "exit_if_stopped", "sleep 5", "fix_published_carrier_xml");
+        "log [BBE] NOT_READY: DATA_OFF", "app_requests_poll_busy", ES3, /* logged again, no second init */
+        "daemon_monitor_exit_if_stopped", "sleep 5", "carrier_publish_fix_before_lte");
 }
 
 static void t_wait_busy_until(void)
@@ -791,9 +791,9 @@ static void t_wait_busy_until(void)
     /* carrier_mgr busy for 14 s from the start; the 5 s settle sleep comes first. */
     world();
     g_busy_until = 14;
-    wait_until_ready();
-    EXPECT_EVENTS("exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", ES3, ES3, ES3,
-                  "log [BBE] CARRIER_MGR_DONE: waited 9s", "fix_published_carrier_xml");
+    daemon_ready_wait();
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", ES3, ES3, ES3,
+                  "log [BBE] CARRIER_MGR_DONE: waited 9s", "carrier_publish_fix_before_lte");
 }
 
 #define X5 ES3, ES3, ES3, ES3, ES3
@@ -805,9 +805,9 @@ static void t_wait_busy_timeout(void)
     /* Busy for good: 60 sleeps of 3 s, then the timeout line, no "done" line, and the wait goes on. */
     world();
     g_busy_until = 1000000;
-    wait_until_ready();
-    EXPECT_EVENTS("exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", X60,
-                  "log [BBE] CARRIER_MGR_WAIT_TIMEOUT", "fix_published_carrier_xml");
+    daemon_ready_wait();
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", X60,
+                  "log [BBE] CARRIER_MGR_WAIT_TIMEOUT", "carrier_publish_fix_before_lte");
     CHECK_INT("clock", g_now, 5 + 180);
 }
 
@@ -816,9 +816,9 @@ static void t_wait_busy_ends_at_limit(void)
     /* Idle again at exactly 180 s: still "done", not a timeout. */
     world();
     g_busy_until = 5 + 180;
-    wait_until_ready();
-    EXPECT_EVENTS("exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", X60,
-                  "log [BBE] CARRIER_MGR_DONE: waited 180s", "fix_published_carrier_xml");
+    daemon_ready_wait();
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", X60,
+                  "log [BBE] CARRIER_MGR_DONE: waited 180s", "carrier_publish_fix_before_lte");
 }
 
 static void order_world(int n)
@@ -837,10 +837,10 @@ static void t_wait_whole_order(void)
     g_radio = RADIO_3G;
     g_busy_until = 3 + 5 + 1; /* busy at the first check after the settle, idle after one wait */
     g_on_sleep = order_world;
-    wait_until_ready();
-    EXPECT_EVENTS("log [BBE] NOT_READY: DATA_OFF", "volte_settings_init", "volte_settings_poll_busy", ES3,
-                  "exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", ES3,
-                  "log [BBE] CARRIER_MGR_DONE: waited 3s", "fix_published_carrier_xml",
+    daemon_ready_wait();
+    EXPECT_EVENTS("log [BBE] NOT_READY: DATA_OFF", "app_requests_init", "app_requests_poll_busy", ES3,
+                  "daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", ES3,
+                  "log [BBE] CARRIER_MGR_DONE: waited 3s", "carrier_publish_fix_before_lte",
                   "verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
                   ES3, ES3, "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
 }
@@ -851,19 +851,19 @@ static void t_wait_data_knob(void)
     world();
     g_data = DATA_OFF_TXT;
     g_flag = FLAG_PATH;
-    wait_until_ready();
-    EXPECT_EVENTS("exit_if_stopped", "sleep 5", "fix_published_carrier_xml");
+    daemon_ready_wait();
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "carrier_publish_fix_before_lte");
 }
 
 static void t_wait_carrier_filled(void)
 {
     world();
     known_sim("111", "222", "abc", 77);
-    wait_until_ready();
+    daemon_ready_wait();
     CHECK_STR("mcc", g_sim.mcc, "234");
     CHECK_STR("mnc", g_sim.mnc, "30");
     CHECK_STR("gid1", g_sim.gid1, "eeff");
-    CHECK_INT("sim id", g_sim.id, sim_id_from(UICC_OK));
+    CHECK_INT("sim id", g_sim.id, sim_identity_hash(UICC_OK));
 }
 
 /* ====================================================================================== */

@@ -9,7 +9,7 @@
 
 /* Initialize PPS decoder struct and enter root object */
 /* Parse raw IMS PPS buffer and check for active VoLTE state */
-int parse_ims_pps_buffer(char *buf)
+int ims_status_parse(char *buf)
 {
     pps_decoder_t d;
     int active = 0;
@@ -35,17 +35,17 @@ int parse_ims_pps_buffer(char *buf)
 }
 
 /* Check if IMS is connected via PPS file */
-int ims_connected_pps(void)
+int ims_status_registered(void)
 {
     char buf[16384];
     if (read_file(PPS_IMS, buf, sizeof(buf)) < 0)
         return 0;
-    return parse_ims_pps_buffer(buf);
+    return ims_status_parse(buf);
 }
 
-int incoming_ready_pps(void)
+int ims_status_incoming_ready(void)
 {
-    if (!pps_check_attribute_contains(PPS_IMS, "allowVoLteProvisioning", "1"))
+    if (!pps_attr_contains(PPS_IMS, "allowVoLteProvisioning", "1"))
         return 0;
 
     char buf2[256];

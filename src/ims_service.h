@@ -3,9 +3,9 @@
 
 extern char g_ims_xml_path[256];
 
-void provider_enable(void);
-void stop_ims(void);
-void start_ims(void);
-void apply_volte_provisioning(void);
+void ims_service_enable_crypto_provider(void);
+void ims_service_stop(void);
+void ims_service_start(void);
+void ims_service_allow_provisioning(void);
 
 #endif /* IMS_SERVICE_H */

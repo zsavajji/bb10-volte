@@ -13,7 +13,7 @@ volatile int g_lte_monitor_running = 0;
 
 /* Starts the whole startup path again in the same process: the new SIM, or a carrier list that
    was just downloaded, need their XML built and reloaded. */
-void request_daemon_restart(void)
+void lifecycle_request_restart(void)
 {
     g_restart_requested = 1;
     kill(getpid(), SIGHUP); /* wakes the main thread's sleep() */
@@ -21,7 +21,7 @@ void request_daemon_restart(void)
 
 /* Workers block SIGTERM, SIGINT and SIGHUP, so a stop or restart signal always reaches
  * the main thread and interrupts its sleep at once. */
-int start_worker(pthread_t *thread, void *(*fn)(void *))
+int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *))
 {
     sigset_t stop, old;
     sigemptyset(&stop);

@@ -1,7 +1,7 @@
-/* Characterization test for the status decoders of the daemon: src/daemon_self_test.c (self_test() and
- * voice_flag_self_test(), which only ran on the phone through --self-test), the PPS decoders of
- * src/daemon_indicator.c (parse_ims_pps_buffer, ims_connected_pps, icon_state, berry_daemon_pid) and
- * src/radio_voice_flag.c (next_network_service, sync_voice_flag).
+/* Characterization test for the status decoders of the daemon: src/daemon_self_test.c (daemon_self_test_ims_status() and
+ * daemon_self_test_voice_flag_and_routes(), which only ran on the phone through --self-test), the PPS decoders of
+ * src/daemon_indicator.c (ims_status_parse, ims_status_registered, daemon_indicator_icon_state, daemon_indicator_pid) and
+ * src/radio_voice_flag.c (radio_voice_flag_next, radio_voice_flag_sync).
  *
  * It pins today's behaviour so the files can be restructured without changing it. The PPS decoder
  * of libpps is replaced by tests/qnx/status/sys/pps.h, a small model of PPS text; PPS objects the
@@ -49,7 +49,7 @@ int append_file(const char *path, const char *content)
     return 0;
 }
 
-/* ---- berry_daemon_pid(): the lock file the monitor holds ---- */
+/* ---- daemon_indicator_pid(): the lock file the monitor holds ---- */
 static int g_lock_open_ok = 1;
 static int g_lock_getlk_rc;
 static short g_lock_type = F_UNLCK;
@@ -103,17 +103,17 @@ static int fake_close(int fd)
 /* ---- Neighbours the sources reference ---- */
 char g_init_path[512] = "/init";
 char g_data_path[512] = "/data";
-system_state_t g_current_state;
+radio_state_t g_radio_state;
 
-int start_worker(pthread_t *thread, void *(*fn)(void *))
+int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *))
 {
     (void)thread;
     (void)fn;
     return -1;
 }
 
-/* Only incoming_ready_pps() (ims_status.c) calls it, and this test never does. */
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+/* Only ims_status_incoming_ready() (ims_status.c) calls it, and this test never does. */
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     (void)pps_path;
     (void)attr_name;
@@ -141,7 +141,7 @@ int run_cmd_spawn(char *const argv[], const char *log_path)
 static void t_self_test(void)
 {
     cap_begin();
-    int rc = self_test();
+    int rc = daemon_self_test_ims_status();
     const char *out = cap_end();
     CHECK_INT("rc", rc, 0);
     CHECK_STR("stdout", out, "[BBE] PPS decoder: 7 cases passed\n");
@@ -151,7 +151,7 @@ static void t_self_test(void)
 static void t_voice_flag_self_test(void)
 {
     cap_begin();
-    int rc = voice_flag_self_test();
+    int rc = daemon_self_test_voice_flag_and_routes();
     const char *out = cap_end();
     CHECK_INT("rc", rc, 0);
     CHECK_STR("stdout", out, "[BBE] Voice flag: 5 cases passed\n[BBE] Route parser: 4 cases passed\n");
@@ -159,7 +159,7 @@ static void t_voice_flag_self_test(void)
 }
 
 /* ====================================================================================== */
-/* parse_ims_pps_buffer                                                                    */
+/* ims_status_parse                                                                    */
 /* ====================================================================================== */
 #define HEAD "@status_public\n"
 #define OK_STATUS "status::connected\n"
@@ -215,7 +215,7 @@ static void t_parse_table(void)
     {
         char buf[1024];
         snprintf(buf, sizeof(buf), "%s", k_parse[i].pps);
-        if (parse_ims_pps_buffer(buf) != k_parse[i].want)
+        if (ims_status_parse(buf) != k_parse[i].want)
         {
             fprintf(stderr, "FAIL parse case \"%s\": expected %d\n", k_parse[i].name, k_parse[i].want);
             _exit(1);
@@ -225,25 +225,25 @@ static void t_parse_table(void)
 }
 
 /* ====================================================================================== */
-/* ims_connected_pps                                                                       */
+/* ims_status_registered                                                                       */
 /* ====================================================================================== */
 static void t_connected_unreadable(void)
 {
-    CHECK_INT("rc", ims_connected_pps(), 0);
+    CHECK_INT("rc", ims_status_registered(), 0);
     EXPECT_NO_EVENTS();
 }
 
 static void t_connected_yes(void)
 {
     script_object("/pps/services/ims/status_public", HEAD OK_STATUS OK_RAN OK_CFG);
-    CHECK_INT("rc", ims_connected_pps(), 1);
+    CHECK_INT("rc", ims_status_registered(), 1);
     EXPECT_NO_EVENTS();
 }
 
 static void t_connected_no(void)
 {
     script_object("/pps/services/ims/status_public", HEAD "status::disconnected\n" OK_RAN OK_CFG);
-    CHECK_INT("rc", ims_connected_pps(), 0);
+    CHECK_INT("rc", ims_status_registered(), 0);
 }
 
 static void t_connected_other_object_ignored(void)
@@ -251,11 +251,11 @@ static void t_connected_other_object_ignored(void)
     /* Only the IMS status object counts. */
     script_object("/pps/services/ims/status", HEAD OK_STATUS OK_RAN OK_CFG);
     script_object("/pps/services/ims/control", HEAD OK_STATUS OK_RAN OK_CFG);
-    CHECK_INT("rc", ims_connected_pps(), 0);
+    CHECK_INT("rc", ims_status_registered(), 0);
 }
 
 /* ====================================================================================== */
-/* run_berry_check                                                                         */
+/* daemon_indicator_check                                                                         */
 /* ====================================================================================== */
 #define P_IMS "/pps/services/ims/status_public"
 #define P_ICON "/pps/system/navigator/status/bb_service"
@@ -268,7 +268,7 @@ static void berry(int connected, const char *icon, int want_ret, const char *wan
     if (icon)
         script_object(P_ICON, icon);
     cap_begin();
-    int rc = run_berry_check();
+    int rc = daemon_indicator_check();
     const char *out = cap_end();
     CHECK_INT("rc", rc, want_ret);
     CHECK_STR("stdout", out, want_line);
@@ -285,7 +285,7 @@ static void t_berry_no_icon_on(void) { berry(1, NULL, 1, "[BBE] VoLTE_connected=
 static void t_berry_empty_icon(void) { berry(1, "", 1, "[BBE] VoLTE_connected=1 berry_state=-1\n"); }
 
 /* ====================================================================================== */
-/* icon_state                                                                              */
+/* daemon_indicator_icon_state                                                                              */
 /* ====================================================================================== */
 #define ICON(state) "@bb_service\ndat:json:{\"bb_service\":{\"state\":\"" state "\"}}\n"
 
@@ -323,7 +323,7 @@ static void t_icon_table(void)
     {
         char buf[512];
         snprintf(buf, sizeof(buf), "%s", k_icon[i].pps);
-        if (icon_state(buf) != k_icon[i].want)
+        if (daemon_indicator_icon_state(buf) != k_icon[i].want)
         {
             fprintf(stderr, "FAIL icon case \"%s\": expected %d\n", k_icon[i].name, k_icon[i].want);
             _exit(1);
@@ -333,13 +333,13 @@ static void t_icon_table(void)
 }
 
 /* ====================================================================================== */
-/* berry_daemon_pid                                                                        */
+/* daemon_indicator_pid                                                                        */
 /* ====================================================================================== */
 static void t_pid_held(void)
 {
     g_lock_type = F_WRLCK;
     g_lock_pid = 4242;
-    CHECK_INT("pid", berry_daemon_pid(), 4242);
+    CHECK_INT("pid", daemon_indicator_pid(), 4242);
     EXPECT_EVENTS("close lock");
 }
 
@@ -347,7 +347,7 @@ static void t_pid_read_lock_counts(void)
 {
     g_lock_type = F_RDLCK;
     g_lock_pid = 17;
-    CHECK_INT("pid", berry_daemon_pid(), 17);
+    CHECK_INT("pid", daemon_indicator_pid(), 17);
     EXPECT_EVENTS("close lock");
 }
 
@@ -355,14 +355,14 @@ static void t_pid_free(void)
 {
     g_lock_type = F_UNLCK;
     g_lock_pid = 4242;
-    CHECK_INT("pid", berry_daemon_pid(), 0);
+    CHECK_INT("pid", daemon_indicator_pid(), 0);
     EXPECT_EVENTS("close lock");
 }
 
 static void t_pid_no_lock_file(void)
 {
     g_lock_open_ok = 0;
-    CHECK_INT("pid", berry_daemon_pid(), 0);
+    CHECK_INT("pid", daemon_indicator_pid(), 0);
     EXPECT_NO_EVENTS();
 }
 
@@ -371,12 +371,12 @@ static void t_pid_getlk_fails(void)
     g_lock_getlk_rc = -1;
     g_lock_type = F_WRLCK;
     g_lock_pid = 4242;
-    CHECK_INT("pid", berry_daemon_pid(), 0);
+    CHECK_INT("pid", daemon_indicator_pid(), 0);
     EXPECT_EVENTS("close lock");
 }
 
 /* ====================================================================================== */
-/* next_network_service                                                                    */
+/* radio_voice_flag_next                                                                    */
 /* ====================================================================================== */
 #define LTE 0x200000UL
 #define VOICE 0x2000000UL
@@ -412,10 +412,10 @@ static void t_next_table(void)
 {
     for (size_t i = 0; i < sizeof(k_next) / sizeof(k_next[0]); i++)
     {
-        unsigned long got = next_network_service(k_next[i].service, k_next[i].ims_up);
+        unsigned long got = radio_voice_flag_next(k_next[i].service, k_next[i].ims_up);
         if (got != k_next[i].want)
         {
-            fprintf(stderr, "FAIL next_network_service case %zu: 0x%lx,%d -> 0x%lx, expected 0x%lx\n", i,
+            fprintf(stderr, "FAIL radio_voice_flag_next case %zu: 0x%lx,%d -> 0x%lx, expected 0x%lx\n", i,
                     k_next[i].service, k_next[i].ims_up, got, k_next[i].want);
             _exit(1);
         }
@@ -423,7 +423,7 @@ static void t_next_table(void)
 }
 
 /* ====================================================================================== */
-/* sync_voice_flag                                                                         */
+/* radio_voice_flag_sync                                                                         */
 /* ====================================================================================== */
 #define RADIO "/pps/services/cellular/radioctrl/status_public"
 #define IMS "/pps/services/ims/status_public"
@@ -444,7 +444,7 @@ static void ready(const char *service, int ims_connected, int lte_ok)
     snprintf(radio, sizeof(radio), "@status_public\nnetwork_technology::lte\nnetwork_service:n:%s\nother::x\n", service);
     script_object(RADIO, radio);
     script_object(IMS, ims_connected ? HEAD OK_STATUS OK_RAN OK_CFG : HEAD "status::disconnected\n" OK_RAN OK_CFG);
-    g_current_state.lte_ok = lte_ok;
+    g_radio_state.lte_ok = lte_ok;
     g_force_ims_voice = 1;
 }
 
@@ -452,14 +452,14 @@ static void t_sync_forced_off(void)
 {
     ready(SVC_LTE, 1, 1);
     g_force_ims_voice = 0;
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
 }
 
 static void t_sync_radio_unreadable(void)
 {
     g_force_ims_voice = 1;
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
 }
 
@@ -467,84 +467,84 @@ static void t_sync_no_key(void)
 {
     script_object(RADIO, "@status_public\nnetwork_technology::lte\n");
     g_force_ims_voice = 1;
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
 }
 
 static void t_sync_sets(void)
 {
     ready(SVC_LTE, 1, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
 }
 
 static void t_sync_already_set(void)
 {
     ready(SVC_LTE_VOICE, 1, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_ON);
 }
 
 static void t_sync_ims_down_clears(void)
 {
     ready(SVC_LTE_VOICE, 0, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
 }
 
 static void t_sync_ims_down_nothing_to_clear(void)
 {
     ready(SVC_LTE, 0, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_not_allowed_clears(void)
 {
     ready(SVC_LTE_VOICE, 1, 1);
-    sync_voice_flag(0);
+    radio_voice_flag_sync(0);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
 }
 
 static void t_sync_not_allowed_no_set(void)
 {
     ready(SVC_LTE, 1, 1);
-    sync_voice_flag(0);
+    radio_voice_flag_sync(0);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_lte_not_ok_clears(void)
 {
     ready(SVC_LTE_VOICE, 1, 0);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
 }
 
 static void t_sync_lte_not_ok_no_set(void)
 {
     ready(SVC_LTE, 1, 0);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_no_lte_bit_never_sets(void)
 {
     ready(SVC_GSM, 1, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_no_lte_bit_clears(void)
 {
     ready(SVC_GSM_VOICE, 1, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS("append " RADIO " [n]network_service:n:" SVC_GSM "\n", LOG_OFF);
 }
 
 static void t_sync_allowed_any_nonzero(void)
 {
     ready(SVC_LTE, 1, 5);
-    sync_voice_flag(7);
+    radio_voice_flag_sync(7);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
 }
 
@@ -552,49 +552,49 @@ static void t_sync_not_a_number(void)
 {
     script_object(RADIO, "network_service:n:abc\n");
     script_object(IMS, HEAD OK_STATUS OK_RAN OK_CFG);
-    g_current_state.lte_ok = 1;
+    g_radio_state.lte_ok = 1;
     g_force_ims_voice = 1;
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_logs_on_change_only(void)
 {
     ready(SVC_LTE, 1, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
     ready(SVC_LTE_VOICE, 1, 1);
-    sync_voice_flag(1); /* still on: no log */
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1); /* still on: no log */
+    radio_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
     ready(SVC_LTE_VOICE, 0, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
     ready(SVC_LTE, 0, 1);
-    sync_voice_flag(1); /* still off: no log */
+    radio_voice_flag_sync(1); /* still off: no log */
     EXPECT_NO_EVENTS();
     ready(SVC_LTE, 1, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
 }
 
 static void t_sync_forced_off_keeps_logged_state(void)
 {
     ready(SVC_LTE_VOICE, 1, 1);
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_ON);
     g_force_ims_voice = 0;
-    sync_voice_flag(1);
+    radio_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
     g_force_ims_voice = 1;
-    sync_voice_flag(1); /* the state did not change meanwhile: no second log */
+    radio_voice_flag_sync(1); /* the state did not change meanwhile: no second log */
     EXPECT_NO_EVENTS();
 }
 
 static void t_sync_first_call_logs_off(void)
 {
     ready(SVC_LTE, 0, 0);
-    sync_voice_flag(0);
+    radio_voice_flag_sync(0);
     EXPECT_EVENTS(LOG_OFF);
 }
 

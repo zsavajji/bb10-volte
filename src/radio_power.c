@@ -3,7 +3,7 @@
 
 #include <stdio.h>
 
-void set_radio_power(const char *state)
+void radio_power_set(const char *state)
 {
     char cmd[96];
     snprintf(cmd, sizeof(cmd), "msg::power\nid::1\ndat:json:{\"state\":\"%s\"}\n", state);

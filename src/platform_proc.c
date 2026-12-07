@@ -17,7 +17,7 @@
 /* Process execution and control helpers */
 
 /* A spawned child inherits the calling thread's signal mask, and worker threads block the stop
-   signals (start_worker). ims_rrm started from the monitor thread ran with SIGTERM blocked, so
+   signals (lifecycle_start_worker). ims_rrm started from the monitor thread ran with SIGTERM blocked, so
    every stop waited out its timeout and ended in SIGKILL. The caller still has to set
    POSIX_SPAWN_SETSIGMASK in the flags. */
 void spawnattr_unblock_stop_signals(posix_spawnattr_t *attr)

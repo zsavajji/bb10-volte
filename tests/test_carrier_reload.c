@@ -116,7 +116,7 @@ int append_file(const char *path, const char *content)
     return 0;
 }
 
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     (void)pps_path;
     (void)attr_name;
@@ -133,7 +133,7 @@ int pathmgr_symlink(const char *path, const char *symlink)
     return 0;
 }
 
-int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
+int carrier_lookup_id(const char *mcc, const char *mnc, const char *gid1)
 {
     (void)mcc;
     (void)mnc;
@@ -141,7 +141,7 @@ int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
     return 70;
 }
 
-int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
+int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
                           const char *apns_path, const char *out_path, const char *ims_ip_type, int ims_signalling,
                           int without_data)
 {
@@ -158,21 +158,21 @@ int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, cons
     return 0;
 }
 
-int ims_set_data_gate(const char *path, int without_data)
+int carrier_profile_set_data_gate(const char *path, int without_data)
 {
     (void)path;
     (void)without_data;
     return 0;
 }
 
-int ims_carrier_db_save_stock(const char *src, const char *dst)
+int carrier_list_save_stock(const char *src, const char *dst)
 {
     (void)src;
     (void)dst;
     return 0;
 }
 
-int ims_carrier_db_fetch(const char *stock_path, const char *out_db, const char *out_apns)
+int carrier_list_fetch(const char *stock_path, const char *out_db, const char *out_apns)
 {
     (void)stock_path;
     (void)out_db;
@@ -201,7 +201,7 @@ int main(void)
 {
     /* A stock-listed carrier: every value already matches, and it must still reload. */
     start_daemon(k_home_stock, 1);
-    assert(apply_carrier_xml() == 1);
+    assert(carrier_publish_apply() == 1);
     assert(strcmp(g_link, XML) == 0);
     assert(g_home_writes == 0);
     assert(g_override_writes == 2);
@@ -210,32 +210,32 @@ int main(void)
     assert(strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
 
     /* Startup can apply twice: the second time must not reload again. */
-    assert(apply_carrier_xml() == 1);
+    assert(carrier_publish_apply() == 1);
     assert(g_override_writes == 2);
     /* A repaired Wi-Fi calling alias asks for the reload again. */
     g_last_log[0] = '\0';
-    assert(reload_carrier_xml() == 1);
+    assert(carrier_publish_reload() == 1);
     assert(g_override_writes == 4);
     assert(strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
 
     /* A link left by an earlier start (the built XML, before a hand-written one shipped) is replaced. */
     start_daemon(k_home_stock, 1);
     snprintf(g_link, sizeof(g_link), "/data/carrier-auto-70-volte.xml");
-    assert(apply_carrier_xml() == 1);
+    assert(carrier_publish_apply() == 1);
     assert(strcmp(g_link, XML) == 0);
     assert(g_override[0] == '\0');
     assert(strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
 
     /* A carrier the lookup didn't find reloads the same way. */
     start_daemon(k_home_unknown, 1);
-    assert(apply_carrier_xml() == 1);
+    assert(carrier_publish_apply() == 1);
     assert(g_home_writes == 1);
     assert(g_override_writes == 2);
     assert(g_override[0] == '\0');
 
     /* If cellular-control never answers, startup carries on with APN edits still possible. */
     start_daemon(k_home_stock, 0);
-    assert(apply_carrier_xml() == 1);
+    assert(carrier_publish_apply() == 1);
     assert(g_override[0] == '\0');
     assert(g_sleeps <= CARRIER_RELOAD_WAIT_SECONDS);
     assert(strcmp(g_last_log, "[BBE] CARRIER_RELOAD_TIMEOUT") == 0);
@@ -249,17 +249,17 @@ int main(void)
     fclose(fopen(db, "w"));
     assert(write_file(gen, CARRIER_LIST_GEN, 0644) == 0);
     g_last_log[0] = '\0';
-    assert(refresh_carrier_db(0) == 0);
+    assert(carrier_publish_refresh_list(0) == 0);
     assert(g_last_log[0] == '\0');
-    assert(carrier_db_present() == 1);
+    assert(carrier_publish_list_present() == 1);
     /* 1: it downloaded a new list, which is what makes the app's buttons restart the daemon. */
     assert(write_file(gen, "0", 0644) == 0);
-    assert(refresh_carrier_db(0) == 1);
+    assert(carrier_publish_refresh_list(0) == 1);
     assert(strcmp(g_last_log, "[BBE] CARRIER_DB_UPDATED") == 0 || strcmp(g_last_log, "[BBE] CARRIER_DB_LINKED") == 0);
     assert(read_file(gen, buf, sizeof(buf)) > 0 && strcmp(buf, CARRIER_LIST_GEN) == 0);
     /* A list from before the stamp existed has none. */
     remove(gen);
-    assert(refresh_carrier_db(0) == 1);
+    assert(carrier_publish_refresh_list(0) == 1);
     remove(gen);
     remove(db);
     rmdir(dir);

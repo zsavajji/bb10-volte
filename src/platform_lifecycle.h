@@ -11,7 +11,7 @@ extern volatile sig_atomic_t g_stop_requested;
 extern volatile sig_atomic_t g_restart_requested;
 extern volatile sig_atomic_t g_reset_stats_requested;
 
-void request_daemon_restart(void);
-int start_worker(pthread_t *thread, void *(*fn)(void *));
+void lifecycle_request_restart(void);
+int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *));
 
 #endif /* PLATFORM_LIFECYCLE_H */

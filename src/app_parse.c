@@ -16,7 +16,7 @@ static char *trim(char *s)
     return s;
 }
 
-int volte_settings_parse_request(const char *text, char *mode, size_t mode_len,
+int app_parse_request(const char *text, char *mode, size_t mode_len,
                                  char *request, size_t request_len, int *refresh, int *debug,
                                  char *knob, size_t knob_len, char *action, size_t action_len)
 {
@@ -74,7 +74,7 @@ int volte_settings_parse_request(const char *text, char *mode, size_t mode_len,
     return have_request;
 }
 
-int volte_settings_parse_apn(const char *xml, const char *service, char *out, size_t out_len)
+int app_parse_apn(const char *xml, const char *service, char *out, size_t out_len)
 {
     char name[96];
     const char *p, *end, *apn, *stop;

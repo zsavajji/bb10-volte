@@ -97,7 +97,7 @@ static void sax_end_element_cb(void *ctx, const xmlChar *name)
  * Public API Implementation
  * ------------------------------------------------------------------------- */
 
-int ims_get_carrier_id_from(const char *ids_path, const char *mcc, const char *mnc)
+int carrier_plain_id_from(const char *ids_path, const char *mcc, const char *mnc)
 {
     if (!ids_path || !mcc || !mnc || mcc[0] == '\0' || mnc[0] == '\0')
         return -1;
@@ -125,7 +125,7 @@ int ims_get_carrier_id_from(const char *ids_path, const char *mcc, const char *m
     return ctx.matched_carrier_id;
 }
 
-int ims_lookup_home_domain(const char *data_dir, int carrier_id, char *out, size_t max_len)
+int carrier_home_domain(const char *data_dir, int carrier_id, char *out, size_t max_len)
 {
     char path[512];
     char line[256];
@@ -171,13 +171,13 @@ int ims_lookup_home_domain(const char *data_dir, int carrier_id, char *out, size
     return -1;
 }
 
-int ims_resolve_config_path(const char *mcc, const char *mnc, const char *gid1,
+int carrier_ims_config_path(const char *mcc, const char *mnc, const char *gid1,
                             char *out_path, size_t max_len)
 {
     if (!out_path || max_len == 0)
         return -1;
 
-    int carrier_id = ims_get_carrier_id(mcc, mnc, gid1);
+    int carrier_id = carrier_lookup_id(mcc, mnc, gid1);
     if (carrier_id > 0)
     {
         snprintf(out_path, max_len, "%s/imsconfig_%d.xml", IMS_CONFIG_DIR, carrier_id);
@@ -192,7 +192,7 @@ int ims_resolve_config_path(const char *mcc, const char *mnc, const char *gid1,
     return (access(out_path, F_OK) == 0) ? 0 : -1;
 }
 
-int ims_enable_volte_provisioning(const char *xml_path)
+int carrier_ims_config_allow_provisioning(const char *xml_path)
 {
     if (!xml_path || xml_path[0] == '\0')
         return -1;
@@ -247,7 +247,7 @@ int ims_enable_volte_provisioning(const char *xml_path)
 
     return status;
 }
-int ims_find_carrier_profile(const char *data_dir, int carrier_id, char *out_path, size_t max_len)
+int carrier_find_profile(const char *data_dir, int carrier_id, char *out_path, size_t max_len)
 {
     if (!data_dir || !out_path || max_len == 0)
         return -1;
@@ -278,7 +278,7 @@ int ims_find_carrier_profile(const char *data_dir, int carrier_id, char *out_pat
     return found;
 }
 
-int ims_load_ir92_config(const char *data_dir, int carrier_id, const char *default_cfg,
+int carrier_load_ir92(const char *data_dir, int carrier_id, const char *default_cfg,
                          char *out, size_t max_len)
 {
     if (!default_cfg || !out || max_len == 0)
@@ -325,7 +325,7 @@ static int has_whole_line(const char *text, const char *line, size_t len)
     return 0;
 }
 
-int ims_ir92_applied(const char *actual, const char *expected)
+int carrier_ir92_applied(const char *actual, const char *expected)
 {
     if (!actual || !expected || actual[0] == '\0')
         return 0;

@@ -7,7 +7,7 @@
 typedef struct
 {
     int knob;              /* <data>/data-reattach exists */
-    int inet_up;           /* the internet APN's msmN (mobile_inet_iface) has ip_ok yes */
+    int inet_up;           /* the internet APN's msmN (data_inet_iface) has ip_ok yes */
     int radio_on;          /* power_status ON: not airplane mode or radio off */
     int lte;               /* network_technology contains lte */
     unsigned long service; /* network_service, 0 when absent */

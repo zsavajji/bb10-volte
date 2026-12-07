@@ -23,9 +23,9 @@
  * bit: it is the IMS voice bit, which radio_voice_flag.c clears whenever IMS is down, so it is missing
  * on every phone where IMS is not registered.
  * msm0 must have been up since the daemon started, so a SIM with no data plan or a wrong APN
- * never gets a cycle, and neither does any phone where mobile_inet_iface() finds nothing.
+ * never gets a cycle, and neither does any phone where data_inet_iface() finds nothing.
  *
- * "msm0" here means the internet APN's interface: mobile_inet_iface() finds it, since it is msm1
+ * "msm0" here means the internet APN's interface: data_inet_iface() finds it, since it is msm1
  * whenever the ims PDN came up first (the Classic, 2026-11-28). Watching a fixed msm0 there
  * would have watched the ims PDN. */
 
@@ -162,19 +162,19 @@ static unsigned long network_service(void)
 static int inet_up(void)
 {
     char name[8], text[8192];
-    return mobile_inet_iface(name, sizeof(name), text, sizeof(text)) &&
+    return data_inet_iface(name, sizeof(name), text, sizeof(text)) &&
            strstr(text, "\nip_ok::yes\n") != NULL;
 }
 
 static void read_down_inputs(reattach_in_t *in)
 {
-    in->radio_on = pps_check_attribute_contains(PPS_RADIO_PATH, "power_status", "ON");
-    in->lte = pps_check_attribute_contains(PPS_RADIO_PATH, "network_technology", "lte");
+    in->radio_on = pps_attr_contains(PPS_RADIO_PATH, "power_status", "ON");
+    in->lte = pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte");
     in->service = network_service();
-    in->data_on = pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON");
-    in->phone_idle = pps_check_attribute_contains(PHONE_STATUS_PATH, "phone_state", "idle") &&
-                     !pps_check_attribute_contains(PHONE_STATUS_PATH, "phone_active", "true");
-    in->wifi_default = pps_check_attribute_contains(NET_STATUS_PATH, "default_interface", "bcm");
+    in->data_on = pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON");
+    in->phone_idle = pps_attr_contains(PHONE_STATUS_PATH, "phone_state", "idle") &&
+                     !pps_attr_contains(PHONE_STATUS_PATH, "phone_active", "true");
+    in->wifi_default = pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm");
     in->stopping = g_stop_requested || g_restart_requested || !g_lte_monitor_running;
 }
 
@@ -198,9 +198,9 @@ void data_reattach_check(void)
        ponytail: start.sh sends SIGKILL 20 s after SIGTERM, so a stop that arrives during a
        shutdown slower than that still leaves the radio off; only a stop already pending is
        ruled out (decide). */
-    set_radio_power("OFF");
-    for (int i = 0; i < 30 && !pps_check_attribute_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
+    radio_power_set("OFF");
+    for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
         sleep(1);
-    set_radio_power("ON");
+    radio_power_set("ON");
     st.cycle_end = monotonic_sec();
 }

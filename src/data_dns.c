@@ -34,7 +34,7 @@ static struct
 
 /* --- pure helpers --- */
 
-int mobile_dns_valid_ipv4(const char *s)
+int data_dns_valid_ipv4(const char *s)
 {
     unsigned long all = 0;
     int part;
@@ -71,11 +71,11 @@ static int parse_pair(const char *s, dns_pair_t out)
         return -1;
     memcpy(out[0], s, n);
     out[0][n] = '\0';
-    if (!mobile_dns_valid_ipv4(out[0]))
+    if (!data_dns_valid_ipv4(out[0]))
         goto bad;
     if (!comma)
         return 1;
-    if (strlen(comma + 1) > 15 || !mobile_dns_valid_ipv4(comma + 1))
+    if (strlen(comma + 1) > 15 || !data_dns_valid_ipv4(comma + 1))
         goto bad;
     snprintf(out[1], sizeof(out[1]), "%s", comma + 1);
     return 2;
@@ -100,7 +100,7 @@ static const char *line_value(const char *text, const char *key)
     return NULL;
 }
 
-int mobile_dns_parse_nameservers(const char *pps_text, char out[2][16])
+int data_dns_parse_nameservers(const char *pps_text, char out[2][16])
 {
     const char *p = pps_text ? line_value(pps_text, "nameservers:json:") : NULL;
     const char *eol;
@@ -124,7 +124,7 @@ int mobile_dns_parse_nameservers(const char *pps_text, char out[2][16])
         {
             memcpy(out[count], q + 1, n);
             out[count][n] = '\0';
-            if (mobile_dns_valid_ipv4(out[count]))
+            if (data_dns_valid_ipv4(out[count]))
                 count++;
             else
                 out[count][0] = '\0';
@@ -141,13 +141,13 @@ int mobile_dns_parse_nameservers(const char *pps_text, char out[2][16])
 #define NET_DYN_HEAD "msg::net_dyn\nid::%d\ndat:json:[\"%s\",{\"type\":\"cellular\",\"manual\":\"yes\"," \
                      "\"manual6\":\"off\",\"dhclient_pid\":0,\"nameservers\":["
 
-int mobile_dns_build_msg(char *out, size_t n, int id, const char *ifname, const char *a,
+int data_dns_build_msg(char *out, size_t n, int id, const char *ifname, const char *a,
                          const char *b)
 {
     int len;
 
     if (!out || !ifname || strncmp(ifname, "msm", 3) != 0 || !isdigit((unsigned char)ifname[3]) ||
-        ifname[4] || !mobile_dns_valid_ipv4(a) || (b && b[0] && !mobile_dns_valid_ipv4(b)))
+        ifname[4] || !data_dns_valid_ipv4(a) || (b && b[0] && !data_dns_valid_ipv4(b)))
         return -1;
     /* manual:yes keeps net_pps from starting a DHCP client, which manual:no may do. */
     if (b && b[0])
@@ -157,7 +157,7 @@ int mobile_dns_build_msg(char *out, size_t n, int id, const char *ifname, const 
     return len < 0 || (size_t)len >= n ? -1 : len;
 }
 
-int mobile_dns_parse_setting(const char *spec, char *mode, size_t mode_n, char *a, size_t a_n,
+int data_dns_parse_setting(const char *spec, char *mode, size_t mode_n, char *a, size_t a_n,
                              char *b, size_t b_n)
 {
     dns_pair_t pair = {"", ""};
@@ -185,7 +185,7 @@ int mobile_dns_parse_setting(const char *spec, char *mode, size_t mode_n, char *
     return 0;
 }
 
-const char *mobile_dns_preset(const char *mode, const char **a, const char **b)
+const char *data_dns_preset(const char *mode, const char **a, const char **b)
 {
     *a = *b = NULL;
     if (mode && strcmp(mode, "google") == 0)
@@ -208,7 +208,7 @@ static int has_line(const char *text, const char *key)
     return p && (*p == '\n' || *p == '\0');
 }
 
-int mobile_inet_iface(char *name, size_t name_n, char *text, size_t text_n)
+int data_inet_iface(char *name, size_t name_n, char *text, size_t text_n)
 {
     char path[600];
     int i;
@@ -263,7 +263,7 @@ static int wanted(dns_pair_t out)
         memcpy(out, g_dns.manual, sizeof(dns_pair_t));
         return 1;
     }
-    if (!mobile_dns_preset(g_dns.mode, &a, &b))
+    if (!data_dns_preset(g_dns.mode, &a, &b))
         return 0;
     snprintf(out[0], sizeof(out[0]), "%s", a);
     snprintf(out[1], sizeof(out[1]), "%s", b);
@@ -284,7 +284,7 @@ static void load(void)
     if (read_file(path, buf, sizeof(buf)) >= 0)
     {
         buf[strcspn(buf, " \t\r\n")] = '\0';
-        if (mobile_dns_parse_setting(buf, g_dns.mode, sizeof(g_dns.mode), a, sizeof(a), b,
+        if (data_dns_parse_setting(buf, g_dns.mode, sizeof(g_dns.mode), a, sizeof(a), b,
                                      sizeof(b)) == 0)
         {
             snprintf(g_dns.manual[0], sizeof(g_dns.manual[0]), "%s", a);
@@ -324,7 +324,7 @@ static int send_pair(const char *ifname, dns_pair_t p)
     if (g_dns.sent[0][0] &&
         now - g_dns.sent_at < (g_dns.tries >= REFUSED_TRIES ? REFUSED_GAP_SEC : SEND_GAP_SEC))
         return 0;
-    if (mobile_dns_build_msg(msg, sizeof(msg), ++g_dns.msg_id, ifname, p[0], p[1]) < 0)
+    if (data_dns_build_msg(msg, sizeof(msg), ++g_dns.msg_id, ifname, p[0], p[1]) < 0)
         return 0;
 
     memcpy(g_dns.sent, p, sizeof(dns_pair_t));
@@ -338,17 +338,17 @@ static int send_pair(const char *ifname, dns_pair_t p)
     return 1;
 }
 
-void mobile_dns_check(void)
+void data_dns_check(void)
 {
     char text[8192], path[600], line[40], ifname[8];
     dns_pair_t cur, want;
 
     load();
-    if (!mobile_inet_iface(ifname, sizeof(ifname), text, sizeof(text)))
+    if (!data_inet_iface(ifname, sizeof(ifname), text, sizeof(text)))
         return;
     /* No IPv4 server at all (an IPv6-only APN, or DNS lost): IPv4 servers of ours could only
        make it worse. */
-    if (mobile_dns_parse_nameservers(text, cur) == 0)
+    if (data_dns_parse_nameservers(text, cur) == 0)
         return;
 
     if (!wanted(want))
@@ -385,7 +385,7 @@ void mobile_dns_check(void)
         log_msg("[BBE] DNS: %s applied on %s", g_dns.mode, ifname);
 }
 
-void mobile_dns_status(char *mode, size_t mode_n, char *servers, size_t servers_n, char *active,
+void data_dns_status(char *mode, size_t mode_n, char *servers, size_t servers_n, char *active,
                        size_t active_n)
 {
     char text[8192], ifname[8];
@@ -395,16 +395,16 @@ void mobile_dns_status(char *mode, size_t mode_n, char *servers, size_t servers_
     snprintf(mode, mode_n, "%s", g_dns.mode);
     wanted(p);
     join(servers, servers_n, p);
-    mobile_inet_iface(ifname, sizeof(ifname), text, sizeof(text));
-    mobile_dns_parse_nameservers(text, p);
+    data_inet_iface(ifname, sizeof(ifname), text, sizeof(text));
+    data_dns_parse_nameservers(text, p);
     join(active, active_n, p);
 }
 
-int mobile_dns_set(const char *spec)
+int data_dns_set(const char *spec)
 {
     char mode[16], a[16], b[16], path[600], line[64];
 
-    if (mobile_dns_parse_setting(spec, mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) != 0)
+    if (data_dns_parse_setting(spec, mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) != 0)
         return -1;
     load();
     snprintf(line, sizeof(line), "%s\n", spec);
@@ -420,6 +420,6 @@ int mobile_dns_set(const char *spec)
     snprintf(g_dns.manual[1], sizeof(g_dns.manual[1]), "%s", b);
     g_dns.tries = 0; /* the user asked again: a refused write gets its 3 quick tries back */
     log_msg("[BBE] DNS: mode %s", mode);
-    mobile_dns_check();
+    data_dns_check();
     return 0;
 }

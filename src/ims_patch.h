@@ -21,6 +21,6 @@ int ims_patch_file(const char *src, const char *dst);
 /* Path ims_rrm should be started from: /radio/bin/ims_rrm, which resolves to a patched copy (ours,
    rebuilt if a reinstall emptied it, or another addon's) or is stock on an unknown build.
    Our own copy instead if the link to it can't be made. */
-const char *ims_rrm_binary(void);
+const char *ims_patch_rrm_binary(void);
 
 #endif /* IMS_PATCH_H */

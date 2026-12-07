@@ -266,7 +266,7 @@ static void write_apn_fields(FILE *f, const apn_t *apns, size_t count, const apn
     fprintf(f, "\t%s\t%s", a && a->user ? a->user : "", a && a->password ? a->password : "");
 }
 
-int write_apns(const char *path, const row_list_t *rows, const row_list_t *aosp, const char *apns_xml,
+int carrier_list_write_apns(const char *path, const row_list_t *rows, const row_list_t *aosp, const char *apns_xml,
                       size_t apns_len)
 {
     xmlDocPtr doc = xmlReadMemory(apns_xml, (int)apns_len, "apns.xml", NULL, XML_PARSE_NONET | XML_PARSE_NOBLANKS);

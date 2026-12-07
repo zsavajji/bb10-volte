@@ -14,7 +14,7 @@
 static void wait_for_lte(void)
 {
     int printed_log = 0;
-    while (!pps_check_attribute_contains(PPS_RADIO_PATH, "network_technology", "lte"))
+    while (!pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte"))
     {
         if (!printed_log)
         {
@@ -22,7 +22,7 @@ static void wait_for_lte(void)
             log_msg("[BBE] WAITING_FOR_LTE");
             printed_log = 1;
         }
-        exit_if_stopped();
+        daemon_monitor_exit_if_stopped();
         sleep(3);
     }
 
@@ -36,22 +36,22 @@ static void wait_for_lte(void)
 /* Returns the first unmet precondition other than LTE, or NULL. */
 static const char *ready_failure(void)
 {
-    if (!pps_check_attribute_contains("/pps/services/phone/public/status", "phone_state", "idle"))
+    if (!pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
         return "CALL_ACTIVE";
 
-    if (!pps_check_attribute_contains(PPS_UICC_PATH, "uicc_state", "READY"))
+    if (!pps_attr_contains(PPS_UICC_PATH, "uicc_state", "READY"))
         return "SIM_NOT_READY";
 
-    if (!detect_sim_carrier())
+    if (!sim_identity_detect())
         return "SIM_UNSUPPORTED";
 
-    if (!get_current_system_state().data_ok)
+    if (!radio_state_read().data_ok)
         return "DATA_OFF";
 
     return NULL;
 }
 
-void ready_check(void)
+void daemon_ready_check(void)
 {
     const char *failure = ready_failure();
     if (failure)
@@ -87,7 +87,7 @@ static void wait_carrier_mgr_idle(void)
     int waited = 0;
 
     /* It starts about 1.5 s after the SIM turns READY, and this gets here about then. */
-    exit_if_stopped();
+    daemon_monitor_exit_if_stopped();
     sleep(CARRIER_MGR_SETTLE_SEC);
 
     while (carrier_mgr_busy())
@@ -99,7 +99,7 @@ static void wait_carrier_mgr_idle(void)
             log_msg("[BBE] CARRIER_MGR_WAIT_TIMEOUT");
             return;
         }
-        exit_if_stopped();
+        daemon_monitor_exit_if_stopped();
         sleep(3);
         waited += 3;
     }
@@ -108,7 +108,7 @@ static void wait_carrier_mgr_idle(void)
 }
 
 /* Started at boot with nobody to retry: the SIM or data may just not be up yet. */
-void wait_until_ready(void)
+void daemon_ready_wait(void)
 {
     const char *failure;
     const char *logged = NULL;
@@ -121,22 +121,22 @@ void wait_until_ready(void)
             logged = failure;
         }
         /* Mobile data can stay off for hours. The SIM and carrier are known by now, so the
-           settings app can be answered (main() runs volte_settings_init() again later). */
+           settings app can be answered (main() runs app_requests_init() again later). */
         if (strcmp(failure, "DATA_OFF") == 0)
         {
             static int settings_ready = 0;
             if (!settings_ready)
             {
-                volte_settings_init();
+                app_requests_init();
                 settings_ready = 1;
             }
-            volte_settings_poll_busy();
+            app_requests_poll_busy();
         }
-        exit_if_stopped();
+        daemon_monitor_exit_if_stopped();
         sleep(3);
     }
 
     wait_carrier_mgr_idle();
-    fix_published_carrier_xml();
+    carrier_publish_fix_before_lte();
     wait_for_lte();
 }

@@ -17,10 +17,10 @@
 #define BERRY_LOCK RUN_PATH "/volte-berry.lock"
 
 static pthread_t g_berry_thread;
-volatile sig_atomic_t g_berry_running = 0;
+volatile sig_atomic_t g_daemon_indicator_running = 0;
 
 /* Parse Navigator indicator icon state from PPS buffer */
-int icon_state(char *buf)
+int daemon_indicator_icon_state(char *buf)
 {
     pps_decoder_t d;
     int state = -1;
@@ -38,11 +38,11 @@ int icon_state(char *buf)
     return state;
 }
 
-int run_berry_check(void)
+int daemon_indicator_check(void)
 {
     char icon_buf[4096];
-    int desired = ims_connected_pps();
-    int actual = (read_file(PPS_ICON, icon_buf, sizeof(icon_buf)) > 0) ? icon_state(icon_buf) : -1;
+    int desired = ims_status_registered();
+    int actual = (read_file(PPS_ICON, icon_buf, sizeof(icon_buf)) > 0) ? daemon_indicator_icon_state(icon_buf) : -1;
     printf("[BBE] VoLTE_connected=%d berry_state=%d\n", desired, actual);
     return (desired == actual) ? 0 : 1;
 }
@@ -79,7 +79,7 @@ static void restore_bbio(void)
             if (!on && pps_same_val(&d, "rcp_status", "0x04 reconnecting"))
             {
                 char icon[4096];
-                on = read_file(PPS_ICON, icon, sizeof(icon)) > 0 && icon_state(icon) == 1;
+                on = read_file(PPS_ICON, icon, sizeof(icon)) > 0 && daemon_indicator_icon_state(icon) == 1;
             }
         }
         pps_decoder_cleanup(&d);
@@ -101,7 +101,7 @@ static void *berry_monitor_thread(void *arg)
     if (lockfd < 0)
     {
         log_msg("[BBE] indicator lock error");
-        g_berry_running = 0;
+        g_daemon_indicator_running = 0;
         return NULL;
     }
 
@@ -113,15 +113,15 @@ static void *berry_monitor_thread(void *arg)
     {
         log_msg("[BBE] indicator monitor already running in background (lock busy)");
         close(lockfd);
-        g_berry_running = 0;
+        g_daemon_indicator_running = 0;
         return NULL;
     }
 
     log_msg("[BBE] VoLTE berry monitor thread started (PPS ?delta mode)");
 
-    while (g_berry_running)
+    while (g_daemon_indicator_running)
     {
-        /* Non-blocking: poll()'s timeout must bound how long stop_berry() waits. */
+        /* Non-blocking: poll()'s timeout must bound how long daemon_indicator_stop() waits. */
         int pps_fd = open(PPS_IMS "?delta", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (pps_fd < 0)
         {
@@ -139,7 +139,7 @@ static void *berry_monitor_thread(void *arg)
         pfd.fd = pps_fd;
         pfd.events = POLLIN;
 
-        while (g_berry_running)
+        while (g_daemon_indicator_running)
         {
             ssize_t r = read(pps_fd, delta_buf, sizeof(delta_buf) - 1);
             if (r < 0 && errno != EAGAIN && errno != EINTR)
@@ -148,8 +148,8 @@ static void *berry_monitor_thread(void *arg)
                 break;
             }
 
-            desired = ims_connected_pps();
-            actual = (read_file(PPS_ICON, icon_buf, sizeof(icon_buf)) > 0) ? icon_state(icon_buf) : -1;
+            desired = ims_status_registered();
+            actual = (read_file(PPS_ICON, icon_buf, sizeof(icon_buf)) > 0) ? daemon_indicator_icon_state(icon_buf) : -1;
 
             if (actual != desired)
             {
@@ -193,7 +193,7 @@ static void *berry_monitor_thread(void *arg)
 }
 
 /* Do not call from the daemon: closing this fd would drop its own lock. */
-int berry_daemon_pid(void)
+int daemon_indicator_pid(void)
 {
     int fd = open(BERRY_LOCK, O_RDWR | O_CLOEXEC);
     if (fd < 0)
@@ -209,26 +209,26 @@ int berry_daemon_pid(void)
     return pid;
 }
 
-void start_berry(void)
+void daemon_indicator_start(void)
 {
-    if (!g_berry_running)
+    if (!g_daemon_indicator_running)
     {
         mkdir_p(RUN_PATH, 0755);
         /* Set before the thread exists: main exits as soon as it reads 0. */
-        g_berry_running = 1;
-        if (start_worker(&g_berry_thread, berry_monitor_thread) != 0)
+        g_daemon_indicator_running = 1;
+        if (lifecycle_start_worker(&g_berry_thread, berry_monitor_thread) != 0)
         {
-            g_berry_running = 0;
+            g_daemon_indicator_running = 0;
             LOG_VERBOSE("Failed to start berry monitor thread");
         }
     }
 }
 
-void stop_berry(void)
+void daemon_indicator_stop(void)
 {
-    if (g_berry_running)
+    if (g_daemon_indicator_running)
     {
-        g_berry_running = 0;
+        g_daemon_indicator_running = 0;
         pthread_join(g_berry_thread, NULL);
     }
 }

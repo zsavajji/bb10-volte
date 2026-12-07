@@ -71,15 +71,15 @@ static void *detailed_pps_monitor_thread(void *arg)
         }
     }
 
-    g_current_state = get_current_system_state();
-    int was_ready = is_state_ready(&g_current_state) && ims_connected_pps();
+    g_radio_state = radio_state_read();
+    int was_ready = radio_state_ready(&g_radio_state) && ims_status_registered();
 
     /* No drop will be recorded for this outage, so time recovery from here. */
     if (!was_ready)
         clock_gettime(CLOCK_MONOTONIC, &g_stats.drop_time);
 
     LOG_VERBOSE("Detailed PPS monitor started. Initial state -> LTE:%d, SIM:%d, Data:%d",
-                g_current_state.lte_ok, g_current_state.sim_ok, g_current_state.data_ok);
+                g_radio_state.lte_ok, g_radio_state.sim_ok, g_radio_state.data_ok);
 
     g_force_ims_voice = switch_on(SWITCH_FORCE_IMS_VOICE, 0);
 
@@ -101,8 +101,8 @@ static void *detailed_pps_monitor_thread(void *arg)
                 log_msg("[BBE] PPS_OPENED: %s", paths[FD_PHONE]);
         }
 
-        add_missing_ims_routes();
-        volte_settings_poll();
+        ims_routes_add_missing();
+        app_requests_poll();
         if (g_restart_requested)
             break;
 
@@ -112,29 +112,29 @@ static void *detailed_pps_monitor_thread(void *arg)
            move it to its own thread if that matters. */
         static time_t last_db_try = 0;
         time_t now = time(NULL);
-        if (!carrier_db_present() && is_state_ready(&g_current_state) &&
-            pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON") &&
+        if (!carrier_publish_list_present() && radio_state_ready(&g_radio_state) &&
+            pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON") &&
             (last_db_try == 0 || now - last_db_try >= CARRIER_DB_RETRY_SEC))
         {
             last_db_try = now;
-            if (refresh_carrier_db(0) > 0)
+            if (carrier_publish_refresh_list(0) > 0)
             {
                 log_msg("[BBE] CARRIER_DB_RETRY: downloaded, restarting");
-                request_daemon_restart();
+                lifecycle_request_restart();
                 break;
             }
         }
 
-        sync_voice_flag(1);
-        check_ims_health(&was_ready);
-        check_ims_rrm_stuck();
-        mobile_dns_check();
+        radio_voice_flag_sync(1);
+        ims_registration_check_health(&was_ready);
+        ims_watchdog_check();
+        data_dns_check();
         data_reattach_check();
 
         /* PPS changes wake this at once; the timeout only drives the periodic checks.
            Poll each second only while waiting for IMS, so STATS_OK times recovery. The
            timeout also bounds how long stop_lte_monitor() waits. */
-        int timeout_ms = (!was_ready && is_state_ready(&g_current_state) && !volte_settings_voice_off())
+        int timeout_ms = (!was_ready && radio_state_ready(&g_radio_state) && !dial_state_voice_off())
                              ? 1000 : 5000;
         int poll_res = poll(pfds, FD_COUNT, timeout_ms);
 
@@ -155,45 +155,45 @@ static void *detailed_pps_monitor_thread(void *arg)
                 ssize_t bytes = read(pfds[i].fd, buf, sizeof(buf) - 1);
                 (void)bytes;
                 if (i == FD_PHONE)
-                    volte_settings_phone_changed();
+                    app_requests_phone_changed();
             }
         }
 
-        system_state_t new_state = get_current_system_state();
+        radio_state_t new_state = radio_state_read();
 
         /* Another carrier's SIM needs the whole startup path: its XML, the reload and a new ims_rrm. */
-        if (new_state.sim_ok && sim_carrier_changed())
+        if (new_state.sim_ok && sim_identity_changed())
         {
-            request_daemon_restart();
+            lifecycle_request_restart();
             break;
         }
 
-        if (new_state.lte_ok != g_current_state.lte_ok ||
-            new_state.sim_ok != g_current_state.sim_ok ||
-            new_state.data_ok != g_current_state.data_ok)
+        if (new_state.lte_ok != g_radio_state.lte_ok ||
+            new_state.sim_ok != g_radio_state.sim_ok ||
+            new_state.data_ok != g_radio_state.data_ok)
         {
-            log_state_transition(g_current_state, new_state);
+            radio_state_log_transition(g_radio_state, new_state);
 
-            int is_ready = is_state_ready(&new_state);
+            int is_ready = radio_state_ready(&new_state);
 
             if (was_ready && !is_ready)
             {
                 stats_on_drop();
                 /* A network drop leaves ims_rrm running: it registers again by itself, and
-                   check_ims_health() restarts it if not. Stopping it drops its IPsec keys
+                   ims_registration_check_health() restarts it if not. Stopping it drops its IPsec keys
                    first, so its FIN leaves in cleartext and goes unanswered. That socket
                    then blocks the next REGISTER from the same address with "Address already
                    in use" for up to about 2 minutes. */
                 if (!new_state.sim_ok || !new_state.data_ok)
-                    stop_ims();
+                    ims_service_stop();
                 was_ready = 0;
             }
             else if (!was_ready && is_ready && find_pid_by_name("ims_rrm", 0) <= 0 &&
-                     !volte_settings_voice_off())
+                     !dial_state_voice_off())
             {
                 log_msg("[BBE] RESTORED: STARTING_RECONNECT");
 
-                if (reconnect_ims_with_backoff())
+                if (ims_registration_reconnect())
                 {
                     stats_on_success();
                     was_ready = 1;
@@ -205,11 +205,11 @@ static void *detailed_pps_monitor_thread(void *arg)
                 }
             }
 
-            g_current_state = new_state;
+            g_radio_state = new_state;
         }
     }
 
-    sync_voice_flag(0);
+    radio_voice_flag_sync(0);
 
     for (int i = 0; i < FD_COUNT; i++)
     {
@@ -220,12 +220,12 @@ static void *detailed_pps_monitor_thread(void *arg)
     return NULL;
 }
 
-void start_lte_monitor(void)
+void daemon_monitor_start(void)
 {
     if (!g_lte_monitor_running)
     {
         g_lte_monitor_running = 1;
-        start_worker(&g_lte_thread, detailed_pps_monitor_thread);
+        lifecycle_start_worker(&g_lte_thread, detailed_pps_monitor_thread);
     }
 }
 
@@ -239,33 +239,33 @@ static void stop_lte_monitor(void)
 }
 
 /* Main thread only: joins the worker threads. */
-void exit_if_stopped(void)
+void daemon_monitor_exit_if_stopped(void)
 {
     if (g_stop_requested)
     {
-        log_stop_sender();
+        daemon_log_stop_sender();
         stop_lte_monitor();
-        stop_berry();
+        daemon_indicator_stop();
         exit(0);
     }
 }
 
 /* with_berry: the berry thread ending (a second daemon holds its lock) also ends the daemon.
    The VoLTE-off start runs without it. */
-int run_until_stopped(int with_berry)
+int daemon_monitor_run_until_stopped(int with_berry)
 {
-    /* A stop signal interrupts sleep(), since only this thread takes it (start_worker).
+    /* A stop signal interrupts sleep(), since only this thread takes it (lifecycle_start_worker).
        ponytail: a signal landing between the check and sleep() waits out the 60 s;
        sigsuspend() with the signal blocked closes that if it ever matters. */
-    while ((g_berry_running || !with_berry) && !g_stop_requested && !g_restart_requested)
+    while ((g_daemon_indicator_running || !with_berry) && !g_stop_requested && !g_restart_requested)
     {
         sleep(60);
     }
 
     if (g_stop_requested)
-        log_stop_sender();
+        daemon_log_stop_sender();
     stop_lte_monitor();
-    stop_berry();
+    daemon_indicator_stop();
 
     if (g_restart_requested && !g_stop_requested)
     {

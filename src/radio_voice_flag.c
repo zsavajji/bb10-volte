@@ -16,7 +16,7 @@ int g_force_ims_voice = 0;
 /* --- Forced IMS voice (opt-in) --- */
 
 /* ims_rrm refuses IMS calls without this bit. Some networks serve them anyway. */
-unsigned long next_network_service(unsigned long service, int ims_up)
+unsigned long radio_voice_flag_next(unsigned long service, int ims_up)
 {
     if (ims_up && (service & NET_SERVICE_DATA_LTE))
         return service | NET_SERVICE_IMS_VOICE;
@@ -28,7 +28,7 @@ unsigned long next_network_service(unsigned long service, int ims_up)
  * reapplying it. Clearing it when IMS is down lets calls fall back to CS.
  * ponytail: read then write can briefly republish an old mask; the next change
  * from cellular-control corrects it. */
-void sync_voice_flag(int allowed)
+void radio_voice_flag_sync(int allowed)
 {
     static int logged = -1;
     char buf[2048];
@@ -42,7 +42,7 @@ void sync_voice_flag(int allowed)
         return;
 
     unsigned long service = strtoul(pos + strlen(key), NULL, 10);
-    unsigned long next = next_network_service(service, allowed && g_current_state.lte_ok && ims_connected_pps());
+    unsigned long next = radio_voice_flag_next(service, allowed && g_radio_state.lte_ok && ims_status_registered());
     if (next != service)
     {
         char cmd[64];

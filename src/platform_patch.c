@@ -11,7 +11,7 @@
 
 /* A site may already hold its patched bytes, since other addons copy and stack on our copy.
    Anything else at a site means a different build, and nothing is touched. */
-int patch_table(const patch_t *t, size_t count, unsigned char *buf, size_t len, unsigned wanted)
+int platform_patch_apply(const patch_t *t, size_t count, unsigned char *buf, size_t len, unsigned wanted)
 {
     int changed = 0;
     size_t i;
@@ -40,7 +40,7 @@ int patch_table(const patch_t *t, size_t count, unsigned char *buf, size_t len, 
 }
 
 /* The whole file in memory, or NULL unless it is exactly size bytes. */
-unsigned char *read_exact(const char *path, size_t size)
+unsigned char *platform_patch_read(const char *path, size_t size)
 {
     unsigned char *buf = malloc(size + 1);
     int fd = open(path, O_RDONLY | O_CLOEXEC);
@@ -76,7 +76,7 @@ unsigned char *read_exact(const char *path, size_t size)
 }
 
 /* Writes <dst>.tmp, then renames it over dst, so dst is never half written. */
-int write_replace(const char *dst, const unsigned char *buf, size_t len)
+int platform_patch_write(const char *dst, const unsigned char *buf, size_t len)
 {
     char tmp[PATH_BUF];
     size_t done = 0;
@@ -109,13 +109,13 @@ int write_replace(const char *dst, const unsigned char *buf, size_t len)
 /* Writes dst as the patched src (exactly size bytes) and trusts it: runtime-written files can't be
    loaded or run untrusted, and trust holds for an inode until reboot, so this runs before each use.
    0 and a log line under tag when src is another build or a step fails. */
-int write_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag)
+int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag)
 {
     char trust[PATH_BUF + 1];
-    unsigned char *buf = read_exact(src, size);
-    int rc = buf ? patch_table(t, n, buf, size, 0) : -1;
+    unsigned char *buf = platform_patch_read(src, size);
+    int rc = buf ? platform_patch_apply(t, n, buf, size, 0) : -1;
 
-    if (rc < 0 || write_replace(dst, buf, size) != 0)
+    if (rc < 0 || platform_patch_write(dst, buf, size) != 0)
     {
         free(buf);
         log_msg("[BBE] %s: %s", tag, rc < 0 ? "unknown build" : "write failed");

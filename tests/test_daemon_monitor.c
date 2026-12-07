@@ -1,5 +1,5 @@
 /* Characterization test for src/daemon_monitor.c: the monitor thread's loop (reached through
- * start_lte_monitor()), run_until_stopped(), exit_if_stopped() and request_daemon_restart().
+ * daemon_monitor_start()), daemon_monitor_run_until_stopped(), daemon_monitor_exit_if_stopped() and lifecycle_request_restart().
  *
  * It pins today's behaviour so the file can be split without changing it. It only calls the
  * functions of daemon_monitor.h. The libc calls and every neighbour module are replaced by fakes
@@ -7,7 +7,7 @@
  * never traced.
  *
  * The world is scripted by poll(): poll call number k is "time passing", and step k says what
- * poll returns and what changes in the world meanwhile (a callback). The fake start_worker runs
+ * poll returns and what changes in the world meanwhile (a callback). The fake lifecycle_start_worker runs
  * the monitor in a real thread but waits for it to finish, so a scenario is deterministic and
  * never sleeps; a scripted step ends the loop. Each scenario runs in a forked child, since
  * daemon_monitor.c keeps state in statics.
@@ -32,9 +32,9 @@ static struct
     st3 state;
     int ims_connected, rrm_pid, voice_off, db_present, data_on, refresh_ret, sim_changed, reconnect_ret;
     time_t now;
-    int health_ready; /* check_ims_health() sets *was_ready to this when >= 0 */
+    int health_ready; /* ims_registration_check_health() sets *was_ready to this when >= 0 */
     int force_flag; /* <data>/force-ims-voice exists */
-    int settings_restart; /* the next volte_settings_poll() requests a restart */
+    int settings_restart; /* the next app_requests_poll() requests a restart */
 } w;
 static int g_open_fails[4]; /* the first N opens of each path fail */
 static int g_open_n[4];
@@ -194,11 +194,11 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
 
 #include "../src/daemon_monitor.c"
 #include "../src/switches.c"
-/* The real request_daemon_restart() and flags run under the fake kill; start_worker is the
+/* The real lifecycle_request_restart() and flags run under the fake kill; lifecycle_start_worker is the
    fake further down, so the real one is renamed out of the way. */
-#define start_worker real_start_worker
+#define lifecycle_start_worker real_start_worker
 #include "../src/platform_lifecycle.c"
-#undef start_worker
+#undef lifecycle_start_worker
 
 /* switches.c links write_file(); only switch_set() calls it and this test never does. */
 int write_file(const char *path, const char *content, mode_t mode)
@@ -226,17 +226,17 @@ int write_file(const char *path, const char *content, mode_t mode)
 volatile sig_atomic_t g_stop_requested;
 volatile sig_atomic_t g_restart_requested;
 volatile sig_atomic_t g_reset_stats_requested;
-volatile sig_atomic_t g_berry_running;
+volatile sig_atomic_t g_daemon_indicator_running;
 connection_stats_t g_stats;
 int g_drop_pending;
 int g_force_ims_voice;
-system_state_t g_current_state;
+radio_state_t g_radio_state;
 char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
 int g_verbose;
 void init_slog2_logging(const char *n) { (void)n; }
 
-/* start_worker(): a real thread, waited for, so the scenario never races it */
+/* lifecycle_start_worker(): a real thread, waited for, so the scenario never races it */
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cv = PTHREAD_COND_INITIALIZER;
 static int g_done;
@@ -251,9 +251,9 @@ static void *trampoline(void *arg)
     pthread_mutex_unlock(&g_mu);
     return NULL;
 }
-int start_worker(pthread_t *thread, void *(*fn)(void *))
+int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *))
 {
-    ev("start_worker");
+    ev("lifecycle_start_worker");
     g_fn = fn;
     g_done = 0;
     pthread_create(thread, NULL, trampoline, NULL);
@@ -264,16 +264,16 @@ int start_worker(pthread_t *thread, void *(*fn)(void *))
     return 0;
 }
 
-system_state_t get_current_system_state(void)
+radio_state_t radio_state_read(void)
 {
-    system_state_t s = {w.state.lte_ok, w.state.sim_ok, w.state.data_ok};
+    radio_state_t s = {w.state.lte_ok, w.state.sim_ok, w.state.data_ok};
     return s;
 }
-int is_state_ready(const system_state_t *st) { return st->lte_ok && st->sim_ok && st->data_ok; }
-int ims_connected_pps(void) { return w.ims_connected; }
-int sim_carrier_changed(void) { return w.sim_changed; }
-int carrier_db_present(void) { return w.db_present; }
-int pps_check_attribute_contains(const char *path, const char *attr, const char *expected)
+int radio_state_ready(const radio_state_t *st) { return st->lte_ok && st->sim_ok && st->data_ok; }
+int ims_status_registered(void) { return w.ims_connected; }
+int sim_identity_changed(void) { return w.sim_changed; }
+int carrier_publish_list_present(void) { return w.db_present; }
+int pps_attr_contains(const char *path, const char *attr, const char *expected)
 {
     if (strcmp(path, P_DATA) == 0 && strcmp(attr, "data_service_mode") == 0 && strcmp(expected, "ON") == 0)
         return w.data_on;
@@ -287,50 +287,50 @@ int find_pid_by_name(const char *name, int strict)
     ev("find_unexpected %s %d", name, strict);
     return 0;
 }
-int volte_settings_voice_off(void) { return w.voice_off; }
-void log_state_transition(system_state_t o, system_state_t n)
+int dial_state_voice_off(void) { return w.voice_off; }
+void radio_state_log_transition(radio_state_t o, radio_state_t n)
 {
-    ev("log_state_transition %d%d%d -> %d%d%d", o.lte_ok, o.sim_ok, o.data_ok, n.lte_ok, n.sim_ok, n.data_ok);
+    ev("radio_state_log_transition %d%d%d -> %d%d%d", o.lte_ok, o.sim_ok, o.data_ok, n.lte_ok, n.sim_ok, n.data_ok);
 }
 void stats_reset(void) { ev("stats_reset"); }
 void stats_export_to_file(void) { ev("stats_export_to_file"); }
 void stats_on_drop(void) { ev("stats_on_drop"); }
 void stats_on_success(void) { ev("stats_on_success"); }
 void stats_on_failure(void) { ev("stats_on_failure"); }
-void add_missing_ims_routes(void) { ev("add_missing_ims_routes"); }
-void volte_settings_poll(void)
+void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
+void app_requests_poll(void)
 {
-    ev("volte_settings_poll");
+    ev("app_requests_poll");
     if (w.settings_restart)
     {
         w.settings_restart = 0;
         g_restart_requested = 1;
     }
 }
-void volte_settings_phone_changed(void) { ev("volte_settings_phone_changed"); }
-int refresh_carrier_db(int force)
+void app_requests_phone_changed(void) { ev("app_requests_phone_changed"); }
+int carrier_publish_refresh_list(int force)
 {
-    ev("refresh_carrier_db %d", force);
+    ev("carrier_publish_refresh_list %d", force);
     return w.refresh_ret;
 }
-void sync_voice_flag(int allowed) { ev("sync_voice_flag %d", allowed); }
-void check_ims_health(int *was_ready)
+void radio_voice_flag_sync(int allowed) { ev("radio_voice_flag_sync %d", allowed); }
+void ims_registration_check_health(int *was_ready)
 {
-    ev("check_ims_health was_ready=%d", *was_ready);
+    ev("ims_registration_check_health was_ready=%d", *was_ready);
     if (w.health_ready >= 0)
         *was_ready = w.health_ready;
 }
-void check_ims_rrm_stuck(void) { ev("check_ims_rrm_stuck"); }
-void mobile_dns_check(void) { ev("mobile_dns_check"); }
+void ims_watchdog_check(void) { ev("ims_watchdog_check"); }
+void data_dns_check(void) { ev("data_dns_check"); }
 void data_reattach_check(void) { ev("data_reattach_check"); }
-void stop_ims(void) { ev("stop_ims"); }
-void stop_berry(void) { ev("stop_berry"); }
-int reconnect_ims_with_backoff(void)
+void ims_service_stop(void) { ev("ims_service_stop"); }
+void daemon_indicator_stop(void) { ev("daemon_indicator_stop"); }
+int ims_registration_reconnect(void)
 {
-    ev("reconnect_ims_with_backoff");
+    ev("ims_registration_reconnect");
     return w.reconnect_ret;
 }
-void log_stop_sender(void) { ev("log_stop_sender"); }
+void daemon_log_stop_sender(void) { ev("daemon_log_stop_sender"); }
 
 /* ---- Scenario helpers ---- */
 static void begin(void)
@@ -378,17 +378,17 @@ static void a_now_1600_downloaded(void) { w.now = 1600, w.refresh_ret = 1; }
     g_steps = s_;                                                    \
     g_nsteps = (int)(sizeof(s_) / sizeof(s_[0]))
 
-#define OPENS "start_worker", "open " P_RADIO, "open " P_UICC, "open " P_DATA, "open " P_PHONE
-#define EXIT4 "sync_voice_flag 0", "close 10", "close 11", "close 12", "close 13"
-#define EXIT3 "sync_voice_flag 0", "close 10", "close 11", "close 12"
+#define OPENS "lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "open " P_DATA, "open " P_PHONE
+#define EXIT4 "radio_voice_flag_sync 0", "close 10", "close 11", "close 12", "close 13"
+#define EXIT3 "radio_voice_flag_sync 0", "close 10", "close 11", "close 12"
 /* One pass without a state change: the checks in their order */
 #define PASS(wr)                                                                                     \
-    "add_missing_ims_routes", "volte_settings_poll", "sync_voice_flag 1", "check_ims_health was_ready=" #wr, \
-    "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check"
+    "ims_routes_add_missing", "app_requests_poll", "radio_voice_flag_sync 1", "ims_registration_check_health was_ready=" #wr, \
+    "ims_watchdog_check", "data_dns_check", "data_reattach_check"
 #define POLL(t) "poll timeout=" #t " fds=10,11,12,13"
 #define OPEN_FAILED_LOG "log [BBE] PPS_OPEN_FAILED: " P_PHONE
 
-static void run_monitor(void) { start_lte_monitor(); }
+static void run_monitor(void) { daemon_monitor_start(); }
 static int guarded_call(void (*fn)(void))
 {
     if (setjmp(g_exit_jmp) == 0)
@@ -408,7 +408,7 @@ static void t_open_fails_radio(void)
     begin();
     g_open_fails[0] = 1;
     run_monitor();
-    EXPECT_EVENTS("start_worker", "open " P_RADIO);
+    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO);
     CHECK_INT("flag stays set: the thread ended itself", g_lte_monitor_running, 1);
 }
 static void t_open_fails_uicc(void)
@@ -416,15 +416,15 @@ static void t_open_fails_uicc(void)
     begin();
     g_open_fails[1] = 1;
     run_monitor();
-    EXPECT_EVENTS("start_worker", "open " P_RADIO, "open " P_UICC, "close 10");
+    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "close 10");
 }
 static void t_open_fails_data(void)
 {
     begin();
     g_open_fails[2] = 1;
     run_monitor();
-    EXPECT_EVENTS("start_worker", "open " P_RADIO, "open " P_UICC, "open " P_DATA, "close 10", "close 11");
-    CHECK_INT("no state read: thread ended before it", g_current_state.lte_ok, 0);
+    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "open " P_DATA, "close 10", "close 11");
+    CHECK_INT("no state read: thread ended before it", g_radio_state.lte_ok, 0);
 }
 static void t_open_fails_phone_then_reopens(void)
 {
@@ -452,12 +452,12 @@ static void t_start_again_after_the_flag_was_cleared(void)
 {
     begin();
     STEPS(STOP);
-    start_lte_monitor();
+    daemon_monitor_start();
     CHECK_INT("flag cleared by the scripted end", g_lte_monitor_running, 0);
-    start_lte_monitor(); /* the flag is 0 again: a second thread starts */
+    daemon_monitor_start(); /* the flag is 0 again: a second thread starts */
     int starts = 0;
     for (int i = 0; i < g_nev; i++)
-        starts += strcmp(g_ev[i], "start_worker") == 0;
+        starts += strcmp(g_ev[i], "lifecycle_start_worker") == 0;
     CHECK_INT("two starts after the flag was cleared", starts, 2);
 }
 static void t_start_is_noop_while_flag_set(void)
@@ -485,9 +485,9 @@ static void t_initial_state_and_force_flag(void)
     g_force_ims_voice = 0;
     STEPS(STOP);
     run_monitor();
-    CHECK_INT("g_current_state.lte", g_current_state.lte_ok, 1);
-    CHECK_INT("g_current_state.sim", g_current_state.sim_ok, 1);
-    CHECK_INT("g_current_state.data", g_current_state.data_ok, 0);
+    CHECK_INT("g_radio_state.lte", g_radio_state.lte_ok, 1);
+    CHECK_INT("g_radio_state.sim", g_radio_state.sim_ok, 1);
+    CHECK_INT("g_radio_state.data", g_radio_state.data_ok, 0);
     CHECK_INT("force flag file read into g_force_ims_voice", g_force_ims_voice, 1);
 }
 static void t_force_flag_cleared_when_file_missing(void)
@@ -543,8 +543,8 @@ static void t_pass_order(void)
     run_monitor();
     EXPECT_EVENTS(OPENS, OPEN_FAILED_LOG,
                   "stats_reset", "stats_export_to_file", "open " P_PHONE, "log [BBE] PPS_OPENED: " P_PHONE,
-                  "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0", "sync_voice_flag 1",
-                  "check_ims_health was_ready=1", "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
     CHECK_INT("reset request consumed", g_reset_stats_requested, 0);
 }
@@ -582,13 +582,13 @@ static void t_poll_timeout_choice(void)
         const char *pass;
         const char *poll;
     } t[] = {
-        {0, 0, {1, 1, 1}, "check_ims_health was_ready=0", "poll timeout=1000 fds=10,11,12,13"},
-        {0, 1, {1, 1, 1}, "check_ims_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
-        {1, 0, {1, 1, 1}, "check_ims_health was_ready=1", "poll timeout=5000 fds=10,11,12,13"},
-        {1, 1, {1, 1, 1}, "check_ims_health was_ready=1", "poll timeout=5000 fds=10,11,12,13"},
-        {1, 0, {0, 1, 1}, "check_ims_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
-        {0, 0, {1, 0, 1}, "check_ims_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
-        {0, 0, {1, 1, 0}, "check_ims_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
+        {0, 0, {1, 1, 1}, "ims_registration_check_health was_ready=0", "poll timeout=1000 fds=10,11,12,13"},
+        {0, 1, {1, 1, 1}, "ims_registration_check_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
+        {1, 0, {1, 1, 1}, "ims_registration_check_health was_ready=1", "poll timeout=5000 fds=10,11,12,13"},
+        {1, 1, {1, 1, 1}, "ims_registration_check_health was_ready=1", "poll timeout=5000 fds=10,11,12,13"},
+        {1, 0, {0, 1, 1}, "ims_registration_check_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
+        {0, 0, {1, 0, 1}, "ims_registration_check_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
+        {0, 0, {1, 1, 0}, "ims_registration_check_health was_ready=0", "poll timeout=5000 fds=10,11,12,13"},
     };
     begin();
     w.ims_connected = t[g_case].ims_connected;
@@ -596,12 +596,12 @@ static void t_poll_timeout_choice(void)
     w.state = t[g_case].state;
     STEPS(STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, "add_missing_ims_routes", "volte_settings_poll", "sync_voice_flag 1", t[g_case].pass,
-                  "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", t[g_case].poll, EXIT4);
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "radio_voice_flag_sync 1", t[g_case].pass,
+                  "ims_watchdog_check", "data_dns_check", "data_reattach_check", t[g_case].poll, EXIT4);
 }
 static void t_poll_timeout_follows_health_check(void)
 {
-    /* check_ims_health() may set was_ready: the timeout is read after it */
+    /* ims_registration_check_health() may set was_ready: the timeout is read after it */
     begin();
     w.ims_connected = 0;
     w.health_ready = 1;
@@ -632,9 +632,9 @@ static void t_events_read_and_phone_notified(void)
                   PASS(1), POLL(5000), "read 10",
                   PASS(1), POLL(5000), "read 11",
                   PASS(1), POLL(5000), "read 12",
-                  PASS(1), POLL(5000), "read 13", "volte_settings_phone_changed",
-                  PASS(1), POLL(5000), "read 10", "read 13", "volte_settings_phone_changed",
-                  PASS(1), POLL(5000), "read 10", "read 11", "read 12", "read 13", "volte_settings_phone_changed",
+                  PASS(1), POLL(5000), "read 13", "app_requests_phone_changed",
+                  PASS(1), POLL(5000), "read 10", "read 13", "app_requests_phone_changed",
+                  PASS(1), POLL(5000), "read 10", "read 11", "read 12", "read 13", "app_requests_phone_changed",
                   PASS(1), POLL(5000),
                   PASS(1), POLL(5000),
                   EXIT4);
@@ -682,9 +682,9 @@ static void t_ready_to_lost(void)
         const char *transition;
         int stops;
     } t[] = {
-        {st_011, "log_state_transition 111 -> 011", 0}, {st_101, "log_state_transition 111 -> 101", 1},
-        {st_110, "log_state_transition 111 -> 110", 1}, {st_001, "log_state_transition 111 -> 001", 1},
-        {st_010, "log_state_transition 111 -> 010", 1}, {st_000, "log_state_transition 111 -> 000", 1},
+        {st_011, "radio_state_log_transition 111 -> 011", 0}, {st_101, "radio_state_log_transition 111 -> 101", 1},
+        {st_110, "radio_state_log_transition 111 -> 110", 1}, {st_001, "radio_state_log_transition 111 -> 001", 1},
+        {st_010, "radio_state_log_transition 111 -> 010", 1}, {st_000, "radio_state_log_transition 111 -> 000", 1},
     };
     begin();
     const struct step s_[] = {EVT(POLLIN, 0, 0, 0, t[g_case].apply), STOP};
@@ -692,12 +692,12 @@ static void t_ready_to_lost(void)
     g_nsteps = 2;
     run_monitor();
     if (t[g_case].stops)
-        EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", t[g_case].transition, "stats_on_drop", "stop_ims", PASS(0), POLL(5000), EXIT4);
+        EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", t[g_case].transition, "stats_on_drop", "ims_service_stop", PASS(0), POLL(5000), EXIT4);
     else
         EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", t[g_case].transition, "stats_on_drop", PASS(0), POLL(5000), EXIT4);
-    CHECK_INT("g_current_state replaced", g_current_state.lte_ok, w.state.lte_ok);
-    CHECK_INT("g_current_state replaced (sim)", g_current_state.sim_ok, w.state.sim_ok);
-    CHECK_INT("g_current_state replaced (data)", g_current_state.data_ok, w.state.data_ok);
+    CHECK_INT("g_radio_state replaced", g_radio_state.lte_ok, w.state.lte_ok);
+    CHECK_INT("g_radio_state replaced (sim)", g_radio_state.sim_ok, w.state.sim_ok);
+    CHECK_INT("g_radio_state replaced (data)", g_radio_state.data_ok, w.state.data_ok);
 }
 static void t_lost_while_not_was_ready_counts_nothing(void)
 {
@@ -705,7 +705,7 @@ static void t_lost_while_not_was_ready_counts_nothing(void)
     w.ims_connected = 0; /* ready, but IMS was not up: no drop to count */
     STEPS(EVT(POLLIN, 0, 0, 0, st_101), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(0), POLL(1000), "read 10", "log_state_transition 111 -> 101", PASS(0), POLL(5000), EXIT4);
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(1000), "read 10", "radio_state_log_transition 111 -> 101", PASS(0), POLL(5000), EXIT4);
 }
 static void t_event_without_change_does_nothing(void)
 {
@@ -722,8 +722,8 @@ static void t_restored_reconnect_succeeds(void)
     w.reconnect_ret = 1;
     STEPS(EVT(POLLIN, 0, 0, 0, st_111), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "log_state_transition 011 -> 111",
-                  "log [BBE] RESTORED: STARTING_RECONNECT", "reconnect_ims_with_backoff", "stats_on_success",
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111",
+                  "log [BBE] RESTORED: STARTING_RECONNECT", "ims_registration_reconnect", "stats_on_success",
                   PASS(1), POLL(5000), EXIT4);
 }
 static void t_restored_reconnect_fails(void)
@@ -734,8 +734,8 @@ static void t_restored_reconnect_fails(void)
     w.reconnect_ret = 0;
     STEPS(EVT(POLLIN, 0, 0, 0, st_111), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "log_state_transition 011 -> 111",
-                  "log [BBE] RESTORED: STARTING_RECONNECT", "reconnect_ims_with_backoff", "stats_on_failure",
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111",
+                  "log [BBE] RESTORED: STARTING_RECONNECT", "ims_registration_reconnect", "stats_on_failure",
                   PASS(0), POLL(1000), EXIT4);
 }
 static void t_restored_rrm_running_no_reconnect(void)
@@ -745,7 +745,7 @@ static void t_restored_rrm_running_no_reconnect(void)
     w.rrm_pid = 555;
     STEPS(EVT(POLLIN, 0, 0, 0, st_111), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "log_state_transition 011 -> 111", PASS(0), POLL(1000), EXIT4);
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111", PASS(0), POLL(1000), EXIT4);
 }
 static void t_restored_voice_off_no_reconnect(void)
 {
@@ -755,7 +755,7 @@ static void t_restored_voice_off_no_reconnect(void)
     w.voice_off = 1;
     STEPS(EVT(POLLIN, 0, 0, 0, st_111), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "log_state_transition 011 -> 111", PASS(0), POLL(5000), EXIT4);
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111", PASS(0), POLL(5000), EXIT4);
 }
 static void t_not_ready_stays_not_ready(void)
 {
@@ -764,8 +764,8 @@ static void t_not_ready_stays_not_ready(void)
     w.rrm_pid = 0;
     STEPS(EVT(POLLIN, 0, 0, 0, st_001), EVT(0, POLLIN, 0, 0, st_000), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "log_state_transition 011 -> 001", PASS(0), POLL(5000), "read 11",
-                  "log_state_transition 001 -> 000", PASS(0), POLL(5000), EXIT4);
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 001", PASS(0), POLL(5000), "read 11",
+                  "radio_state_log_transition 001 -> 000", PASS(0), POLL(5000), EXIT4);
 }
 static void t_drop_then_restore_full_cycle(void)
 {
@@ -774,10 +774,10 @@ static void t_drop_then_restore_full_cycle(void)
     STEPS(EVT(POLLIN, 0, 0, 0, st_101), EVT(0, POLLIN, 0, 0, a_rrm_gone), EVT(0, POLLIN, 0, 0, st_111), STOP);
     run_monitor();
     /* The third event is the restore: the state change was applied by the second step's world */
-    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", "log_state_transition 111 -> 101", "stats_on_drop", "stop_ims",
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", "radio_state_log_transition 111 -> 101", "stats_on_drop", "ims_service_stop",
                   PASS(0), POLL(5000), "read 11",
-                  PASS(0), POLL(5000), "read 11", "log_state_transition 101 -> 111", "log [BBE] RESTORED: STARTING_RECONNECT",
-                  "reconnect_ims_with_backoff", "stats_on_success", PASS(1), POLL(5000), EXIT4);
+                  PASS(0), POLL(5000), "read 11", "radio_state_log_transition 101 -> 111", "log [BBE] RESTORED: STARTING_RECONNECT",
+                  "ims_registration_reconnect", "stats_on_success", PASS(1), POLL(5000), EXIT4);
 }
 
 /* ====================================================================================== */
@@ -798,14 +798,14 @@ static void t_other_carrier_sim_wins_over_state_change(void)
     STEPS(EVT(POLLIN, 0, 0, 0, a_sim_changed_and_lte_lost));
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", "kill self HUP", EXIT4);
-    CHECK_INT("state not replaced", g_current_state.lte_ok, 1);
+    CHECK_INT("state not replaced", g_radio_state.lte_ok, 1);
 }
 static void t_other_carrier_ignored_when_sim_lost(void)
 {
     begin();
     STEPS(EVT(0, POLLIN, 0, 0, a_sim_changed_and_sim_lost), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 11", "log_state_transition 111 -> 101", "stats_on_drop", "stop_ims",
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 11", "radio_state_log_transition 111 -> 101", "stats_on_drop", "ims_service_stop",
                   PASS(0), POLL(5000), EXIT4);
     CHECK_INT("no restart", g_restart_requested, 0);
 }
@@ -816,7 +816,7 @@ static void t_restart_in_settings_poll_ends_before_other_checks(void)
     w.db_present = 0; /* would retry, if it got that far */
     STEPS(STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, "add_missing_ims_routes", "volte_settings_poll", EXIT4);
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", EXIT4);
     CHECK_INT("g_restart_requested", g_restart_requested, 1);
     CHECK_INT("the flag is still set", g_lte_monitor_running, 1);
 }
@@ -826,7 +826,7 @@ static void t_restart_requested_before_start_ends_after_settings_poll(void)
     g_restart_requested = 1;
     STEPS(STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, "add_missing_ims_routes", "volte_settings_poll", EXIT4);
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", EXIT4);
 }
 static void t_stats_reset_before_restart_check(void)
 {
@@ -834,7 +834,7 @@ static void t_stats_reset_before_restart_check(void)
     g_reset_stats_requested = 1;
     g_restart_requested = 1;
     run_monitor();
-    EXPECT_EVENTS(OPENS, "stats_reset", "stats_export_to_file", "add_missing_ims_routes", "volte_settings_poll", EXIT4);
+    EXPECT_EVENTS(OPENS, "stats_reset", "stats_export_to_file", "ims_routes_add_missing", "app_requests_poll", EXIT4);
 }
 
 /* ====================================================================================== */
@@ -850,15 +850,15 @@ static void t_db_retry_timeline(void)
     run_monitor();
     EXPECT_EVENTS(OPENS,
                   /* 1000: first try */
-                  "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0", "sync_voice_flag 1",
-                  "check_ims_health was_ready=1", "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   /* 1299: 299 s later, not yet */
                   PASS(1), POLL(5000),
                   /* 1300: 300 s later, again */
-                  "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0", "sync_voice_flag 1",
-                  "check_ims_health was_ready=1", "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   /* 1600: 300 s later, downloaded: restart, nothing else this pass */
-                  "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0",
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0",
                   "log [BBE] CARRIER_DB_RETRY: downloaded, restarting", "kill self HUP",
                   EXIT4);
     CHECK_INT("g_restart_requested", g_restart_requested, 1);
@@ -871,8 +871,8 @@ static void t_db_retry_negative_result_is_not_a_download(void)
     w.refresh_ret = -1;
     STEPS(STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0", "sync_voice_flag 1",
-                  "check_ims_health was_ready=1", "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", POLL(5000), EXIT4);
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000), EXIT4);
     CHECK_INT("no restart", g_restart_requested, 0);
 }
 static void t_db_retry_download_on_first_try(void)
@@ -881,7 +881,7 @@ static void t_db_retry_download_on_first_try(void)
     w.db_present = 0;
     w.refresh_ret = 3; /* any count above 0 */
     run_monitor();
-    EXPECT_EVENTS(OPENS, "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0",
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0",
                   "log [BBE] CARRIER_DB_RETRY: downloaded, restarting", "kill self HUP", EXIT4);
 }
 static void t_db_not_retried_when_present(void)
@@ -891,8 +891,8 @@ static void t_db_not_retried_when_present(void)
     STEPS(TMO(a_db_missing), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000),
-                  "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0", "sync_voice_flag 1",
-                  "check_ims_health was_ready=1", "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
 }
 static void t_db_not_retried_when_data_off(void)
@@ -903,8 +903,8 @@ static void t_db_not_retried_when_data_off(void)
     STEPS(TMO(a_data_on), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000),
-                  "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0", "sync_voice_flag 1",
-                  "check_ims_health was_ready=1", "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
 }
 static void t_db_not_retried_when_state_not_ready(void)
@@ -914,19 +914,19 @@ static void t_db_not_retried_when_state_not_ready(void)
     w.state = (st3){0, 1, 1};
     STEPS(EVT(POLLIN, 0, 0, 0, a_ready_and_rrm_running), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "log_state_transition 011 -> 111",
-                  "add_missing_ims_routes", "volte_settings_poll", "refresh_carrier_db 0", "sync_voice_flag 1",
-                  "check_ims_health was_ready=0", "check_ims_rrm_stuck", "mobile_dns_check", "data_reattach_check", POLL(1000),
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111",
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_registration_check_health was_ready=0", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(1000),
                   EXIT4);
 }
 
 /* ====================================================================================== */
-/* request_daemon_restart, exit_if_stopped, run_until_stopped                              */
+/* lifecycle_request_restart, daemon_monitor_exit_if_stopped, daemon_monitor_run_until_stopped                              */
 /* ====================================================================================== */
 static void t_request_daemon_restart(void)
 {
     begin();
-    request_daemon_restart();
+    lifecycle_request_restart();
     EXPECT_EVENTS("kill self HUP");
     CHECK_INT("g_restart_requested", g_restart_requested, 1);
 }
@@ -936,10 +936,10 @@ static void t_exit_if_stopped_not_stopped(void)
     STEPS(STOP);
     run_monitor();
     g_nev = 0;
-    exit_if_stopped();
+    daemon_monitor_exit_if_stopped();
     EXPECT_NONE();
 }
-static void do_exit_if_stopped(void) { exit_if_stopped(); }
+static void do_exit_if_stopped(void) { daemon_monitor_exit_if_stopped(); }
 static void t_exit_if_stopped_stopped(void)
 {
     begin();
@@ -948,7 +948,7 @@ static void t_exit_if_stopped_stopped(void)
     g_nev = 0;
     g_stop_requested = 1;
     CHECK_INT("exit reached", guarded_call(do_exit_if_stopped), 1);
-    EXPECT_EVENTS("log_stop_sender", "stop_berry", "exit 0");
+    EXPECT_EVENTS("daemon_log_stop_sender", "daemon_indicator_stop", "exit 0");
 }
 static void t_exit_if_stopped_joins_running_monitor(void)
 {
@@ -958,7 +958,7 @@ static void t_exit_if_stopped_joins_running_monitor(void)
     g_nev = 0;
     g_stop_requested = 1;
     CHECK_INT("exit reached", guarded_call(do_exit_if_stopped), 1);
-    EXPECT_EVENTS("log_stop_sender", "pthread_join running=0", "stop_berry", "exit 0");
+    EXPECT_EVENTS("daemon_log_stop_sender", "pthread_join running=0", "daemon_indicator_stop", "exit 0");
     CHECK_INT("flag cleared", g_lte_monitor_running, 0);
 }
 static void t_exit_if_stopped_without_monitor(void)
@@ -966,21 +966,21 @@ static void t_exit_if_stopped_without_monitor(void)
     begin();
     g_stop_requested = 1;
     CHECK_INT("exit reached", guarded_call(do_exit_if_stopped), 1);
-    EXPECT_EVENTS("log_stop_sender", "stop_berry", "exit 0");
+    EXPECT_EVENTS("daemon_log_stop_sender", "daemon_indicator_stop", "exit 0");
 }
 static void t_exit_if_stopped_restart_alone_does_not_exit(void)
 {
     begin();
     g_restart_requested = 1;
-    exit_if_stopped();
+    daemon_monitor_exit_if_stopped();
     EXPECT_NONE();
 }
 
 static int g_rus_ret = -1;
-static void rus1(void) { g_rus_ret = run_until_stopped(1); }
-static void rus0(void) { g_rus_ret = run_until_stopped(0); }
+static void rus1(void) { g_rus_ret = daemon_monitor_run_until_stopped(1); }
+static void rus0(void) { g_rus_ret = daemon_monitor_run_until_stopped(0); }
 static void h_noop(void) {}
-static void h_berry_down(void) { g_berry_running = 0; }
+static void h_berry_down(void) { g_daemon_indicator_running = 0; }
 static void h_stop(void) { g_stop_requested = 1; }
 static void h_restart(void) { g_restart_requested = 1; }
 #define RESTART_LINES "log [BBE] RESTARTING: startup path again (new SIM, new carrier list or settings app)", \
@@ -989,77 +989,77 @@ static void h_restart(void) { g_restart_requested = 1; }
 static void t_rus1_berry_not_running_returns_at_once(void)
 {
     begin();
-    g_berry_running = 0;
+    g_daemon_indicator_running = 0;
     guarded_call(rus1);
-    EXPECT_EVENTS("stop_berry");
+    EXPECT_EVENTS("daemon_indicator_stop");
     CHECK_INT("return", g_rus_ret, 0);
 }
 static void t_rus1_ends_when_berry_stops(void)
 {
     begin();
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     g_sleep_hook[0] = h_noop;
     g_sleep_hook[1] = h_berry_down;
     guarded_call(rus1);
-    EXPECT_EVENTS("sleep 60", "sleep 60", "stop_berry");
+    EXPECT_EVENTS("sleep 60", "sleep 60", "daemon_indicator_stop");
     CHECK_INT("return", g_rus_ret, 0);
 }
 static void t_rus0_ignores_berry(void)
 {
     begin();
-    g_berry_running = 0;
+    g_daemon_indicator_running = 0;
     g_sleep_hook[0] = h_noop;
     g_sleep_hook[1] = h_stop;
     guarded_call(rus0);
-    EXPECT_EVENTS("sleep 60", "sleep 60", "log_stop_sender", "stop_berry");
+    EXPECT_EVENTS("sleep 60", "sleep 60", "daemon_log_stop_sender", "daemon_indicator_stop");
     CHECK_INT("return", g_rus_ret, 0);
 }
 static void t_rus0_berry_stopping_does_not_end_it(void)
 {
     begin();
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     g_sleep_hook[0] = h_berry_down;
     g_sleep_hook[1] = h_restart;
     g_execv_returns = 1;
     guarded_call(rus0);
-    EXPECT_EVENTS("sleep 60", "sleep 60", "stop_berry", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
+    EXPECT_EVENTS("sleep 60", "sleep 60", "daemon_indicator_stop", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
     CHECK_INT("return", g_rus_ret, 0);
 }
 static void t_rus1_stop_ends_and_logs_sender(void)
 {
     begin();
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     g_sleep_hook[0] = h_stop;
     guarded_call(rus1);
-    EXPECT_EVENTS("sleep 60", "log_stop_sender", "stop_berry");
+    EXPECT_EVENTS("sleep 60", "daemon_log_stop_sender", "daemon_indicator_stop");
     CHECK_INT("return", g_rus_ret, 0);
 }
 static void t_rus1_restart_execs_and_logs_failure(void)
 {
     begin();
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     g_restart_requested = 1;
     guarded_call(rus1);
-    EXPECT_EVENTS("stop_berry", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
+    EXPECT_EVENTS("daemon_indicator_stop", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
     CHECK_INT("return", g_rus_ret, 0);
 }
 static void t_rus1_restart_execv_replaces_process(void)
 {
     begin();
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     g_restart_requested = 1;
     g_execv_returns = 0;
     guarded_call(rus1);
-    EXPECT_EVENTS("stop_berry", RESTART_LINES, "process replaced");
+    EXPECT_EVENTS("daemon_indicator_stop", RESTART_LINES, "process replaced");
 }
 static void t_rus_stop_wins_over_restart(void)
 {
     begin();
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     g_stop_requested = 1;
     g_restart_requested = 1;
     guarded_call(rus1);
-    EXPECT_EVENTS("log_stop_sender", "stop_berry");
+    EXPECT_EVENTS("daemon_log_stop_sender", "daemon_indicator_stop");
     CHECK_INT("return", g_rus_ret, 0);
 }
 static void t_rus0_stop_wins_over_restart(void)
@@ -1068,18 +1068,18 @@ static void t_rus0_stop_wins_over_restart(void)
     g_stop_requested = 1;
     g_restart_requested = 1;
     guarded_call(rus0);
-    EXPECT_EVENTS("log_stop_sender", "stop_berry");
+    EXPECT_EVENTS("daemon_log_stop_sender", "daemon_indicator_stop");
 }
 static void t_rus_joins_monitor_before_stopping_berry(void)
 {
     begin();
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     STEPS(ERR(EIO)); /* the thread ended by itself: flag still 1 */
     run_monitor();
     g_nev = 0;
     g_restart_requested = 1;
     guarded_call(rus1);
-    EXPECT_EVENTS("pthread_join running=0", "stop_berry", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
+    EXPECT_EVENTS("pthread_join running=0", "daemon_indicator_stop", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
 }
 static void t_rus_no_join_when_monitor_already_cleared(void)
 {
@@ -1088,9 +1088,9 @@ static void t_rus_no_join_when_monitor_already_cleared(void)
     run_monitor();
     g_nev = 0;
     g_stop_requested = 1;
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     guarded_call(rus1);
-    EXPECT_EVENTS("log_stop_sender", "stop_berry");
+    EXPECT_EVENTS("daemon_log_stop_sender", "daemon_indicator_stop");
 }
 static void t_rus_restart_uses_init_path(void)
 {
@@ -1098,18 +1098,18 @@ static void t_rus_restart_uses_init_path(void)
     strcpy(g_init_path, "/x/y");
     g_restart_requested = 1;
     guarded_call(rus0);
-    EXPECT_EVENTS("stop_berry", "log [BBE] RESTARTING: startup path again (new SIM, new carrier list or settings app)",
+    EXPECT_EVENTS("daemon_indicator_stop", "log [BBE] RESTARTING: startup path again (new SIM, new carrier list or settings app)",
                   "execv /x/y/ims_manager [/x/y/ims_manager][-a][enable][-r]", "log [BBE] RESTART_FAILED: 2");
 }
 static void t_restart_from_monitor_through_run_until_stopped(void)
 {
     begin();
     w.settings_restart = 1;
-    g_berry_running = 1;
+    g_daemon_indicator_running = 1;
     run_monitor();
     g_nev = 0;
     guarded_call(rus1);
-    EXPECT_EVENTS("pthread_join running=0", "stop_berry", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
+    EXPECT_EVENTS("pthread_join running=0", "daemon_indicator_stop", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
 }
 
 int main(void)

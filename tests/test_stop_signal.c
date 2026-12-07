@@ -1,5 +1,5 @@
 /* Run with `make test`. Stop signals must reach only the main thread, whose sleep()
- * they interrupt, so start_worker() blocks them in workers and leaves main as it was. */
+ * they interrupt, so lifecycle_start_worker() blocks them in workers and leaves main as it was. */
 #include <assert.h>
 #include <pthread.h>
 #include <signal.h>
@@ -37,7 +37,7 @@ int main(void)
 {
     pthread_t t;
 
-    assert(start_worker(&t, worker) == 0);
+    assert(lifecycle_start_worker(&t, worker) == 0);
     pthread_join(t, NULL);
 
     assert(g_worker_ok);

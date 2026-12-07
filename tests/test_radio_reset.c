@@ -29,14 +29,14 @@ static int fake_clock(struct timespec *ts)
 #undef clock_gettime
 #undef sleep
 
-/* Run from wait_connected(); their own tests cover them. */
-void mobile_dns_check(void) {}
+/* Run from ims_registration_wait(); their own tests cover them. */
+void data_dns_check(void) {}
 void data_reattach_check(void) {}
 
 volatile int g_lte_monitor_running = 1;
 volatile sig_atomic_t g_stop_requested = 0;
 volatile sig_atomic_t g_restart_requested = 0;
-system_state_t g_current_state = {1, 1, 1};
+radio_state_t g_radio_state = {1, 1, 1};
 int g_drop_pending = 0;
 int g_wifi_calling = 0;
 
@@ -50,7 +50,7 @@ void log_msg(const char *fmt, ...)
     (void)fmt;
 }
 
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     (void)pps_path;
     (void)expected_val;
@@ -77,19 +77,19 @@ int read_file(const char *path, char *buf, size_t max_len)
     return -1;
 }
 
-int ims_connected_pps(void) { return g_connected; }
-int icon_state(char *buf) { (void)buf; return 0; }
+int ims_status_registered(void) { return g_connected; }
+int daemon_indicator_icon_state(char *buf) { (void)buf; return 0; }
 int find_pid_by_name(const char *name, int strict) { (void)name; (void)strict; return 1; }
-int is_state_ready(const system_state_t *st) { (void)st; return 1; }
-system_state_t get_current_system_state(void) { return g_current_state; }
+int radio_state_ready(const radio_state_t *st) { (void)st; return 1; }
+radio_state_t radio_state_read(void) { return g_radio_state; }
 /* The app's "VoLTE off" arrives through the busy poll after g_off_after polls (-1: never). */
 static int g_voice_off, g_off_after = -1, g_busy_polls, g_starts;
 /* "Restart IMS" or a carrier list download from the app, same way (-1: never). */
 static int g_restart_after = -1, g_restart_polls;
-/* A SIGTERM from start.sh, inside stop_ims or after g_stop_after polls (-1: never). */
+/* A SIGTERM from start.sh, inside ims_service_stop or after g_stop_after polls (-1: never). */
 static int g_stop_in_stop_ims, g_stop_after = -1, g_stop_polls;
-int volte_settings_voice_off(void) { return g_voice_off; }
-void volte_settings_poll_busy(void)
+int dial_state_voice_off(void) { return g_voice_off; }
+void app_requests_poll_busy(void)
 {
     if (g_off_after >= 0 && ++g_busy_polls > g_off_after)
         g_voice_off = 1;
@@ -99,23 +99,23 @@ void volte_settings_poll_busy(void)
         g_stop_requested = 1;
 }
 static int g_stops;
-void stop_ims(void)
+void ims_service_stop(void)
 {
     g_stops++;
     if (g_stop_in_stop_ims)
         g_stop_requested = 1;
 }
-void start_ims(void) { g_starts++; }
-void apply_volte_provisioning(void) {}
-void delete_stale_ims_routes(void) {}
-void add_missing_ims_routes(void) {}
-void log_pdn_prefixes(void) {}
+void ims_service_start(void) { g_starts++; }
+void ims_service_allow_provisioning(void) {}
+void ims_routes_delete_stale(void) {}
+void ims_routes_add_missing(void) {}
+void ims_routes_log_pdn_prefixes(void) {}
 void stats_on_drop(void) {}
 void stats_on_success(void) {}
 void stats_on_failure(void) {}
 static int g_alias_result, g_alias_checks, g_reloads;
-int alias_repair(void) { g_alias_checks++; return g_alias_result; }
-int reload_carrier_xml(void) { g_reloads++; return 1; }
+int wifi_alias_repair(void) { g_alias_checks++; return g_alias_result; }
+int carrier_publish_reload(void) { g_reloads++; return 1; }
 
 /* Moves past the 30 minute spacing, so only the one-per-failure limit can stop a reset. */
 static int reset_later(void)
@@ -130,7 +130,7 @@ static void connect_ims(void)
 {
     int was_ready = 0;
     g_connected = 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     assert(was_ready == 1);
     g_connected = 0;
 }
@@ -147,7 +147,7 @@ static void arm_reset(void)
 
 int main(void)
 {
-    ims_registration_set_idle_hook(volte_settings_poll_busy);
+    ims_registration_set_idle_hook(app_requests_poll_busy);
 
     /* A refused IMS bearer: one cycle (off, on), then none however long it fails. */
     assert(reset_later() == 2);
@@ -187,7 +187,7 @@ int main(void)
     arm_reset();
     g_off_after = 3;
     g_starts = 0;
-    assert(reconnect_ims_with_backoff() == 0);
+    assert(ims_registration_reconnect() == 0);
     assert(g_voice_off == 1);
     assert(g_starts == 1);
     assert(g_power_writes == 0);
@@ -199,7 +199,7 @@ int main(void)
     arm_reset();
     g_restart_after = 3;
     g_starts = 0;
-    assert(reconnect_ims_with_backoff() == 0);
+    assert(ims_registration_reconnect() == 0);
     assert(g_restart_requested == 1);
     assert(g_starts == 1);
     assert(g_power_writes == 0);
@@ -212,7 +212,7 @@ int main(void)
     g_stop_requested = 1;
     g_starts = 0;
     g_stops = 0;
-    assert(reconnect_ims_with_backoff() == 0);
+    assert(ims_registration_reconnect() == 0);
     assert(g_stops == 0);
     assert(g_starts == 0);
     assert(g_power_writes == 0);
@@ -222,7 +222,7 @@ int main(void)
     arm_reset();
     g_stop_in_stop_ims = 1;
     g_starts = 0;
-    assert(reconnect_ims_with_backoff() == 0);
+    assert(ims_registration_reconnect() == 0);
     assert(g_starts == 0);
     assert(g_power_writes == 0);
     g_stop_in_stop_ims = 0;
@@ -233,7 +233,7 @@ int main(void)
     g_stop_after = 3;
     g_stop_polls = 0;
     g_starts = 0;
-    assert(reconnect_ims_with_backoff() == 0);
+    assert(ims_registration_reconnect() == 0);
     assert(g_stop_requested == 1);
     assert(g_starts == 1);
     assert(g_power_writes == 0);
@@ -249,14 +249,14 @@ int main(void)
     for (int i = 0; i < 10; i++)
     {
         g_now += IMS_DOWN_GRACE_SEC;
-        check_ims_health(&was_ready);
+        ims_registration_check_health(&was_ready);
     }
     assert(g_stops == 0 && g_starts == 0 && was_ready == 0);
     g_wifi_calling = 0;
     g_now += IMS_DOWN_GRACE_SEC;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     g_now += IMS_DOWN_GRACE_SEC;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     assert(g_starts > 0);
 
     /* Wi-Fi calling on and unregistered: the alias is checked once a minute, and only a repair
@@ -266,14 +266,14 @@ int main(void)
     g_now += ALIAS_CHECK_INTERVAL_SEC;
     g_alias_result = 0;
     g_alias_checks = g_stops = g_starts = g_reloads = 0;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     assert(g_alias_checks == 1 && g_stops == 0 && g_starts == 0 && g_reloads == 0);
     g_now += ALIAS_CHECK_INTERVAL_SEC - 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     assert(g_alias_checks == 1);
     g_now += 1;
     g_alias_result = 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     assert(g_alias_checks == 2 && g_stops == 1 && g_starts == 1 && g_reloads == 1);
     g_wifi_calling = 0;
     g_alias_result = 0;

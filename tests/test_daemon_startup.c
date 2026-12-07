@@ -166,7 +166,7 @@ static int g_connected, g_incoming[3] = {0, 0, 0}, g_voice_off, g_daemon_pid;
 static dial_selection_t g_selection = DIAL_SELECT_AUTO;
 static int g_wc[2] = {1, 1}, g_wc_n;
 static int g_push_ret, g_axml_ret = 1, g_refresh_ret, g_run_ret, g_wfc_written;
-static int g_start_ims_n; /* incoming_ready_pps() answers g_incoming[start_ims calls so far] */
+static int g_start_ims_n; /* ims_status_incoming_ready() answers g_incoming[ims_service_start calls so far] */
 static int g_self_test_ret, g_voice_self_test_ret, g_berry_check_ret;
 static void (*g_ready_hook)(void);
 static pid_t g_sender_pid;
@@ -221,23 +221,23 @@ int append_file(const char *path, const char *text)
     ev("append %s %s", path, esc(text));
     return 0;
 }
-int berry_daemon_pid(void) { return g_daemon_pid; }
+int daemon_indicator_pid(void) { return g_daemon_pid; }
 void stats_reset(void) { ev("stats_reset"); }
 void stats_export_to_file(void) { ev("stats_export_to_file"); }
 void stats_print_cli(void) { ev("stats_print_cli"); }
-int self_test(void)
+int daemon_self_test_ims_status(void)
 {
-    ev("self_test");
+    ev("daemon_self_test_ims_status");
     return g_self_test_ret;
 }
-int voice_flag_self_test(void)
+int daemon_self_test_voice_flag_and_routes(void)
 {
-    ev("voice_flag_self_test");
+    ev("daemon_self_test_voice_flag_and_routes");
     return g_voice_self_test_ret;
 }
-int run_berry_check(void)
+int daemon_indicator_check(void)
 {
-    ev("run_berry_check");
+    ev("daemon_indicator_check");
     return g_berry_check_ret;
 }
 /* Changes nothing outside the process, so no event: it only keeps the pointer and how many events
@@ -249,65 +249,65 @@ void ims_registration_set_idle_hook(void (*hook)(void))
     g_idle_hook = hook;
     g_idle_hook_at = g_nev;
 }
-void volte_settings_poll_busy(void) {}
-void ready_check(void)
+void app_requests_poll_busy(void) {}
+void daemon_ready_check(void)
 {
-    ev("ready_check");
+    ev("daemon_ready_check");
     if (g_ready_hook)
         g_ready_hook();
 }
-int ims_connected_pps(void) { return g_connected; }
-int incoming_ready_pps(void) { return g_incoming[g_start_ims_n < 2 ? g_start_ims_n : 2]; }
-int volte_settings_voice_off(void) { return g_voice_off; }
-dial_selection_t volte_settings_selection(void) { return g_selection; }
-int refresh_carrier_db(int force)
+int ims_status_registered(void) { return g_connected; }
+int ims_status_incoming_ready(void) { return g_incoming[g_start_ims_n < 2 ? g_start_ims_n : 2]; }
+int dial_state_voice_off(void) { return g_voice_off; }
+dial_selection_t dial_state_selection(void) { return g_selection; }
+int carrier_publish_refresh_list(int force)
 {
-    ev("refresh_carrier_db %d", force);
+    ev("carrier_publish_refresh_list %d", force);
     return g_refresh_ret;
 }
-void link_carrier_db(void) { ev("link_carrier_db"); }
-void wait_until_ready(void) { ev("wait_until_ready"); }
-void provider_enable(void) { ev("provider_enable"); }
-void volte_settings_init(void) { ev("volte_settings_init"); }
-void write_dca_configs(void)
+void carrier_publish_link_list(void) { ev("carrier_publish_link_list"); }
+void daemon_ready_wait(void) { ev("daemon_ready_wait"); }
+void ims_service_enable_crypto_provider(void) { ev("ims_service_enable_crypto_provider"); }
+void app_requests_init(void) { ev("app_requests_init"); }
+void ims_dca_write(void)
 {
-    ev("write_dca_configs");
+    ev("ims_dca_write");
     g_wifi_calling = g_wfc_written;
 }
-int push_dca_configs(void)
+int ims_dca_push(void)
 {
-    ev("push_dca_configs");
+    ev("ims_dca_push");
     return g_push_ret;
 }
-int apply_carrier_xml(void)
+int carrier_publish_apply(void)
 {
-    ev("apply_carrier_xml");
+    ev("carrier_publish_apply");
     return g_axml_ret;
 }
-void stop_ims(void) { ev("stop_ims"); }
-void start_ims(void)
+void ims_service_stop(void) { ev("ims_service_stop"); }
+void ims_service_start(void)
 {
-    ev("start_ims");
+    ev("ims_service_start");
     g_start_ims_n++;
 }
-void apply_volte_provisioning(void) { ev("apply_volte_provisioning"); }
-int alias_repair(void)
+void ims_service_allow_provisioning(void) { ev("ims_service_allow_provisioning"); }
+int wifi_alias_repair(void)
 {
-    ev("alias_repair");
+    ev("wifi_alias_repair");
     return 0;
 }
-void start_berry(void) { ev("start_berry"); }
-void stop_berry(void) { ev("stop_berry"); }
-void start_lte_monitor(void) { ev("start_lte_monitor"); }
-int wait_connected(void)
+void daemon_indicator_start(void) { ev("daemon_indicator_start"); }
+void daemon_indicator_stop(void) { ev("daemon_indicator_stop"); }
+void daemon_monitor_start(void) { ev("daemon_monitor_start"); }
+int ims_registration_wait(void)
 {
-    ev("wait_connected");
+    ev("ims_registration_wait");
     return g_wc[g_wc_n < 1 ? g_wc_n++ : 1];
 }
-void exit_if_stopped(void) { ev("exit_if_stopped"); }
-int run_until_stopped(int with_berry)
+void daemon_monitor_exit_if_stopped(void) { ev("daemon_monitor_exit_if_stopped"); }
+int daemon_monitor_run_until_stopped(int with_berry)
 {
-    ev("run_until_stopped %d", with_berry);
+    ev("daemon_monitor_run_until_stopped %d", with_berry);
     return g_run_ret;
 }
 
@@ -340,12 +340,12 @@ static int go(const char *a0, ...)
 #define OPEN_FD "init_slog2_logging bb10_volte"
 #define PRE OPEN_FD, "init_addon_paths", "setenv LD_LIBRARY_PATH=" LDP " overwrite=1", "mkdir /var/tmp/bb10-volte 0755"
 /* An enable run up to settings init, appid 1 */
-#define EN_PRE PRE, "close 77", "link_carrier_db", "wait_until_ready", "refresh_carrier_db 0", "provider_enable", "volte_settings_init"
+#define EN_PRE PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init"
 #define EN_PRE_N 10 /* events in EN_PRE */
 #define APPEND "append /pps/services/escreens/config voice_domain_preference_EUTRAN_override::5\\n"
-#define APPLYING "log [BBE] APPLYING", "write_dca_configs", "apply_volte_provisioning", "push_dca_configs"
-#define MONITOR_END "start_lte_monitor", "run_until_stopped 1", "return 0"
-#define ALREADY "apply_carrier_xml", "start_berry", "start_lte_monitor", "log [BBE] ALREADY_CONNECTED", "run_until_stopped 1", "return 0"
+#define APPLYING "log [BBE] APPLYING", "ims_dca_write", "ims_service_allow_provisioning", "ims_dca_push"
+#define MONITOR_END "daemon_monitor_start", "daemon_monitor_run_until_stopped 1", "return 0"
+#define ALREADY "carrier_publish_apply", "daemon_indicator_start", "daemon_monitor_start", "log [BBE] ALREADY_CONNECTED", "daemon_monitor_run_until_stopped 1", "return 0"
 #define USAGE                                                                                         \
     "stdout Usage: ims_manager [options]\\n",                                                         \
     "stdout Options:\\n",                                                                             \
@@ -397,21 +397,21 @@ static void t_verbose_alone_runs_check(void)
 {
     go("ims_manager", "-v", END);
     CHECK_INT("g_verbose", g_verbose, 1);
-    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
+    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "daemon_ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
                   "log [BBE] BERRY_STOPPED", "log [BBE] INCOMING_NOT_READY", "return 0");
 }
 static void t_no_args_runs_check(void)
 {
     go("ims_manager", END);
     CHECK_INT("g_verbose", g_verbose, 0);
-    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
+    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "daemon_ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
                   "log [BBE] BERRY_STOPPED", "log [BBE] INCOMING_NOT_READY", "return 0");
 }
 /* A case index for the scenarios that run once per table row: each row gets its own process. */
 static int g_case;
 static void t_action_forms_probe(void)
 {
-    /* -a, --action <v>, --action=<v>, -a<v>, positional: all probe, none calls ready_check */
+    /* -a, --action <v>, --action=<v>, -a<v>, positional: all probe, none calls daemon_ready_check */
     static const char *forms[][2] = {
         {"-a", "probe"}, {"--action", "probe"}, {"--action=probe", NULL}, {"-aprobe", NULL}, {"probe", NULL}, {"PROBE", NULL},
     };
@@ -422,7 +422,7 @@ static void t_action_forms_probe(void)
 static void t_last_action_wins(void)
 {
     go("ims_manager", "-a", "probe", "-a", "check", END);
-    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
+    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "daemon_ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
                   "log [BBE] BERRY_STOPPED", "log [BBE] INCOMING_NOT_READY", "return 0");
 }
 static void t_positional_ignores_dash_options(void)
@@ -436,25 +436,25 @@ static void t_positional_ignores_dash_options(void)
 static void t_self_test(void)
 {
     go("ims_manager", "--self-test", END);
-    EXPECT_EVENTS(OPEN_FD, "self_test", "voice_flag_self_test", "return 0");
+    EXPECT_EVENTS(OPEN_FD, "daemon_self_test_ims_status", "daemon_self_test_voice_flag_and_routes", "return 0");
 }
 static void t_self_test_voice_fails(void)
 {
     g_voice_self_test_ret = 3;
     go("ims_manager", "--self-test", END);
-    EXPECT_EVENTS(OPEN_FD, "self_test", "voice_flag_self_test", "return 1");
+    EXPECT_EVENTS(OPEN_FD, "daemon_self_test_ims_status", "daemon_self_test_voice_flag_and_routes", "return 1");
 }
 static void t_self_test_first_fails(void)
 {
     g_self_test_ret = 4;
     go("ims_manager", "--self-test", END);
-    EXPECT_EVENTS(OPEN_FD, "self_test", "return 1");
+    EXPECT_EVENTS(OPEN_FD, "daemon_self_test_ims_status", "return 1");
 }
 static void t_berry_check(void)
 {
     g_berry_check_ret = 3;
     go("ims_manager", "--berry-check", END);
-    EXPECT_EVENTS(OPEN_FD, "run_berry_check", "return 3");
+    EXPECT_EVENTS(OPEN_FD, "daemon_indicator_check", "return 3");
 }
 static void t_stats(void)
 {
@@ -548,7 +548,7 @@ static void t_check_probe_table(void)
     g_incoming[0] = t[i].incoming;
     go("ims_manager", "-a", is_check ? "check" : "probe", END);
     if (is_check)
-        EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "ready_check", "log [BBE] SIM_LTE_OK", t[i].l1, t[i].l2, t[i].l3, "return 0");
+        EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "daemon_ready_check", "log [BBE] SIM_LTE_OK", t[i].l1, t[i].l2, t[i].l3, "return 0");
     else
         EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", t[i].l1, t[i].l2, t[i].l3, "return 0");
 }
@@ -562,7 +562,7 @@ static void t_check_berry_pid_negative(void)
 static void t_check_uppercase(void)
 {
     go("ims_manager", "-a", "CHECK", END);
-    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
+    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "daemon_ready_check", "log [BBE] SIM_LTE_OK", "log [BBE] NOT_CONNECTED",
                   "log [BBE] BERRY_STOPPED", "log [BBE] INCOMING_NOT_READY", "return 0");
 }
 
@@ -598,7 +598,7 @@ static void t_real_gid_before_provision(void)
     g_gid = 32;
     g_egid = 0;
     go("ims_manager", "-a", "provision", END);
-    EXPECT_EVENTS(PRE, "setregid 0 0", "log [BBE] REAL_GID: 32 to 0 ok", "refresh_carrier_db 1", "return 0");
+    EXPECT_EVENTS(PRE, "setregid 0 0", "log [BBE] REAL_GID: 32 to 0 ok", "carrier_publish_refresh_list 1", "return 0");
 }
 
 /* ====================================================================================== */
@@ -611,7 +611,7 @@ static void t_provision(void)
     static const char *const line[] = {"return 0", "return 0", "return 1"};
     g_refresh_ret = ret[g_case];
     CHECK_INT("exit code", go("ims_manager", "-a", "provision", END), want[g_case]);
-    EXPECT_EVENTS(PRE, "refresh_carrier_db 1", line[g_case]);
+    EXPECT_EVENTS(PRE, "carrier_publish_refresh_list 1", line[g_case]);
 }
 
 /* ====================================================================================== */
@@ -639,7 +639,7 @@ static void flags_only(void (*hook)(void), int usr1, int hup, int stop)
     CHECK_INT("g_reset_stats_requested", g_reset_stats_requested, usr1);
     CHECK_INT("g_restart_requested", g_restart_requested, hup);
     CHECK_INT("g_stop_requested", g_stop_requested, stop);
-    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "ready_check", "log [BBE] SIM_LTE_OK", CHECK_TAIL);
+    EXPECT_EVENTS(PRE, "log [BBE] COMPATIBLE", "daemon_ready_check", "log [BBE] SIM_LTE_OK", CHECK_TAIL);
 }
 static void t_sigusr1(void) { flags_only(raise_usr1, 1, 0, 0); }
 static void t_sighup(void) { flags_only(raise_hup, 0, 1, 0); }
@@ -649,7 +649,7 @@ static void stop_line(int sig, const char *want_sig)
 {
     char line[200];
     g_nev = 0;
-    log_stop_sender();
+    daemon_log_stop_sender();
     snprintf(line, sizeof(line), "log [BBE] STOP_SIGNAL: sig=%s from pid=%d exe=fake-exe", want_sig, (int)getpid());
     EXPECT_EVENTS(line);
     CHECK_INT("sender pid read in the handler", g_sender_pid, getpid());
@@ -679,7 +679,7 @@ static void t_first_stop_signal_kept(void)
 }
 static void t_stop_line_before_any_signal(void)
 {
-    log_stop_sender();
+    daemon_log_stop_sender();
     EXPECT_EVENTS("log [BBE] STOP_SIGNAL: sig=0 from pid=0 exe=");
 }
 
@@ -692,8 +692,8 @@ static void t_voice_off_by_user(void)
     g_selection = DIAL_SELECT_OFF;
     g_run_ret = 9;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "write_dca_configs",
-                  "push_dca_configs", "apply_carrier_xml", APPEND, "stop_ims", "start_lte_monitor", "run_until_stopped 0",
+    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 9");
 }
 static void t_voice_off_all_formats_refused(void)
@@ -701,8 +701,8 @@ static void t_voice_off_all_formats_refused(void)
     g_voice_off = 1;
     g_selection = DIAL_SELECT_AUTO;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: network refused every dial format; calls use 3G or 2G", "write_dca_configs",
-                  "push_dca_configs", "apply_carrier_xml", APPEND, "stop_ims", "start_lte_monitor", "run_until_stopped 0",
+    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: network refused every dial format; calls use 3G or 2G", "ims_dca_write",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 0");
 }
 static void t_voice_off_manual_selection_is_refused_text(void)
@@ -718,9 +718,9 @@ static void t_voice_off_push_fails(void)
     g_selection = DIAL_SELECT_OFF;
     g_push_ret = -1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "write_dca_configs",
-                  "push_dca_configs", "log [BBE] DCA_FAILED: VoLTE off", "apply_carrier_xml", APPEND, "stop_ims",
-                  "start_lte_monitor", "run_until_stopped 0", "return 0");
+    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
+                  "ims_dca_push", "log [BBE] DCA_FAILED: VoLTE off", "carrier_publish_apply", APPEND, "ims_service_stop",
+                  "daemon_monitor_start", "daemon_monitor_run_until_stopped 0", "return 0");
 }
 static void t_voice_off_wins_over_connected(void)
 {
@@ -729,8 +729,8 @@ static void t_voice_off_wins_over_connected(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "write_dca_configs",
-                  "push_dca_configs", "apply_carrier_xml", APPEND, "stop_ims", "start_lte_monitor", "run_until_stopped 0",
+    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 0");
 }
 static void t_voice_off_with_wifi_calling_skips_wifi_steps(void)
@@ -739,8 +739,8 @@ static void t_voice_off_with_wifi_calling_skips_wifi_steps(void)
     g_selection = DIAL_SELECT_OFF;
     g_wfc_written = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "write_dca_configs",
-                  "push_dca_configs", "apply_carrier_xml", APPEND, "stop_ims", "start_lte_monitor", "run_until_stopped 0",
+    EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 0");
 }
 
@@ -750,8 +750,8 @@ static void t_already_connected(void)
     g_incoming[0] = 1;
     g_run_ret = 9;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, "apply_carrier_xml", "start_berry", "start_lte_monitor", "log [BBE] ALREADY_CONNECTED",
-                  "run_until_stopped 1", "return 9");
+    EXPECT_EVENTS(EN_PRE, "carrier_publish_apply", "daemon_indicator_start", "daemon_monitor_start", "log [BBE] ALREADY_CONNECTED",
+                  "daemon_monitor_run_until_stopped 1", "return 9");
 }
 static void t_already_connected_positional(void)
 {
@@ -793,7 +793,7 @@ static void t_already_connected_wifi_calling_untouched(void)
 }
 
 #define NORMAL_OK_TAIL                                                                                      \
-    "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected", "exit_if_stopped", \
+    "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", \
     "log [BBE] CONNECTED", MONITOR_END
 static void t_already_connected_with_refresh_short(void)
 {
@@ -848,8 +848,8 @@ static void t_normal_connects_first_time(void)
     g_incoming[1] = g_incoming[2] = 1;
     g_run_ret = 9;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] CONNECTED", "start_lte_monitor", "run_until_stopped 1", "return 9");
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "daemon_monitor_start", "daemon_monitor_run_until_stopped 1", "return 9");
 }
 static void t_normal_incoming_retry_succeeds(void)
 {
@@ -857,17 +857,17 @@ static void t_normal_incoming_retry_succeeds(void)
     g_incoming[0] = g_incoming[1] = 0;
     g_incoming[2] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] INCOMING_RETRY", "stop_ims", "apply_volte_provisioning", "start_ims",
-                  "wait_connected", "exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop", "ims_service_allow_provisioning", "ims_service_start",
+                  "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
 }
 static void t_normal_incoming_retry_still_not_ready(void)
 {
     g_xml_exists = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] INCOMING_RETRY", "stop_ims", "apply_volte_provisioning", "start_ims",
-                  "wait_connected", "exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop", "ims_service_allow_provisioning", "ims_service_start",
+                  "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 static void t_normal_incoming_retry_loses_connection(void)
 {
@@ -875,35 +875,35 @@ static void t_normal_incoming_retry_loses_connection(void)
     g_wc[0] = 1;
     g_wc[1] = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] INCOMING_RETRY", "stop_ims", "apply_volte_provisioning", "start_ims",
-                  "wait_connected", "exit_if_stopped", "log [BBE] NOT_CONNECTED: monitor will retry", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop", "ims_service_allow_provisioning", "ims_service_start",
+                  "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] NOT_CONNECTED: monitor will retry", MONITOR_END);
 }
 static void t_normal_no_imsconfig_no_retry(void)
 {
     g_xml_exists = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 static void t_normal_never_connects(void)
 {
     g_xml_exists = 1; /* a retry needs a first connection: none here */
     g_wc[0] = g_wc[1] = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] NOT_CONNECTED: monitor will retry", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] NOT_CONNECTED: monitor will retry", MONITOR_END);
 }
 
-/* Normal path, Wi-Fi calling on: written by write_dca_configs() */
+/* Normal path, Wi-Fi calling on: written by ims_dca_write() */
 static void t_wifi_calling_on(void)
 {
     g_wfc_written = 1;
     g_incoming[0] = 0;
     g_incoming[1] = g_incoming[2] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "alias_repair", "stop_ims", "start_ims", "sleep 3", "apply_carrier_xml", APPEND,
-                  "start_berry", "wait_connected", "exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_alias_repair", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_apply", APPEND,
+                  "daemon_indicator_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
 }
 static void t_wifi_calling_on_retry(void)
 {
@@ -911,9 +911,9 @@ static void t_wifi_calling_on_retry(void)
     g_xml_exists = 1;
     g_incoming[0] = g_incoming[1] = g_incoming[2] = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "alias_repair", "stop_ims", "start_ims", "sleep 3", "apply_carrier_xml", APPEND,
-                  "start_berry", "wait_connected", "exit_if_stopped", "log [BBE] INCOMING_RETRY", "stop_ims",
-                  "apply_volte_provisioning", "start_ims", "wait_connected", "exit_if_stopped", "log [BBE] CONNECTED",
+    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_alias_repair", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_apply", APPEND,
+                  "daemon_indicator_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop",
+                  "ims_service_allow_provisioning", "ims_service_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED",
                   "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 static void t_wifi_calling_on_xml_not_found(void)
@@ -921,18 +921,18 @@ static void t_wifi_calling_on_xml_not_found(void)
     g_wfc_written = 1;
     g_axml_ret = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "alias_repair", "stop_ims", "start_ims", "sleep 3", "apply_carrier_xml",
-                  "log [BBE] CARRIER_XML_NOT_FOUND: mcc=262 mnc=01", APPEND, "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_alias_repair", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_apply",
+                  "log [BBE] CARRIER_XML_NOT_FOUND: mcc=262 mnc=01", APPEND, "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 static void t_wifi_calling_stale_flag_is_rewritten(void)
 {
-    /* g_wifi_calling is what write_dca_configs() left, even if it was 1 before */
+    /* g_wifi_calling is what ims_dca_write() left, even if it was 1 before */
     g_wifi_calling = 1;
     g_wfc_written = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", APPEND, "stop_ims", "start_ims", "start_berry", "wait_connected",
-                  "exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 
 static void t_push_fails_on_normal_path(void)
@@ -947,8 +947,8 @@ static void t_apply_carrier_xml_zero(void)
     g_incoming[0] = 0;
     g_incoming[1] = g_incoming[2] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "apply_carrier_xml", "log [BBE] CARRIER_XML_NOT_FOUND: mcc=262 mnc=01", APPEND, "stop_ims",
-                  "start_ims", "start_berry", "wait_connected", "exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
+    EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", "log [BBE] CARRIER_XML_NOT_FOUND: mcc=262 mnc=01", APPEND, "ims_service_stop",
+                  "ims_service_start", "daemon_indicator_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
 }
 static void t_apply_carrier_xml_zero_other_carrier(void)
 {
@@ -974,9 +974,9 @@ static void t_enable_environment(void)
 static void t_enable_registers_idle_hook(void)
 {
     go("ims_manager", "-a", "enable", END);
-    CHECK_INT("registered", g_idle_hook == volte_settings_poll_busy, 1);
+    CHECK_INT("registered", g_idle_hook == app_requests_poll_busy, 1);
     CHECK_INT("registered before the first step", g_idle_hook_at >= 0 && g_idle_hook_at < g_nev, 1);
-    CHECK_STR("first step after it", g_ev[g_idle_hook_at], "link_carrier_db");
+    CHECK_STR("first step after it", g_ev[g_idle_hook_at], "carrier_publish_link_list");
 }
 
 /* Becoming its own application (enable only) */
@@ -986,8 +986,8 @@ static void t_appid_boot(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "link_carrier_db", "wait_until_ready", "refresh_carrier_db 0", "provider_enable",
-                  "volte_settings_init", ALREADY);
+    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
+                  "app_requests_init", ALREADY);
 }
 static void t_appid_own_pid(void)
 {
@@ -1020,8 +1020,8 @@ static void t_appid_other_spawn_fails(void)
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "spawnattr_setxflags NEWAPP|SETSID|NOZOMBIE",
                   "spawn ims_manager [ims_manager][-a][enable] env=inherit", "spawnattr_destroy",
-                  "log [BBE] NEWAPP_FAILED: No such file or directory", "link_carrier_db", "wait_until_ready",
-                  "refresh_carrier_db 0", "provider_enable", "volte_settings_init", ALREADY);
+                  "log [BBE] NEWAPP_FAILED: No such file or directory", "carrier_publish_link_list", "daemon_ready_wait",
+                  "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_other_setxflags_fails(void)
 {
@@ -1031,8 +1031,8 @@ static void t_appid_other_setxflags_fails(void)
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "spawnattr_setxflags NEWAPP|SETSID|NOZOMBIE", "spawnattr_destroy",
-                  "log [BBE] NEWAPP_FAILED: Invalid argument", "link_carrier_db", "wait_until_ready", "refresh_carrier_db 0",
-                  "provider_enable", "volte_settings_init", ALREADY);
+                  "log [BBE] NEWAPP_FAILED: Invalid argument", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0",
+                  "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_other_attr_init_fails(void)
 {
@@ -1041,8 +1041,8 @@ static void t_appid_other_attr_init_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "link_carrier_db", "wait_until_ready", "refresh_carrier_db 0",
-                  "provider_enable", "volte_settings_init", ALREADY);
+    EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0",
+                  "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_proc_open_fails(void)
 {
@@ -1051,7 +1051,7 @@ static void t_appid_proc_open_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "link_carrier_db", "wait_until_ready", "refresh_carrier_db 0", "provider_enable", "volte_settings_init",
+    EXPECT_EVENTS(PRE, "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init",
                   ALREADY);
 }
 static void t_appid_devctl_fails(void)
@@ -1061,14 +1061,14 @@ static void t_appid_devctl_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "link_carrier_db", "wait_until_ready", "refresh_carrier_db 0", "provider_enable",
-                  "volte_settings_init", ALREADY);
+    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
+                  "app_requests_init", ALREADY);
 }
 static void t_appid_not_checked_for_check_probe_provision(void)
 {
     g_appid = 12;
     go("ims_manager", "-a", "provision", END);
-    EXPECT_EVENTS(PRE, "refresh_carrier_db 1", "return 0");
+    EXPECT_EVENTS(PRE, "carrier_publish_refresh_list 1", "return 0");
 }
 
 int main(void)

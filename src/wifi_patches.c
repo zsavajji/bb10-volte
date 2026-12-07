@@ -140,12 +140,12 @@ static const patch_t epdg_adapter_patches[] = {
 #define EPDG_ADAPTER_SYSTEM "/base/usr/lib/libvpn_adapter_epdg.so.1"
 #define EPDG_ADAPTER_DEBUG "/usr/lib/libvpn_adapter_epdg_g.so"
 
-int epdg_adapter_link(void)
+int wifi_patches_link_epdg_adapter(void)
 {
     char path[PATH_BUF];
 
     snprintf(path, sizeof(path), "%s/libvpn_adapter_epdg_g.so", g_init_path);
-    if (!write_trusted_copy(EPDG_ADAPTER_SYSTEM, EPDG_ADAPTER_SIZE, epdg_adapter_patches,
+    if (!platform_patch_trusted_copy(EPDG_ADAPTER_SYSTEM, EPDG_ADAPTER_SIZE, epdg_adapter_patches,
                             sizeof(epdg_adapter_patches) / sizeof(epdg_adapter_patches[0]), path, "EPDG_ADAPTER"))
         return 0;
     unlink(EPDG_ADAPTER_DEBUG);
@@ -180,12 +180,12 @@ static const patch_t vpn_pps_patches[] = {
     {0x414ba, 2, {0x83, 0xb1}, {0x10, 0xe0}, PATCH_ALWAYS},
 };
 
-const char *vpn_pps_binary(void)
+const char *wifi_patches_vpn_pps_binary(void)
 {
     static char path[PATH_BUF];
 
     snprintf(path, sizeof(path), "%s/vpn_pps", g_init_path);
-    if (!write_trusted_copy(VPN_PPS_SYSTEM, VPN_PPS_SIZE, vpn_pps_patches,
+    if (!platform_patch_trusted_copy(VPN_PPS_SYSTEM, VPN_PPS_SIZE, vpn_pps_patches,
                             sizeof(vpn_pps_patches) / sizeof(vpn_pps_patches[0]), path, "VPN_PPS_BIN"))
         return VPN_PPS_SYSTEM;
     return path;

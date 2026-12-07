@@ -24,7 +24,7 @@ static int take_address(char *field)
 
 /* ims_rrm's failed route command prints "add host <host>: gateway <gateway>: Permission denied".
    Mobily gives IPv6 P-CSCFs. */
-int parse_route_failure(const char *line, char *host, char *gateway)
+int ims_routes_parse_failure(const char *line, char *host, char *gateway)
 {
     int end = 0;
     if (sscanf(line, "add host %63s gateway %63s Permission denied%n", host, gateway, &end) != 2 || end == 0)
@@ -90,13 +90,13 @@ static int address_is_local(const char *address)
 /* --- PDN gateway log --- */
 
 /* Only the /48: it identifies the operator's gateway pool, not the user. Never log more. */
-void format_prefix48(const unsigned char addr[16], char *out, size_t size)
+void ims_routes_format_prefix48(const unsigned char addr[16], char *out, size_t size)
 {
     snprintf(out, size, "%x:%x:%x", addr[0] << 8 | addr[1], addr[2] << 8 | addr[3], addr[4] << 8 | addr[5]);
 }
 
 /* Logs which gateway each cellular PDN (msm*) landed on, when that changes. */
-void log_pdn_prefixes(void)
+void ims_routes_log_pdn_prefixes(void)
 {
     static char last[256] = "";
     char now[256] = "";
@@ -116,7 +116,7 @@ void log_pdn_prefixes(void)
 
         char prefix[16];
         size_t len = strlen(now);
-        format_prefix48(a, prefix, sizeof(prefix));
+        ims_routes_format_prefix48(a, prefix, sizeof(prefix));
         snprintf(now + len, sizeof(now) - len, "%s%s=%s", len ? " " : "", ifa->ifa_name, prefix);
     }
     freeifaddrs(list);
@@ -131,10 +131,10 @@ void log_pdn_prefixes(void)
 }
 
 /* These static routes outlive an IP change, such as airplane mode. ims_rrm reports its
- * routes just before it registers, too late for add_missing_ims_routes() to save that
+ * routes just before it registers, too late for ims_routes_add_missing() to save that
  * REGISTER, and it doesn't retry the send. So clear them once their address is gone.
  * Only then: ims_rrm may not report them again while its address is unchanged. */
-void delete_stale_ims_routes(void)
+void ims_routes_delete_stale(void)
 {
     char path[512];
     char route_log[512];
@@ -156,7 +156,7 @@ void delete_stale_ims_routes(void)
         char host[64];
         char gateway[64];
 
-        if (!parse_route_failure(line, host, gateway))
+        if (!ims_routes_parse_failure(line, host, gateway))
             continue;
 
         if (run_route("delete", host, NULL, route_log) == 0)
@@ -166,21 +166,21 @@ void delete_stale_ims_routes(void)
     fclose(f);
 }
 
-void add_missing_ims_routes(void)
+void ims_routes_add_missing(void)
 {
     static long offset = 0;
     char path[512];
     char line[256];
 
-    log_pdn_prefixes();
-    delete_stale_ims_routes();
+    ims_routes_log_pdn_prefixes();
+    ims_routes_delete_stale();
 
     snprintf(path, sizeof(path), "%s/ims-start.log", RUN_PATH);
     FILE *f = fopen(path, "r");
     if (!f)
         return;
 
-    /* start_ims() truncates the log. */
+    /* ims_service_start() truncates the log. */
     fseek(f, 0, SEEK_END);
     if (ftell(f) < offset)
         offset = 0;
@@ -191,7 +191,7 @@ void add_missing_ims_routes(void)
         char host[64];
         char gateway[64];
 
-        if (!parse_route_failure(line, host, gateway))
+        if (!ims_routes_parse_failure(line, host, gateway))
             continue;
 
         char route_log[512];

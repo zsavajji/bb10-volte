@@ -62,13 +62,13 @@ static void read_apns(char *ims, char *internet, size_t len)
     snprintf(path, sizeof(path), CARRIER_CONFIG_DIR "/%d.xml", g_dial.carrier_id);
     if (read_file(path, xml, 64 * 1024) >= 0)
     {
-        volte_settings_parse_apn(xml, "ims", ims, len);
-        volte_settings_parse_apn(xml, "internet", internet, len);
+        app_parse_apn(xml, "ims", ims, len);
+        app_parse_apn(xml, "internet", internet, len);
     }
     free(xml);
 }
 
-void write_status(const char *state, const char *message)
+void app_status_write(const char *state, const char *message)
 {
     char buf[4096];
     char knobs[128];
@@ -97,7 +97,7 @@ void write_status(const char *state, const char *message)
         used += (size_t)n;
     }
     read_apns(ims_apn, internet_apn, sizeof(ims_apn));
-    mobile_dns_status(dns_mode, sizeof(dns_mode), dns_servers, sizeof(dns_servers), dns_active,
+    data_dns_status(dns_mode, sizeof(dns_mode), dns_servers, sizeof(dns_servers), dns_active,
                       sizeof(dns_active));
     snprintf(buf, sizeof(buf),
              "request=%s\n"
@@ -131,9 +131,9 @@ void write_status(const char *state, const char *message)
              g_dial.call.result, g_dial.call.uri, g_debug_state, g_debug_file, g_message,
              dial_selection_name(g_dial.selection), dial_auto_state_name(g_dial.auto_state),
              g_dial.auto_note, knobs, dns_mode, dns_servers, dns_active,
-             carrier_db_present() ? "ok" : "missing",
-             pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON") ? "on" : "off",
-             ims_connected_pps() ? "connected" : "disconnected",
+             carrier_publish_list_present() ? "ok" : "missing",
+             pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON") ? "on" : "off",
+             ims_status_registered() ? "connected" : "disconnected",
              find_pid_by_name("ims_rrm", 0) > 0 ? "running" : "stopped",
              g_sim.mcc, g_sim.mnc, ims_apn, internet_apn, (long)time(NULL));
     write_file_replace(STATUS_PATH, buf, 0644); /* the app only reads it */

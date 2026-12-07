@@ -3,10 +3,10 @@
 
 #include <stddef.h>
 
-int parse_route_failure(const char *line, char *host, char *gateway);
-void delete_stale_ims_routes(void);
-void add_missing_ims_routes(void);
-void format_prefix48(const unsigned char addr[16], char *out, size_t size);
-void log_pdn_prefixes(void);
+int ims_routes_parse_failure(const char *line, char *host, char *gateway);
+void ims_routes_delete_stale(void);
+void ims_routes_add_missing(void);
+void ims_routes_format_prefix48(const unsigned char addr[16], char *out, size_t size);
+void ims_routes_log_pdn_prefixes(void);
 
 #endif /* IMS_ROUTES_H */

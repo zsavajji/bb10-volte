@@ -46,22 +46,22 @@ static void idle(void)
         g_idle_hook();
 }
 
-int wait_connected(void)
+int ims_registration_wait(void)
 {
     for (int i = 0; i < REGISTER_WAIT_SEC / 2; i++)
     {
-        add_missing_ims_routes();
+        ims_routes_add_missing();
         /* The monitor thread sits in this wait while IMS retries, which is exactly when mobile
            data has been detached and these two need to run. */
-        mobile_dns_check();
+        data_dns_check();
         data_reattach_check();
-        if (ims_connected_pps())
+        if (ims_status_registered())
             return 1;
         if (g_stop_requested)
             return 0;
         idle();
         /* The app asked for a restart, or VoLTE off: this wait is moot. */
-        if (volte_settings_voice_off() || g_restart_requested)
+        if (dial_state_voice_off() || g_restart_requested)
             return 0;
         if (i % 5 == 0)
         {
@@ -89,10 +89,10 @@ static void reset_radio_if_stalled(void)
     time_t now = monotonic_sec();
 
     if (g_radio_reset_spent ||
-        pps_check_attribute_contains(PPS_RADIO_PATH, "power_status", "OFF") ||
-        !pps_check_attribute_contains(PPS_RADIO_PATH, "network_technology", "lte") ||
-        !pps_check_attribute_contains(PPS_IMS, "status", "idle") ||
-        !pps_check_attribute_contains("/pps/services/phone/public/status", "phone_state", "idle") ||
+        pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF") ||
+        !pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte") ||
+        !pps_attr_contains(PPS_IMS, "status", "idle") ||
+        !pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle") ||
         (last_reset != 0 && now - last_reset < RADIO_RESET_MIN_INTERVAL_SEC))
     {
         return;
@@ -101,31 +101,31 @@ static void reset_radio_if_stalled(void)
     last_reset = now;
     g_radio_reset_spent = 1;
     log_msg("[BBE] RADIO_RESET: IMS connection stalled");
-    set_radio_power("OFF");
+    radio_power_set("OFF");
     /* An ON sent during shutdown is lost, which leaves the phone with no mobile network.
        Shutdown has taken over 6 s. */
-    for (int i = 0; i < 30 && !pps_check_attribute_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
+    for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
         sleep(1);
-    set_radio_power("ON");
+    radio_power_set("ON");
 
     /* ims_rrm registers by itself once the radio is back. network_technology can't show
        that: it may still read "lte" from before the reset. */
-    for (int i = 0; i < 30 && g_lte_monitor_running && !ims_connected_pps(); i++)
+    for (int i = 0; i < 30 && g_lte_monitor_running && !ims_status_registered(); i++)
         sleep(2);
 }
 
-void ims_reconnect_reset_radio_budget(void)
+void ims_registration_reset_radio_budget(void)
 {
     g_radio_reset_spent = 0;
 }
 
-int reconnect_ims_with_backoff(void)
+int ims_registration_reconnect(void)
 {
     int attempt = 1;
     int backoff = INITIAL_BACKOFF_SEC;
 
     /* VoLTE is off on this network: IMS stays stopped so calls use 3G or 2G. */
-    if (volte_settings_voice_off())
+    if (dial_state_voice_off())
     {
         LOG_VERBOSE("IMS reconnect skipped: VoLTE is off");
         return 0;
@@ -134,19 +134,19 @@ int reconnect_ims_with_backoff(void)
     while (g_lte_monitor_running && attempt <= MAX_RETRY_ATTEMPTS)
     {
         /* The settings app can turn VoLTE off or restart the daemon while this runs
-           (volte_settings_poll_busy). */
-        if (volte_settings_voice_off() || g_restart_requested || g_stop_requested)
+           (app_requests_poll_busy). */
+        if (dial_state_voice_off() || g_restart_requested || g_stop_requested)
             return 0;
 
-        system_state_t check_st = get_current_system_state();
-        if (!is_state_ready(&check_st))
+        radio_state_t check_st = radio_state_read();
+        if (!radio_state_ready(&check_st))
         {
             LOG_VERBOSE("Aborting IMS reconnect sequence: system state lost during retry");
             return 0;
         }
 
         /* A radio reset or ims_rrm itself may have registered since the last attempt. */
-        if (attempt > 1 && find_pid_by_name("ims_rrm", 0) > 0 && ims_connected_pps())
+        if (attempt > 1 && find_pid_by_name("ims_rrm", 0) > 0 && ims_status_registered())
         {
             log_msg("[BBE] CONNECTED");
             return 1;
@@ -155,26 +155,26 @@ int reconnect_ims_with_backoff(void)
         LOG_VERBOSE("Attempting IMS reconnect (Attempt %d/%d)...", attempt, MAX_RETRY_ATTEMPTS);
         log_msg("[BBE] RECONNECT_ATTEMPT:%d", attempt);
 
-        stop_ims();
+        ims_service_stop();
         /* A stop that arrived while ims_rrm was stopping (start.sh during an update, a shutdown)
            must not start an ims_rrm that the next daemon then has to kill. */
         if (g_stop_requested)
             return 0;
-        apply_volte_provisioning();
-        delete_stale_ims_routes();
-        start_ims();
+        ims_service_allow_provisioning();
+        ims_routes_delete_stale();
+        ims_service_start();
 
-        if (wait_connected())
+        if (ims_registration_wait())
         {
             log_msg("[BBE] CONNECTED");
             LOG_VERBOSE("IMS successfully connected on attempt %d", attempt);
             return 1;
         }
 
-        /* wait_connected() ended early for one of these, which says nothing about a stalled
+        /* ims_registration_wait() ended early for one of these, which says nothing about a stalled
            connection, so the radio must not be power-cycled (a daemon killed between radio OFF
            and ON would leave the phone with no network). */
-        if (g_stop_requested || g_restart_requested || volte_settings_voice_off())
+        if (g_stop_requested || g_restart_requested || dial_state_voice_off())
             return 0;
 
         reset_radio_if_stalled();
@@ -209,24 +209,24 @@ int reconnect_ims_with_backoff(void)
  * and restarting IMS would only drop a working registration. */
 static int ims_healthy(void)
 {
-    return find_pid_by_name("ims_rrm", 0) > 0 && ims_connected_pps();
+    return find_pid_by_name("ims_rrm", 0) > 0 && ims_status_registered();
 }
 
 /* LTE, SIM and data can all stay up while IMS dies or loses registration. */
-void check_ims_health(int *was_ready)
+void ims_registration_check_health(int *was_ready)
 {
     static time_t last_check = 0;
     static time_t down_since = 0;
     static int retry_wait = IMS_DOWN_GRACE_SEC;
     static time_t last_alias_check = 0;
 
-    log_pdn_prefixes();
+    ims_routes_log_pdn_prefixes();
 
     /* IMS is left stopped on purpose, so there is no failure to count or retry. */
-    if (volte_settings_voice_off())
+    if (dial_state_voice_off())
         return;
 
-    if (!is_state_ready(&g_current_state))
+    if (!radio_state_ready(&g_radio_state))
     {
         down_since = 0; /* The state-change path owns IMS while conditions are lost. */
         retry_wait = IMS_DOWN_GRACE_SEC;
@@ -264,13 +264,13 @@ void check_ims_health(int *was_ready)
         if (now - last_alias_check >= ALIAS_CHECK_INTERVAL_SEC)
         {
             last_alias_check = now;
-            if (alias_repair() > 0)
+            if (wifi_alias_repair() > 0)
             {
                 log_msg("[BBE] WIFI_CALLING_RESTART: interworking alias repaired");
-                stop_ims();
-                start_ims();
+                ims_service_stop();
+                ims_service_start();
                 sleep(3);
-                reload_carrier_xml();
+                carrier_publish_reload();
             }
         }
     }
@@ -286,7 +286,7 @@ void check_ims_health(int *was_ready)
             stats_on_drop();
         }
 
-        if (reconnect_ims_with_backoff())
+        if (ims_registration_reconnect())
         {
             stats_on_success();
             *was_ready = 1;

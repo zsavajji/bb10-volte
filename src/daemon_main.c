@@ -56,7 +56,7 @@ static void signal_handler(int sig, siginfo_t *info, void *context)
     g_stop_requested = 1;
 }
 
-void log_stop_sender(void)
+void daemon_log_stop_sender(void)
 {
     log_msg("[BBE] STOP_SIGNAL: sig=%d from pid=%d exe=%s", (int)g_stop_signal, (int)g_stop_sender, g_stop_sender_exe);
 }
@@ -79,7 +79,7 @@ static void print_usage(const char *prog_name)
 /* A running daemon owns the counters and would overwrite a reset done here. */
 static void reset_stats_cli(void)
 {
-    int daemon_pid = berry_daemon_pid();
+    int daemon_pid = daemon_indicator_pid();
     if (daemon_pid > 0 && kill(daemon_pid, SIGUSR1) == 0)
     {
         printf("[BBE] Statistics reset requested from daemon PID %d.\n", daemon_pid);
@@ -190,9 +190,9 @@ int main(int argc, char *argv[])
                 g_verbose = 1;
                 break;
             case 1001:
-                return self_test() || voice_flag_self_test();
+                return daemon_self_test_ims_status() || daemon_self_test_voice_flag_and_routes();
             case 1002:
-                return run_berry_check();
+                return daemon_indicator_check();
             case 1003:
                 stats_print_cli();
                 return 0;
@@ -231,18 +231,18 @@ int main(int argc, char *argv[])
         log_msg("[BBE] COMPATIBLE");
         if (strcasecmp(action, "check") == 0)
         {
-            ready_check();
+            daemon_ready_check();
             log_msg("[BBE] SIM_LTE_OK");
         }
-        log_msg("[BBE] %s", ims_connected_pps() ? "CONNECTED" : "NOT_CONNECTED");
-        log_msg("[BBE] %s", berry_daemon_pid() > 0 ? "BERRY_RUNNING" : "BERRY_STOPPED");
-        log_msg("[BBE] %s", incoming_ready_pps() ? "INCOMING_READY" : "INCOMING_NOT_READY");
+        log_msg("[BBE] %s", ims_status_registered() ? "CONNECTED" : "NOT_CONNECTED");
+        log_msg("[BBE] %s", daemon_indicator_pid() > 0 ? "BERRY_RUNNING" : "BERRY_STOPPED");
+        log_msg("[BBE] %s", ims_status_incoming_ready() ? "INCOMING_READY" : "INCOMING_NOT_READY");
         return 0;
     }
 
     if (strcasecmp(action, "provision") == 0)
     {
-        return refresh_carrier_db(1) >= 0 ? 0 : 1;
+        return carrier_publish_refresh_list(1) >= 0 ? 0 : 1;
     }
 
     if (strcasecmp(action, "enable") != 0)

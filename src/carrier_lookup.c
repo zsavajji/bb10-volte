@@ -121,7 +121,7 @@ static void sax_end_element_cb(void *ctx, const xmlChar *name)
  * Public API Implementation
  * ------------------------------------------------------------------------- */
 
-int ims_find_carrier_id(const char *ids_path, const char *mcc, const char *mnc, const char *gid1)
+int carrier_lookup_find_id(const char *ids_path, const char *mcc, const char *mnc, const char *gid1)
 {
     if (!mcc || !mnc || mcc[0] == '\0' || mnc[0] == '\0')
         return -1;
@@ -151,7 +151,7 @@ int ims_find_carrier_id(const char *ids_path, const char *mcc, const char *mnc, 
     return ctx.network_carrier_id > 0 ? ctx.network_carrier_id : -1;
 }
 
-int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
+int carrier_lookup_id(const char *mcc, const char *mnc, const char *gid1)
 {
-    return ims_find_carrier_id(CARRIER_IDS_PATH, mcc, mnc, gid1);
+    return carrier_lookup_find_id(CARRIER_IDS_PATH, mcc, mnc, gid1);
 }

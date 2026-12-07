@@ -88,7 +88,7 @@ static int all_digits(const char *s)
 }
 
 /* Rows limited by IMSI range or ICCID don't stand for the whole network, so they don't count. */
-int load_stock_rows(const char *stock_path, row_list_t *rows)
+int carrier_list_load_stock_rows(const char *stock_path, row_list_t *rows)
 {
     xmlDocPtr doc = xmlReadFile(stock_path, NULL, XML_PARSE_NONET | XML_PARSE_NOBLANKS);
     if (!doc)
@@ -206,7 +206,7 @@ static void add_tuple_rows(FILE *f, row_list_t *rows, row_list_t *aosp, const db
  * rows: one also limited by SPN or IMSI prefix describes a virtual operator, and a plain row
  * for it would capture every SIM on the host network.
  */
-int append_aosp_rows(FILE *f, const char *textpb, row_list_t *rows, row_list_t *aosp)
+int carrier_list_append_aosp_rows(FILE *f, const char *textpb, row_list_t *rows, row_list_t *aosp)
 {
     static char tuples[MAX_TUPLES][8];
     static char gids[MAX_GIDS][GID_SIZE];

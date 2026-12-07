@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-int self_test(void)
+int daemon_self_test_ims_status(void)
 {
     const struct
     {
@@ -25,7 +25,7 @@ int self_test(void)
     {
         char buf[1024];
         snprintf(buf, sizeof(buf), "%s", cases[i].pps);
-        int active = parse_ims_pps_buffer(buf);
+        int active = ims_status_parse(buf);
 
         if (active != cases[i].want)
         {
@@ -38,7 +38,7 @@ int self_test(void)
     return 0;
 }
 
-int voice_flag_self_test(void)
+int daemon_self_test_voice_flag_and_routes(void)
 {
     const struct
     {
@@ -54,7 +54,7 @@ int voice_flag_self_test(void)
 
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
     {
-        if (next_network_service(cases[i].service, cases[i].ims_up) != cases[i].want)
+        if (radio_voice_flag_next(cases[i].service, cases[i].ims_up) != cases[i].want)
         {
             fprintf(stderr, "[BBE] voice flag self-test %zu failed\n", i);
             return 1;
@@ -65,11 +65,11 @@ int voice_flag_self_test(void)
 
     char host[64];
     char gateway[64];
-    if (!parse_route_failure("add host 192.0.2.1: gateway 198.51.100.1: Permission denied\n", host, gateway) ||
+    if (!ims_routes_parse_failure("add host 192.0.2.1: gateway 198.51.100.1: Permission denied\n", host, gateway) ||
         strcmp(host, "192.0.2.1") != 0 || strcmp(gateway, "198.51.100.1") != 0 ||
-        parse_route_failure("route: writing to routing socket: Permission denied\n", host, gateway) ||
-        parse_route_failure("delete host fd00::1: Permission denied\n", host, gateway) ||
-        !parse_route_failure("add host fd00::1: gateway fd00::2: Permission denied\n", host, gateway) ||
+        ims_routes_parse_failure("route: writing to routing socket: Permission denied\n", host, gateway) ||
+        ims_routes_parse_failure("delete host fd00::1: Permission denied\n", host, gateway) ||
+        !ims_routes_parse_failure("add host fd00::1: gateway fd00::2: Permission denied\n", host, gateway) ||
         strcmp(host, "fd00::1") != 0 || strcmp(gateway, "fd00::2") != 0)
     {
         fprintf(stderr, "[BBE] route parser self-test failed\n");

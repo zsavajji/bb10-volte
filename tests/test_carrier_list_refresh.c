@@ -1,6 +1,6 @@
 /* Characterization test for the carrier list code of src/carrier_publish.c that test_carrier_reload.c
- * leaves uncovered: refresh_carrier_db(), link_carrier_db(), carrier_db_present(),
- * the per-carrier switch lookups and fix_published_carrier_xml().
+ * leaves uncovered: carrier_publish_refresh_list(), carrier_publish_link_list(), carrier_publish_list_present(),
+ * the per-carrier switch lookups and carrier_publish_fix_before_lte().
  *
  * It pins today's behaviour so the file can be split without changing it: what is downloaded and
  * when, the links made and removed, the files written, the PPS text appended, the arguments handed
@@ -129,7 +129,7 @@ static unsigned fake_sleep(unsigned seconds)
 sim_identity_t g_sim = {"621", "50", "", 0};
 char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
-system_state_t g_current_state;
+radio_state_t g_radio_state;
 
 /* Like procnto: an existing link is not replaced. */
 int pathmgr_symlink(const char *target, const char *name)
@@ -188,7 +188,7 @@ int append_file(const char *path, const char *content)
     return 0;
 }
 
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     (void)expected_val;
     if (strcmp(pps_path, PPS_RADIO_PATH) == 0 && strcmp(attr_name, "network_technology") == 0 &&
@@ -197,7 +197,7 @@ int pps_check_attribute_contains(const char *pps_path, const char *attr_name, co
     return 1; /* the data service always shows the config as loaded */
 }
 
-int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
+int carrier_lookup_id(const char *mcc, const char *mnc, const char *gid1)
 {
     /* the carrier list knows the SIM 621/50/ only */
     if (strcmp(mcc, "621") || strcmp(mnc, "50") || strcmp(gid1, ""))
@@ -205,7 +205,7 @@ int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
     return g_carrier_id;
 }
 
-int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
+int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
                           const char *apns_path, const char *out_path, const char *ims_ip_type, int ims_signalling,
                           int without_data)
 {
@@ -215,19 +215,19 @@ int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, cons
     return 0;
 }
 
-int ims_set_data_gate(const char *path, int without_data)
+int carrier_profile_set_data_gate(const char *path, int without_data)
 {
     ev("data_gate %s %d", path, without_data);
     return 0;
 }
 
-int ims_carrier_db_save_stock(const char *src, const char *dst)
+int carrier_list_save_stock(const char *src, const char *dst)
 {
     ev("save_stock %s %s", src, dst);
     return g_save_rc;
 }
 
-int ims_carrier_db_fetch(const char *stock_path, const char *out_db, const char *out_apns)
+int carrier_list_fetch(const char *stock_path, const char *out_db, const char *out_apns)
 {
     ev("fetch %s %s %s", stock_path, out_db, out_apns);
     if (g_fetch_rc == 0)
@@ -260,33 +260,33 @@ static void list_on_disk(long age_seconds, const char *stamp)
 }
 
 /* ====================================================================================== */
-/* refresh_carrier_db                                                                      */
+/* carrier_publish_refresh_list                                                                      */
 /* ====================================================================================== */
 static void t_refresh_fresh(void)
 {
     list_on_disk(1000, "2");
-    CHECK_INT("rc", refresh_carrier_db(0), 0);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 0);
     EXPECT_NO_EVENTS();
 }
 
 static void t_refresh_fresh_edge(void)
 {
     list_on_disk(30 * DAY - 1, "2");
-    CHECK_INT("rc", refresh_carrier_db(0), 0);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 0);
     EXPECT_NO_EVENTS();
 }
 
 static void t_refresh_exactly_30_days(void)
 {
     list_on_disk(30 * DAY, "2");
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK, E_LINKED);
 }
 
 static void t_refresh_older_than_30_days(void)
 {
     list_on_disk(31 * DAY, "2");
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK, E_LINKED);
     CHECK_STR("linked", link_target(IDS), DB);
 }
@@ -294,14 +294,14 @@ static void t_refresh_older_than_30_days(void)
 static void t_refresh_stamp_missing(void)
 {
     list_on_disk(1000, NULL);
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK, E_LINKED);
 }
 
 static void t_refresh_stamp_different(void)
 {
     list_on_disk(1000, "1");
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK, E_LINKED);
 }
 
@@ -309,34 +309,34 @@ static void t_refresh_stamp_with_newline(void)
 {
     /* The stamp is compared as written: a trailing newline is a different stamp. */
     list_on_disk(1000, "2\n");
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK, E_LINKED);
 }
 
 static void t_refresh_stamp_longer(void)
 {
     list_on_disk(1000, "22");
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
 }
 
 static void t_refresh_force(void)
 {
     list_on_disk(1000, "2");
-    CHECK_INT("rc", refresh_carrier_db(1), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(1), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK, E_LINKED);
 }
 
 static void t_refresh_force_any_nonzero(void)
 {
     list_on_disk(1000, "2");
-    CHECK_INT("rc", refresh_carrier_db(-3), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(-3), 1);
 }
 
 static void t_refresh_no_list(void)
 {
     g_now = 1700000000;
     g_stamp = "2";
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK, E_LINKED);
 }
 
@@ -345,7 +345,7 @@ static void t_refresh_already_linked(void)
     list_on_disk(31 * DAY, "2");
     set_link(IDS, DB);
     g_save_rc = -1; /* would fail, but the stock copy is skipped: the stock file is behind the link */
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_FETCH, E_UPDATED, E_STAMP);
     CHECK_STR("link kept", link_target(IDS), DB);
 }
@@ -354,7 +354,7 @@ static void t_refresh_linked_elsewhere_copies_stock(void)
 {
     list_on_disk(31 * DAY, "2");
     set_link(IDS, "/data/other.xml");
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, "unlink " IDS, E_SYMLINK, E_LINKED);
     CHECK_STR("relinked", link_target(IDS), DB);
 }
@@ -363,7 +363,7 @@ static void t_refresh_stock_copy_fails(void)
 {
     list_on_disk(31 * DAY, "2");
     g_save_rc = -1;
-    CHECK_INT("rc", refresh_carrier_db(0), -1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), -1);
     EXPECT_EVENTS(E_SAVE, "log [BBE] CARRIER_DB_STOCK_COPY_FAILED");
 }
 
@@ -371,7 +371,7 @@ static void t_refresh_stock_copy_fails_positive(void)
 {
     list_on_disk(31 * DAY, "2");
     g_save_rc = 5;
-    CHECK_INT("rc", refresh_carrier_db(0), -1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), -1);
     EXPECT_EVENTS(E_SAVE, "log [BBE] CARRIER_DB_STOCK_COPY_FAILED");
 }
 
@@ -379,7 +379,7 @@ static void t_refresh_fetch_fails(void)
 {
     list_on_disk(31 * DAY, "2");
     g_fetch_rc = -1;
-    CHECK_INT("rc", refresh_carrier_db(0), -1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), -1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, "log [BBE] CARRIER_DB_FETCH_FAILED");
 }
 
@@ -388,7 +388,7 @@ static void t_refresh_fetch_fails_already_linked(void)
     list_on_disk(31 * DAY, "2");
     set_link(IDS, DB);
     g_fetch_rc = 2;
-    CHECK_INT("rc", refresh_carrier_db(0), -1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), -1);
     EXPECT_EVENTS(E_FETCH, "log [BBE] CARRIER_DB_FETCH_FAILED");
 }
 
@@ -396,7 +396,7 @@ static void t_refresh_link_fails(void)
 {
     list_on_disk(31 * DAY, "2");
     g_stock_at_ids = 1;
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS(E_SAVE, E_FETCH, E_UPDATED, E_STAMP, E_SYMLINK,
                   "verbose pathmgr_symlink " IDS " -> " DB " failed: File exists", "log [BBE] CARRIER_DB_LINK_FAILED");
 }
@@ -405,7 +405,7 @@ static void t_refresh_uses_data_path(void)
 {
     snprintf(g_data_path, sizeof(g_data_path), "/alt/data");
     g_now = 1700000000;
-    CHECK_INT("rc", refresh_carrier_db(0), 1);
+    CHECK_INT("rc", carrier_publish_refresh_list(0), 1);
     EXPECT_EVENTS("save_stock " IDS " /alt/data/carrierIds.stock.xml",
                   "fetch /alt/data/carrierIds.stock.xml /alt/data/carrierIds.xml /alt/data/carrier-apns.tsv",
                   E_UPDATED, "write /alt/data/carrier-list.gen [2] 644", "symlink " IDS " -> /alt/data/carrierIds.xml",
@@ -432,48 +432,48 @@ static void apply_world(void)
 static void t_refresh_success_rebuilds_carrier_xml(void)
 {
     apply_world();
-    CHECK_INT("apply", apply_carrier_xml(), 1);
+    CHECK_INT("apply", carrier_publish_apply(), 1);
     CHECK_INT("built once", count_ev("build "), 1);
-    CHECK_INT("apply again", apply_carrier_xml(), 1);
+    CHECK_INT("apply again", carrier_publish_apply(), 1);
     CHECK_INT("not built again", count_ev("build "), 1);
     g_nev = 0;
     list_on_disk(31 * DAY, "2");
-    CHECK_INT("refresh", refresh_carrier_db(0), 1);
+    CHECK_INT("refresh", carrier_publish_refresh_list(0), 1);
     g_nev = 0;
-    CHECK_INT("apply after refresh", apply_carrier_xml(), 1);
+    CHECK_INT("apply after refresh", carrier_publish_apply(), 1);
     CHECK_INT("built again", count_ev("build "), 1);
 }
 
 static void t_refresh_failure_keeps_built_xml(void)
 {
     apply_world();
-    CHECK_INT("apply", apply_carrier_xml(), 1);
+    CHECK_INT("apply", carrier_publish_apply(), 1);
     g_nev = 0;
     list_on_disk(31 * DAY, "2");
     g_fetch_rc = -1;
-    CHECK_INT("refresh", refresh_carrier_db(0), -1);
+    CHECK_INT("refresh", carrier_publish_refresh_list(0), -1);
     g_nev = 0;
-    CHECK_INT("apply after failed refresh", apply_carrier_xml(), 1);
+    CHECK_INT("apply after failed refresh", carrier_publish_apply(), 1);
     CHECK_INT("not built again", count_ev("build "), 0);
 }
 
 static void t_refresh_nothing_to_do_keeps_built_xml(void)
 {
     apply_world();
-    CHECK_INT("apply", apply_carrier_xml(), 1);
+    CHECK_INT("apply", carrier_publish_apply(), 1);
     g_nev = 0;
     list_on_disk(1000, "2");
-    CHECK_INT("refresh", refresh_carrier_db(0), 0);
-    CHECK_INT("apply", apply_carrier_xml(), 1);
+    CHECK_INT("refresh", carrier_publish_refresh_list(0), 0);
+    CHECK_INT("apply", carrier_publish_apply(), 1);
     CHECK_INT("not built again", count_ev("build "), 0);
 }
 
 /* ====================================================================================== */
-/* link_carrier_db                                                                         */
+/* carrier_publish_link_list                                                                         */
 /* ====================================================================================== */
 static void t_link_list_missing(void)
 {
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_NO_EVENTS();
     CHECK_STR("no link", link_target(IDS), NULL);
 }
@@ -482,14 +482,14 @@ static void t_link_already_linked(void)
 {
     add_exist(DB);
     set_link(IDS, DB);
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_NO_EVENTS();
 }
 
 static void t_link_stock_list(void)
 {
     add_exist(DB);
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_EVENTS(E_SYMLINK, E_LINKED);
     CHECK_STR("link", link_target(IDS), DB);
 }
@@ -498,7 +498,7 @@ static void t_link_linked_elsewhere(void)
 {
     add_exist(DB);
     set_link(IDS, "/data/carrierIds.stock.xml");
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_EVENTS("unlink " IDS, E_SYMLINK, E_LINKED);
     CHECK_STR("link", link_target(IDS), DB);
 }
@@ -508,7 +508,7 @@ static void t_link_fails(void)
     add_exist(DB);
     g_symlink_rc = -1;
     g_symlink_errno = EPERM;
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_EVENTS(E_SYMLINK, "verbose pathmgr_symlink " IDS " -> " DB " failed: Operation not permitted",
                   "log [BBE] CARRIER_DB_LINK_FAILED");
 }
@@ -518,7 +518,7 @@ static void t_link_over_a_real_file(void)
     /* The stock file is not a link: it is not removed, and the path manager refuses. */
     add_exist(DB);
     g_stock_at_ids = 1;
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_EVENTS(E_SYMLINK, "verbose pathmgr_symlink " IDS " -> " DB " failed: File exists",
                   "log [BBE] CARRIER_DB_LINK_FAILED");
 }
@@ -529,7 +529,7 @@ static void t_link_elsewhere_then_fails(void)
     set_link(IDS, "/data/old.xml");
     g_symlink_rc = -1;
     g_symlink_errno = EACCES;
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_EVENTS("unlink " IDS, E_SYMLINK, "verbose pathmgr_symlink " IDS " -> " DB " failed: Permission denied",
                   "log [BBE] CARRIER_DB_LINK_FAILED");
     CHECK_STR("old link is gone", link_target(IDS), NULL);
@@ -539,17 +539,17 @@ static void t_link_uses_data_path(void)
 {
     snprintf(g_data_path, sizeof(g_data_path), "/alt/data");
     add_exist("/alt/data/carrierIds.xml");
-    link_carrier_db();
+    carrier_publish_link_list();
     EXPECT_EVENTS("symlink " IDS " -> /alt/data/carrierIds.xml", E_LINKED);
 }
 
 /* ====================================================================================== */
-/* carrier_db_present                                                                      */
+/* carrier_publish_list_present                                                                      */
 /* ====================================================================================== */
 static void t_present_yes(void)
 {
     add_exist(DB);
-    CHECK_INT("rc", carrier_db_present(), 1);
+    CHECK_INT("rc", carrier_publish_list_present(), 1);
     EXPECT_NO_EVENTS();
 }
 
@@ -557,16 +557,16 @@ static void t_present_no(void)
 {
     add_exist(STOCK);
     add_exist(IDS);
-    CHECK_INT("rc", carrier_db_present(), 0);
+    CHECK_INT("rc", carrier_publish_list_present(), 0);
 }
 
 static void t_present_data_path(void)
 {
     add_exist(DB);
     snprintf(g_data_path, sizeof(g_data_path), "/alt/data");
-    CHECK_INT("elsewhere", carrier_db_present(), 0);
+    CHECK_INT("elsewhere", carrier_publish_list_present(), 0);
     add_exist("/alt/data/carrierIds.xml");
-    CHECK_INT("there", carrier_db_present(), 1);
+    CHECK_INT("there", carrier_publish_list_present(), 1);
 }
 
 /* ====================================================================================== */
@@ -575,7 +575,7 @@ static void t_present_data_path(void)
 /* The SIM's carrier id, which find_carrier_xml() hands to switch_on(). */
 static int sim_flag(switch_id_t id)
 {
-    return switch_on(id, ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
+    return switch_on(id, carrier_lookup_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
 }
 
 static void t_flag_set(void)
@@ -635,7 +635,7 @@ static void t_flag_data_path(void)
 }
 
 /* ====================================================================================== */
-/* fix_published_carrier_xml                                                               */
+/* carrier_publish_fix_before_lte                                                               */
 /* ====================================================================================== */
 #define DEFAULT_XML "/data/carrier-default-volte.xml"
 #define E_PUBLISH_DEFAULT                                                                                           \
@@ -647,7 +647,7 @@ static void t_fix_lte_up(void)
     g_carrier_id = -1;
     add_exist(DEFAULT_XML);
     g_lte_up = 1;
-    fix_published_carrier_xml();
+    carrier_publish_fix_before_lte();
     EXPECT_NO_EVENTS();
 }
 
@@ -656,7 +656,7 @@ static void t_fix_lte_down_default_xml(void)
     g_carrier_id = -1;
     add_exist(DEFAULT_XML);
     g_lte_up = 0;
-    fix_published_carrier_xml();
+    carrier_publish_fix_before_lte();
     EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0", E_PUBLISH_DEFAULT);
 }
 
@@ -664,7 +664,7 @@ static void t_fix_lte_down_nothing_to_apply(void)
 {
     g_carrier_id = -1;
     g_lte_up = 0;
-    fix_published_carrier_xml();
+    carrier_publish_fix_before_lte();
     EXPECT_NO_EVENTS();
 }
 
@@ -673,7 +673,7 @@ static void t_fix_lte_down_hand_written_xml(void)
     g_carrier_id = 70;
     add_exist("/data/carrier-70-volte.xml");
     g_lte_up = 0;
-    fix_published_carrier_xml();
+    carrier_publish_fix_before_lte();
     /* The carrier manager object has no home carrier to publish, so the override stays as the way out. */
     EXPECT_EVENTS("data_gate /data/carrier-70-volte.xml 0", "chmod /data/carrier-70-volte.xml 644",
                   "symlink /base/etc/carrier/config/70.xml -> /data/carrier-70-volte.xml",
@@ -688,7 +688,7 @@ static void t_fix_lte_down_without_data(void)
     add_exist(DEFAULT_XML);
     add_exist("/data/ims-without-data");
     g_lte_up = 0;
-    fix_published_carrier_xml();
+    carrier_publish_fix_before_lte();
     EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 1", E_PUBLISH_DEFAULT);
 }
 
@@ -699,7 +699,7 @@ static void t_flags_reach_build(void)
     add_exist("/data/ims-ipv6-70");
     add_exist("/data/ims-signalling-70");
     add_exist("/data/ims-without-data");
-    CHECK_INT("apply", apply_carrier_xml(), 1);
+    CHECK_INT("apply", carrier_publish_apply(), 1);
     CHECK_INT("one build", count_ev("build "), 1);
     CHECK_STR("args", g_ev[0],
               "build 70 621/50/ " CARRIER_CONFIG_DIR " /data/carrier-apns.tsv /data/carrier-auto-70-volte.xml ip=IPv6 sig=1 nodata=1");

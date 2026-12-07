@@ -31,7 +31,7 @@ void app_debug_report_run(void)
     snprintf(zip, sizeof(zip), "%s/%s", DOCS_DIR, name);
 
     app_status_set_debug("running", "");
-    write_status("applying", "Collecting debug log...");
+    app_status_write("applying", "Collecting debug log...");
 
     char *rm_argv[] = {"rm", "-rf", DEBUG_OUT, NULL};
     run_cmd_spawn(rm_argv, NULL);
@@ -50,12 +50,12 @@ void app_debug_report_run(void)
         app_status_set_debug("done", name);
         char msg[160];
         snprintf(msg, sizeof(msg), "Debug log saved: %s", name);
-        write_status("idle", msg);
+        app_status_write("idle", msg);
         run_cmd_spawn(rm_argv, NULL);
     }
     else
     {
         app_status_set_debug("error", "");
-        write_status("error", "Debug log failed");
+        app_status_write("error", "Debug log failed");
     }
 }

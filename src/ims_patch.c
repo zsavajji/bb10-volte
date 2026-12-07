@@ -280,20 +280,20 @@ int ims_patch_buffer(unsigned char *buf, size_t len)
 {
     unsigned wanted = (g_ims_patch_home_domain ? 1u << PATCH_HOME : 0) | (g_ims_patch_rtcp_bw ? 1u << PATCH_RTCP : 0);
 
-    return patch_table(patches, PATCH_COUNT, buf, len, wanted);
+    return platform_patch_apply(patches, PATCH_COUNT, buf, len, wanted);
 }
 
 /* src and dst may be the same file: src is read fully first and dst is replaced by a rename. */
 int ims_patch_file(const char *src, const char *dst)
 {
-    unsigned char *buf = read_exact(src, IMS_RRM_SIZE);
+    unsigned char *buf = platform_patch_read(src, IMS_RRM_SIZE);
     int rc;
 
     if (!buf)
         return -1;
 
     rc = ims_patch_buffer(buf, IMS_RRM_SIZE);
-    if (rc == 1 && write_replace(dst, buf, IMS_RRM_SIZE) != 0)
+    if (rc == 1 && platform_patch_write(dst, buf, IMS_RRM_SIZE) != 0)
         rc = -1;
 
     free(buf);
@@ -304,7 +304,7 @@ int ims_patch_file(const char *src, const char *dst)
    link its own patched copy over ours. A reinstall copies the file onto itself, which leaves it
    empty (or stale, if ims_rrm was running). So check whatever SYSTEM_PATH resolves to before each
    start and rebuild our copy if it is unusable. */
-const char *ims_rrm_binary(void)
+const char *ims_patch_rrm_binary(void)
 {
     static char path[PATH_BUF];
     char trust[PATH_BUF + 1];

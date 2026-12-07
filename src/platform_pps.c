@@ -4,7 +4,7 @@
 #include <string.h>
 #include <sys/pps.h>
 
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     char buf[2048];
     if (read_file(pps_path, buf, sizeof(buf)) < 0)

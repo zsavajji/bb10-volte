@@ -18,13 +18,13 @@ extern "C" {
  * @param mcc, mnc, gid1 The SIM, which picks a stock carrier's APNs by its own network row. NULL or
  *                   empty mcc/mnc only finds a carrier's plain id line; gid1 may be NULL
  * @param config_dir Directory holding the stock <id>.xml files, which may be links to profiles
- * @param apns_path  APN table written by ims_carrier_db_generate()
+ * @param apns_path  APN table written by carrier_list_generate()
  * @param ims_ip_type IP type to request on the ims service, or NULL to leave it as built
  * @param ims_signalling non-zero also requests the IMS signalling bearer on LTE
- * @param without_data non-zero lets the ims service connect with mobile data off (ims_set_data_gate)
+ * @param without_data non-zero lets the ims service connect with mobile data off (carrier_profile_set_data_gate)
  * @return 0 on success, -1 on error
  */
-int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
+int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
                           const char *apns_path, const char *out_path, const char *ims_ip_type, int ims_signalling,
                           int without_data);
 
@@ -34,7 +34,7 @@ int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, cons
  *
  * @return 1 when the file changed, 0 when it already matched or has no such setting, -1 on error
  */
-int ims_set_data_gate(const char *path, int without_data);
+int carrier_profile_set_data_gate(const char *path, int without_data);
 
 #ifdef __cplusplus
 }

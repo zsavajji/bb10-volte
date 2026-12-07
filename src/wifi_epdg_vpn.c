@@ -86,7 +86,7 @@ static int start_vpn_pps(const char *adapters)
 {
     /* The epdg one runs our copy with the EAP-AKA answer fix (ims_patch.c); the stock adapter list
        keeps the system binary. */
-    const char *bin = strstr(adapters, " epdg") ? vpn_pps_binary() : VPN_PPS_BIN;
+    const char *bin = strstr(adapters, " epdg") ? wifi_patches_vpn_pps_binary() : VPN_PPS_BIN;
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     sigset_t sigdefault;
@@ -97,7 +97,7 @@ static int start_vpn_pps(const char *adapters)
     spawnattr_unblock_stop_signals(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSID);
 
-    /* The phone's `on` has no -U (that one in start_ims() is ims_rrm's own option): -u
+    /* The phone's `on` has no -U (that one in ims_service_start() is ims_rrm's own option): -u
        uid:gid,groups. The groups are the stock vpn_pps's (pidin, Passport 10.3.3): without them
        certmgr_Init fails with EACCES; with them vpn_pps starts and loads epdg (2026-12-06). */
     char *args[] = {"on", "-d", "-u", VPN_ID, "-A", "nonroot,allow",
@@ -150,7 +150,7 @@ static void vpn_pps_add_epdg(void)
 
     /* The stock epdg adapter crashes vpn_pps at the first ePDG login (ims_patch.c), so no epdg
        without the patched copy. */
-    if (!epdg_adapter_link())
+    if (!wifi_patches_link_epdg_adapter())
     {
         if (old <= 0)
             log_msg(start_vpn_pps(VPN_PPS_ADAPTERS) ? "[BBE] VPN_PPS: was down, stock adapters back"
@@ -239,7 +239,7 @@ static void vpn_pps_drop_epdg(void)
  * that spawn fails with EPERM ("IKED failed to launch 1", 2.51-13/14), most likely because of the
  * ability vpn_pps denies and locks after init (53, a BB10 one). Started here as the same user, it
  * runs, and the adapter attaches to it ("IKED exists", adapter LOADED, 2026-12-06).
- * ponytail: started once; if iked dies, the adapter can't start another until the next start_ims().
+ * ponytail: started once; if iked dies, the adapter can't start another until the next ims_service_start().
  */
 static void start_iked(void)
 {

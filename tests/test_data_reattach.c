@@ -58,7 +58,7 @@ static int g_reads;
 static char g_writes[64]; /* radio power states written during one check */
 static char g_log[8192];
 
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     g_reads++;
     if (strcmp(attr_name, "power_status") == 0)
@@ -78,7 +78,7 @@ int pps_check_attribute_contains(const char *pps_path, const char *attr_name, co
 }
 
 /* The internet APN on msm1, as on the Classic with ims on msm0. */
-int mobile_inet_iface(char *name, size_t name_n, char *text, size_t text_n)
+int data_inet_iface(char *name, size_t name_n, char *text, size_t text_n)
 {
     g_reads++;
     snprintf(name, name_n, "msm1");
@@ -94,7 +94,7 @@ int read_file(const char *path, char *buf, size_t max_len)
                     g_service, g_radio ? "ON" : "OFF");
 }
 
-void set_radio_power(const char *state)
+void radio_power_set(const char *state)
 {
     strcat(g_writes, state);
     strcat(g_writes, " ");

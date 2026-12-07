@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-extern int g_wifi_calling; /* data/epdg-<id> was found at the last write_dca_configs() */
+extern int g_wifi_calling; /* data/epdg-<id> was found at the last ims_dca_write() */
 
 /* True when the carrier has a gateway file (data/epdg-<id>). */
 bool wifi_calling_offered(int carrier_id);

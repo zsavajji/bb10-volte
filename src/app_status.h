@@ -12,7 +12,7 @@
 extern char g_app_request_id[32];
 
 /* Rewrites the status file; a NULL message keeps the last one. */
-void write_status(const char *state, const char *message);
+void app_status_write(const char *state, const char *message);
 
 /* The debug report's state ("idle", "running", "done", "error") and its zip name, as shown in the
    status file. */

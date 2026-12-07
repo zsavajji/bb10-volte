@@ -19,17 +19,17 @@ typedef struct
 
 /* Applies the sites whose use is PATCH_ALWAYS or has its bit set in wanted, and puts the stock
    bytes back at the others. 1 if bytes changed, 0 if not, -1 and no change on an unknown build. */
-int patch_table(const patch_t *t, size_t count, unsigned char *buf, size_t len, unsigned wanted);
+int platform_patch_apply(const patch_t *t, size_t count, unsigned char *buf, size_t len, unsigned wanted);
 
 /* The whole file in memory, or NULL unless it is exactly size bytes. */
-unsigned char *read_exact(const char *path, size_t size);
+unsigned char *platform_patch_read(const char *path, size_t size);
 
 /* Writes <dst>.tmp, then renames it over dst, so dst is never half written. */
-int write_replace(const char *dst, const unsigned char *buf, size_t len);
+int platform_patch_write(const char *dst, const unsigned char *buf, size_t len);
 
 /* Writes dst as the patched src (exactly size bytes) and trusts it: runtime-written files can't be
    loaded or run untrusted, and trust holds for an inode until reboot, so this runs before each use.
    0 and a log line under tag when src is another build or a step fails. */
-int write_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag);
+int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag);
 
 #endif /* PLATFORM_PATCH_H */

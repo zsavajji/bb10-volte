@@ -66,9 +66,9 @@ static int read_request(char *text, size_t len)
 
 /* --- public --- */
 
-void volte_settings_init(void)
+void app_requests_init(void)
 {
-    dial_state_load(ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
+    dial_state_load(carrier_lookup_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
 
     g_ims_patch_home_domain = g_dial.mode == DIAL_SIP_LEARNED;
 
@@ -86,7 +86,7 @@ void volte_settings_init(void)
         char text[1024], m[16], req[32] = {0}, k[96], a[16];
         int r, d;
         if (read_request(text, sizeof(text)) >= 0 &&
-            volte_settings_parse_request(text, m, sizeof(m), req, sizeof(req), &r, &d, k,
+            app_parse_request(text, m, sizeof(m), req, sizeof(req), &r, &d, k,
                                          sizeof(k), a, sizeof(a)))
             snprintf(g_app_request_id, sizeof(g_app_request_id), "%s", req);
     }
@@ -97,7 +97,7 @@ void volte_settings_init(void)
     mkdir_p(DOCS_DIR, 0777);
     unlink(OLD_REQUEST_PATH); /* no longer read; unlink never follows a link */
     g_inited = 1;
-    write_status("idle", "");
+    app_status_write("idle", "");
 }
 
 /* "<name>:<0|1>" from the app: flip the flag file, then make it take effect. "dns:<setting>" is
@@ -110,64 +110,64 @@ static void apply_knob(char *spec)
 
     if (strncmp(spec, "dns:", 4) == 0)
     {
-        int rc = mobile_dns_set(spec + 4);
+        int rc = data_dns_set(spec + 4);
         if (rc == 0)
-            write_status("idle", "Saved");
+            app_status_write("idle", "Saved");
         else
-            write_status("error", rc == -1 ? "Invalid DNS setting" : "Could not save the setting");
+            app_status_write("error", rc == -1 ? "Invalid DNS setting" : "Could not save the setting");
         return;
     }
     if (!colon)
     {
-        write_status("error", "Unknown setting");
+        app_status_write("error", "Unknown setting");
         return;
     }
     *colon = '\0';
     if (!switch_from_name(spec, &id) || id >= SWITCH_APP_COUNT ||
         (strcmp(colon + 1, "1") != 0 && strcmp(colon + 1, "0") != 0))
     {
-        write_status("error", "Unknown setting");
+        app_status_write("error", "Unknown setting");
         return;
     }
     on = colon[1] == '1';
 
     if (!app_switch_available(id))
     {
-        write_status("error", "Carrier not known yet");
+        app_status_write("error", "Carrier not known yet");
         return;
     }
     if (switch_on(id, g_dial.carrier_id) == on)
     {
-        write_status("idle", "No change");
+        app_status_write("idle", "No change");
         return;
     }
     /* Checked before anything changes: these two restart IMS, and rtcp-bw also decides how
        ims_rrm is patched. */
     if (id != SWITCH_FORCE_IMS_VOICE && id != SWITCH_DATA_REATTACH && dial_call_active())
     {
-        write_status("error", "A call is in progress; try again");
+        app_status_write("error", "A call is in progress; try again");
         return;
     }
 
     if (switch_set(id, g_dial.carrier_id, on) != 0)
     {
-        write_status("error", "Could not save the setting");
+        app_status_write("error", "Could not save the setting");
         return;
     }
     log_msg("[BBE] KNOB: %s %s", switch_name(id), on ? "on" : "off");
 
     if (id == SWITCH_FORCE_IMS_VOICE)
     {
-        /* sync_voice_flag() runs every monitor loop and reads this. */
+        /* radio_voice_flag_sync() runs every monitor loop and reads this. */
         g_force_ims_voice = on;
-        write_status("idle", on ? "Saved" : "Saved; the phone drops the flag at its next network update");
+        app_status_write("idle", on ? "Saved" : "Saved; the phone drops the flag at its next network update");
         return;
     }
 
     if (id == SWITCH_DATA_REATTACH)
     {
         /* data_reattach_check() reads the flag file every pass; IMS is not involved. */
-        write_status("idle", "Saved");
+        app_status_write("idle", "Saved");
         return;
     }
 
@@ -176,38 +176,38 @@ static void apply_knob(char *spec)
         /* The profile and the data gate are set at start: start over, as for a new carrier list.
            The same goes for Wi-Fi calling: only the start sets up or removes the VPN adapter,
            repairs the aliases and reloads the carrier config, in that order. */
-        write_status("applying", "Saved; restarting VoLTE...");
-        request_daemon_restart();
+        app_status_write("applying", "Saved; restarting VoLTE...");
+        lifecycle_request_restart();
         return;
     }
 
     if (id == SWITCH_RTCP_BW)
     {
-        /* ims_rrm_binary() patches ims_rrm on each start from this flag. */
+        /* ims_patch_rrm_binary() patches ims_rrm on each start from this flag. */
         g_ims_patch_rtcp_bw = on;
     }
     else
     {
-        /* no-cs, sms-over-ims: write_dca_configs() reads the flag file, ims_rrm reads the keys
+        /* no-cs, sms-over-ims: ims_dca_write() reads the flag file, ims_rrm reads the keys
            when it starts. */
-        write_dca_configs();
-        if (push_dca_configs() != 0)
+        ims_dca_write();
+        if (ims_dca_push() != 0)
         {
-            write_status("error", "Could not apply the setting");
+            app_status_write("error", "Could not apply the setting");
             return;
         }
     }
-    if (volte_settings_voice_off())
+    if (dial_state_voice_off())
     {
-        write_status("idle", "Saved; applies when VoLTE is on");
+        app_status_write("idle", "Saved; applies when VoLTE is on");
         return;
     }
-    write_status("applying", "Restarting IMS...");
-    ims_reconnect_reset_radio_budget();
-    int ok = reconnect_ims_with_backoff();
-    if (!ok && volte_settings_voice_off())
+    app_status_write("applying", "Restarting IMS...");
+    ims_registration_reset_radio_budget();
+    int ok = ims_registration_reconnect();
+    if (!ok && dial_state_voice_off())
         return;
-    write_status(ok ? "idle" : "error", ok ? "Saved; VoLTE restarted" : "IMS did not connect");
+    app_status_write(ok ? "idle" : "error", ok ? "Saved; VoLTE restarted" : "IMS did not connect");
 }
 
 /* Downloads the carrier list now. A new list needs its XML built and reloaded, which only a
@@ -217,18 +217,18 @@ static void fetch_carrier_list(void)
 {
     if (dial_call_active())
     {
-        write_status("error", "A call is in progress; try again");
+        app_status_write("error", "A call is in progress; try again");
         return;
     }
-    write_status("applying", "Downloading the carrier list...");
+    app_status_write("applying", "Downloading the carrier list...");
     log_msg("[BBE] FETCH: carrier list requested from the settings app");
-    if (refresh_carrier_db(1) < 0)
+    if (carrier_publish_refresh_list(1) < 0)
     {
-        write_status("error", "Download failed. Connect to Wi-Fi or switch Mobile Data on, then try again");
+        app_status_write("error", "Download failed. Connect to Wi-Fi or switch Mobile Data on, then try again");
         return;
     }
-    write_status("applying", "Carrier list updated. Restarting VoLTE...");
-    request_daemon_restart();
+    app_status_write("applying", "Carrier list updated. Restarting VoLTE...");
+    lifecycle_request_restart();
 }
 
 /* Same path as Apply with the stored format. With no carrier list yet there is no profile to
@@ -237,16 +237,16 @@ static void restart_ims(void)
 {
     if (dial_call_active())
     {
-        write_status("error", "A call is in progress; try again");
+        app_status_write("error", "A call is in progress; try again");
         return;
     }
-    if (volte_settings_voice_off())
+    if (dial_state_voice_off())
     {
-        write_status("error", "VoLTE is off. Choose Automatic or a format and tap Apply to turn it on");
+        app_status_write("error", "VoLTE is off. Choose Automatic or a format and tap Apply to turn it on");
         return;
     }
     log_msg("[BBE] RESTART_IMS: requested from the settings app");
-    if (!carrier_db_present())
+    if (!carrier_publish_list_present())
     {
         fetch_carrier_list();
         return;
@@ -259,7 +259,7 @@ static void restart_ims(void)
    greyed out (a tester on 2.42 could not turn VoLTE off). VoLTE off and the debug report run at
    once; the reconnect loop stops when VoLTE is off. Anything else is answered "busy" so the
    app can retry it later. */
-void volte_settings_poll_busy(void)
+void app_requests_poll_busy(void)
 {
     char text[1024];
     char mode[16] = {0};
@@ -270,7 +270,7 @@ void volte_settings_poll_busy(void)
 
     if (!g_inited || read_request(text, sizeof(text)) < 0)
         return;
-    if (!volte_settings_parse_request(text, mode, sizeof(mode), request, sizeof(request),
+    if (!app_parse_request(text, mode, sizeof(mode), request, sizeof(request),
                                       &refresh, &debug, knob, sizeof(knob), action, sizeof(action)))
         return;
     if (request[0] && strcmp(request, g_app_request_id) == 0)
@@ -283,17 +283,17 @@ void volte_settings_poll_busy(void)
         app_debug_report_run();
     else if (strcmp(action, "fetch") == 0)
         fetch_carrier_list();
-    else if (strcmp(action, "restart") == 0 && g_lte_monitor_running && !volte_settings_voice_off())
+    else if (strcmp(action, "restart") == 0 && g_lte_monitor_running && !dial_state_voice_off())
     {
         /* Stuck reconnecting: drop the attempt and start clean. Before the monitor runs, the
            daemon is still starting up, which is the same thing. */
         if (dial_call_active())
-            write_status("error", "A call is in progress; try again");
+            app_status_write("error", "A call is in progress; try again");
         else
         {
             log_msg("[BBE] RESTART_IMS: requested from the settings app while reconnecting");
-            write_status("applying", "Restarting VoLTE...");
-            request_daemon_restart();
+            app_status_write("applying", "Restarting VoLTE...");
+            lifecycle_request_restart();
         }
     }
     else if (strncmp(knob, "dns:", 4) == 0)
@@ -304,12 +304,12 @@ void volte_settings_poll_busy(void)
            the switch could otherwise not be flipped (Vodafone IT, 2.51-36). */
         apply_knob(knob);
     else if (mode[0] || knob[0] || action[0])
-        write_status("error", "VoLTE is still connecting; try again in a few minutes. VoLTE off works now.");
+        app_status_write("error", "VoLTE is still connecting; try again in a few minutes. VoLTE off works now.");
     else
-        write_status("idle", "VoLTE is still connecting. VoLTE off works now.");
+        app_status_write("idle", "VoLTE is still connecting. VoLTE off works now.");
 }
 
-void volte_settings_poll(void)
+void app_requests_poll(void)
 {
     char text[1024];
     char mode[16] = {0};
@@ -331,7 +331,7 @@ void volte_settings_poll(void)
 
     if (read_request(text, sizeof(text)) < 0)
         return;
-    if (!volte_settings_parse_request(text, mode, sizeof(mode), request, sizeof(request),
+    if (!app_parse_request(text, mode, sizeof(mode), request, sizeof(request),
                                       &refresh, &debug, knob, sizeof(knob), action, sizeof(action)))
         return;
     if (request[0] && strcmp(request, g_app_request_id) == 0)
@@ -370,10 +370,10 @@ void volte_settings_poll(void)
         return;
     }
 
-    write_status("idle", "");
+    app_status_write("idle", "");
 }
 
-void volte_settings_phone_changed(void)
+void app_requests_phone_changed(void)
 {
     g_phone_changed = 1;
 }

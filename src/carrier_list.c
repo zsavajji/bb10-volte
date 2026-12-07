@@ -36,7 +36,7 @@ static char *read_all(const char *path, size_t *len)
     return buf;
 }
 
-int ims_carrier_db_save_stock(const char *src, const char *dst)
+int carrier_list_save_stock(const char *src, const char *dst)
 {
     size_t len = 0;
     char tmp[600];
@@ -57,7 +57,7 @@ int ims_carrier_db_save_stock(const char *src, const char *dst)
     return status;
 }
 
-int ims_carrier_db_generate(const char *textpb, const char *apns_xml, size_t apns_len,
+int carrier_list_generate(const char *textpb, const char *apns_xml, size_t apns_len,
                             const char *stock_path, const char *out_db, const char *out_apns)
 {
     char tmp_db[600], tmp_apns[600];
@@ -72,7 +72,7 @@ int ims_carrier_db_generate(const char *textpb, const char *apns_xml, size_t apn
     xmlInitParser();
 
     char *stock = read_all(stock_path, &stock_len);
-    if (!stock || load_stock_rows(stock_path, &rows) != 0)
+    if (!stock || carrier_list_load_stock_rows(stock_path, &rows) != 0)
         goto done;
 
     /* Last occurrence: everything before it stays exactly as BlackBerry shipped it. */
@@ -87,7 +87,7 @@ int ims_carrier_db_generate(const char *textpb, const char *apns_xml, size_t apn
         goto done;
 
     fwrite(stock, 1, (size_t)(tail - stock), f);
-    int added = append_aosp_rows(f, textpb, &rows, &aosp);
+    int added = carrier_list_append_aosp_rows(f, textpb, &rows, &aosp);
     fputs("</rows>\n", f);
     if (fclose(f) != 0 || added < MIN_NEW_ROWS)
         goto done;
@@ -97,7 +97,7 @@ int ims_carrier_db_generate(const char *textpb, const char *apns_xml, size_t apn
         goto done;
     xmlFreeDoc(check);
 
-    if (write_apns(tmp_apns, &rows, &aosp, apns_xml, apns_len) != 0)
+    if (carrier_list_write_apns(tmp_apns, &rows, &aosp, apns_xml, apns_len) != 0)
         goto done;
 
     /* The list goes last: it is what makes the daemon look the new IDs up. */

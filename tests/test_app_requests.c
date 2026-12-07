@@ -10,13 +10,13 @@
 #define CALL_ERROR "A call is in progress; try again"
 #define RESTART_TAIL                                  \
     "status[applying] <Restarting IMS...>\n"          \
-    "ims_reconnect_reset_radio_budget\n"              \
-    "reconnect_ims_with_backoff\n"                    \
+    "ims_registration_reset_radio_budget\n"              \
+    "ims_registration_reconnect\n"                    \
     "status[idle] <Saved; VoLTE restarted>\n"
 #define TURN_OFF_TRACE                                                                        \
     "write_file(/data/dial-auto,42 forced\\n)\n"                                              \
     "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G\n"               \
-    "stop_ims\n"                                                                              \
+    "ims_service_stop\n"                                                                              \
     "status[idle] <VoLTE is off; calls use 3G or 2G>\n"
 #define DEBUG_TRACE_OK                                                                        \
     "status[applying] <Collecting debug log...>\n"                                            \
@@ -31,19 +31,19 @@
 #define FETCH_TRACE_OK                                                                        \
     "status[applying] <Downloading the carrier list...>\n"                                    \
     "log [BBE] FETCH: carrier list requested from the settings app\n"                         \
-    "refresh_carrier_db(1)\n"                                                                 \
+    "carrier_publish_refresh_list(1)\n"                                                                 \
     "status[applying] <Carrier list updated. Restarting VoLTE...>\n"                          \
-    "request_daemon_restart\n"
+    "lifecycle_request_restart\n"
 #define APPLY_TAIL(done)                                                                      \
     "status[applying] <Restarting IMS...>\n"                                                  \
-    "ims_reconnect_reset_radio_budget\n"                                                      \
-    "reconnect_ims_with_backoff\n"                                                            \
+    "ims_registration_reset_radio_budget\n"                                                      \
+    "ims_registration_reconnect\n"                                                            \
     "status[idle] <" done ">\n"
 
 static void hook_mode_off(void)
 {
     put_request("mode=off");
-    volte_settings_poll_busy();
+    app_requests_poll_busy();
 }
 
 /* ================= init and the status file ================= */
@@ -51,7 +51,7 @@ static void hook_mode_off(void)
 static void init_writes_status(void)
 {
     env_default();
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("mkdir_p(/accounts/1000/shared/documents,777)\n"
                 "unlink(/accounts/1000/shared/documents/volte-domain.request)\n"
                 "status[idle] <>\n");
@@ -115,7 +115,7 @@ static void init_status_other_state(void)
     fs_put("/data/wifi-calling", "on\n");
     slog_call(slog, sizeof(slog), 't', 1, 503);
     g_slog = slog;
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("log [BBE] RTCP_BW: patch on for carrier 7\n"
                 "mkdir_p(/accounts/1000/shared/documents,777)\n"
                 "unlink(/accounts/1000/shared/documents/volte-domain.request)\n"
@@ -186,7 +186,7 @@ static void knobs_line_all_on(void)
     fs_put("/data/sms-over-ims", "on\n");
     fs_put("/data/wifi-calling", "on\n");
     fs_put("/data/epdg-42", "x\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("log [BBE] RTCP_BW: patch on for carrier 42\n"
                 "mkdir_p(/accounts/1000/shared/documents,777)\n"
                 "unlink(/accounts/1000/shared/documents/volte-domain.request)\n"
@@ -227,9 +227,9 @@ static void init_unlinks_old_request(void)
     fs_put(T_OLD_REQUEST, "request=9\nmode=off\n");
     boot();
     CHECK(fs_get(T_OLD_REQUEST) == NULL);
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
 }
 
 static void init_rtcp_flag_sets_global(void)
@@ -246,12 +246,12 @@ static void poll_before_init_does_nothing(void)
 {
     env_default();
     put_request("mode=off");
-    volte_settings_poll();
-    volte_settings_poll_busy();
+    app_requests_poll();
+    app_requests_poll_busy();
     CHECK_TRACE("");
     CHECK(status_text() == NULL);
     CHECK(g_capture_n == 0);
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
 }
 
 static void request_from_before_init_is_not_run(void)
@@ -260,14 +260,14 @@ static void request_from_before_init_is_not_run(void)
     fs_put(T_REQUEST, "request=777\nmode=off\n");
     boot();
     CHECK_ST("request", "777");
-    volte_settings_poll();
-    volte_settings_poll_busy();
+    app_requests_poll();
+    app_requests_poll_busy();
     CHECK_TRACE("");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
     CHECK(g_capture_n == 1); /* only init's */
     /* A newer one runs. */
     put_request("mode=off");
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE(TURN_OFF_TRACE);
     CHECK_ST("request", "101");
 }
@@ -282,8 +282,8 @@ static void handled_request_is_ignored(void)
                 "status[idle] <Saved>\n");
     CHECK(g_capture_n == 2);
     trace_clear();
-    volte_settings_poll();
-    volte_settings_poll_busy();
+    app_requests_poll();
+    app_requests_poll_busy();
     CHECK_TRACE("");
     CHECK(g_capture_n == 2);
 }
@@ -293,10 +293,10 @@ static void request_without_id_is_not_run(void)
     env_default();
     boot();
     fs_put(T_REQUEST, "mode=off\n");
-    volte_settings_poll();
-    volte_settings_poll_busy();
+    app_requests_poll();
+    app_requests_poll_busy();
     CHECK_TRACE("");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
 }
 
 static void request_with_empty_id_runs_every_time(void)
@@ -304,12 +304,12 @@ static void request_with_empty_id_runs_every_time(void)
     env_default();
     boot();
     fs_put(T_REQUEST, "request=\nknob=data-reattach:1\n");
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("write_file(/data/data-reattach,on\\n)\n"
                 "log [BBE] KNOB: data-reattach on\n"
                 "status[idle] <Saved>\n");
     trace_clear();
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("status[idle] <No change>\n");
 }
 
@@ -317,8 +317,8 @@ static void request_file_unreadable_is_nothing(void)
 {
     env_default();
     boot();
-    volte_settings_poll();
-    volte_settings_poll_busy();
+    app_requests_poll();
+    app_requests_poll_busy();
     CHECK_TRACE("");
 }
 
@@ -333,7 +333,7 @@ static void newest_request_file_wins(void)
     /* A link is never read, however new. */
     fs_put_ex("/accounts/1000/appdata/com.zsavajji.voltedomain.gen3/data/volte-domain.request",
               "request=3\nknob=no-cs:1\n", 20, 1);
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("write_file(/data/data-reattach,on\\n)\n"
                 "log [BBE] KNOB: data-reattach on\n"
                 "status[idle] <Saved>\n");
@@ -347,8 +347,8 @@ static void request_in_other_folder_is_not_read(void)
     fs_put("/accounts/1000/shared/documents/volte-domain.request", "request=5\nmode=off\n");
     fs_put("/accounts/1000/appdata/com.other.app.gen1/data/volte-domain.request",
            "request=6\nmode=off\n");
-    volte_settings_poll();
-    volte_settings_poll_busy();
+    app_requests_poll();
+    app_requests_poll_busy();
     CHECK_TRACE("");
 }
 
@@ -415,7 +415,7 @@ static void fetch_download_fails(void)
     do_request("action=fetch");
     CHECK_TRACE("status[applying] <Downloading the carrier list...>\n"
                 "log [BBE] FETCH: carrier list requested from the settings app\n"
-                "refresh_carrier_db(1)\n"
+                "carrier_publish_refresh_list(1)\n"
                 "status[error] <Download failed. Connect to Wi-Fi or switch Mobile Data on, then try "
                 "again>\n");
 }
@@ -444,7 +444,7 @@ static void fetch_comes_before_mode(void)
     boot();
     do_request("mode=tel\naction=fetch");
     CHECK_TRACE(FETCH_TRACE_OK);
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
 }
 
 /* ================= action=restart ================= */
@@ -487,7 +487,7 @@ static void restart_without_carrier_list_download_fails(void)
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
                 "status[applying] <Downloading the carrier list...>\n"
                 "log [BBE] FETCH: carrier list requested from the settings app\n"
-                "refresh_carrier_db(1)\n"
+                "carrier_publish_refresh_list(1)\n"
                 "status[error] <Download failed. Connect to Wi-Fi or switch Mobile Data on, then try "
                 "again>\n");
 }
@@ -499,8 +499,8 @@ static void restart_normal(void)
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n" APPLY_TAIL("IMS restarted"));
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n" APPLY_TAIL("IMS restarted"));
     CHECK_FILE("/data/dial-modes", "42 tel\n");
     CHECK_FILE("/data/dial-auto", NULL);
     CHECK_ST("state", "idle");
@@ -516,8 +516,8 @@ static void restart_keeps_stored_mode_and_selection(void)
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" APPLY_TAIL("IMS restarted"));
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" APPLY_TAIL("IMS restarted"));
     CHECK_FILE("/data/dial-auto", "42 manual\n");
 }
 
@@ -529,11 +529,11 @@ static void restart_reconnect_fails(void)
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n"
                 "status[error] <IMS did not connect>\n");
 }
 
@@ -545,8 +545,8 @@ static void restart_push_fails(void)
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n"
                 "status[error] <Could not load the new config (dca failed)>\n");
 }
 
@@ -557,8 +557,8 @@ static void restart_without_carrier_id_stores_nothing(void)
     boot();
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n" APPLY_TAIL("IMS restarted"));
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n" APPLY_TAIL("IMS restarted"));
 }
 
 /* ================= mode=tel | sip-imsi | sip-learned ================= */
@@ -575,8 +575,8 @@ static void mode_unknown(void)
     mode_env();
     do_request("mode=bogus");
     CHECK_TRACE("status[error] <Unknown dial mode>\n");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void mode_unknown_before_call_check(void)
@@ -593,8 +593,8 @@ static void mode_sip_learned_equals_imsi(void)
     boot(); /* no learned domain in the log: the IMSI domain stands in for it */
     do_request("mode=sip-learned");
     CHECK_TRACE("status[error] <The learned domain is the IMSI domain: use sip-imsi>\n");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void mode_call_active(void)
@@ -603,8 +603,8 @@ static void mode_call_active(void)
     set_call(1);
     do_request("mode=sip-imsi");
     CHECK_TRACE("status[error] <" CALL_ERROR ">\n");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_FILE("/data/dial-auto", NULL);
 }
 
@@ -614,12 +614,12 @@ static void mode_tel(void)
     do_request("mode=tel");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
-    CHECK_STR(volte_settings_domain(), "");
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n" APPLY_TAIL("Applied"));
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "manual");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "manual");
     CHECK_ST("selection", "manual");
     CHECK_ST("auto_state", "testing");
     CHECK_ST("mode", "tel");
@@ -632,10 +632,10 @@ static void mode_sip_imsi(void)
     do_request("mode=sip-imsi");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
-    CHECK_STR(volte_settings_domain(), "");
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" APPLY_TAIL("Applied"));
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
 }
 
@@ -645,10 +645,10 @@ static void mode_sip_learned(void)
     do_request("mode=sip-learned");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 sip-learned\\n)\n"
-                "write_dca_configs(mode=sip-learned,domain=ims.telekom.de)\n"
-                "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
-    CHECK_STR(volte_settings_domain(), "ims.telekom.de");
+                "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
+                "ims_dca_push\n" APPLY_TAIL("Applied"));
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
+    CHECK_STR(dial_state_home_domain(), "ims.telekom.de");
     CHECK(g_ims_patch_home_domain == 1);
     CHECK_ST("learned_domain", "ims.telekom.de");
 }
@@ -692,12 +692,12 @@ static void mode_push_fails(void)
     do_request("mode=sip-imsi");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n"
                 "status[error] <Could not load the new config (dca failed)>\n");
     /* The mode and the selection stay changed. */
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "manual");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "manual");
 }
 
 static void mode_reconnect_fails(void)
@@ -707,11 +707,11 @@ static void mode_reconnect_fails(void)
     do_request("mode=sip-imsi");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n"
                 "status[error] <IMS did not connect>\n");
 }
 
@@ -723,11 +723,11 @@ static void mode_reconnect_fails_and_voice_turned_off_meanwhile(void)
     do_request("mode=tel");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n" TURN_OFF_TRACE);
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n" TURN_OFF_TRACE);
     CHECK_ST("message", "VoLTE is off; calls use 3G or 2G");
     CHECK_FILE("/data/dial-auto", "42 forced\n");
 }
@@ -740,13 +740,13 @@ static void mode_reconnect_ok_but_voice_turned_off_meanwhile(void)
     do_request("mode=tel");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n" TURN_OFF_TRACE
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n" TURN_OFF_TRACE
                 "status[idle] <Applied>\n");
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void mode_beats_knob_and_debug(void)
@@ -755,8 +755,8 @@ static void mode_beats_knob_and_debug(void)
     do_request("mode=tel\nknob=data-reattach:1\ndebug=1");
     CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n" APPLY_TAIL("Applied"));
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n" APPLY_TAIL("Applied"));
 }
 
 static void mode_without_carrier_id(void)
@@ -765,10 +765,10 @@ static void mode_without_carrier_id(void)
     g_fake_carrier = -1;
     boot();
     do_request("mode=sip-imsi");
-    CHECK_TRACE("write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" APPLY_TAIL("Applied"));
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "manual");
+    CHECK_TRACE("ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" APPLY_TAIL("Applied"));
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "manual");
 }
 
 /* ================= mode=off ================= */
@@ -780,12 +780,12 @@ static void mode_off(void)
     boot();
     do_request("mode=off");
     CHECK_TRACE(TURN_OFF_TRACE);
-    CHECK(volte_settings_voice_off());
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "off");
+    CHECK(dial_state_voice_off());
+    CHECK_STR(dial_selection_name(dial_state_selection()), "off");
     CHECK_ST("selection", "off");
     CHECK_ST("auto_state", "testing");
     CHECK_ST("message", "VoLTE is off; calls use 3G or 2G");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi"); /* the format stays */
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi"); /* the format stays */
     CHECK_FILE("/data/dial-modes", "42 sip-imsi\n");
 }
 
@@ -796,7 +796,7 @@ static void mode_off_call_active(void)
     set_call(1);
     do_request("mode=off");
     CHECK_TRACE("status[error] <" CALL_ERROR ">\n");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
     CHECK_FILE("/data/dial-auto", NULL);
 }
 
@@ -807,9 +807,9 @@ static void mode_off_without_carrier_id(void)
     boot();
     do_request("mode=off");
     CHECK_TRACE("log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G\n"
-                "stop_ims\n"
+                "ims_service_stop\n"
                 "status[idle] <VoLTE is off; calls use 3G or 2G>\n");
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void mode_off_saves_forced_even_when_confirmed(void)
@@ -832,7 +832,7 @@ static void mode_auto_when_on(void)
     do_request("mode=auto");
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
                 "status[idle] <Automatic selection on>\n");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
     CHECK_ST("selection", "auto");
     CHECK_ST("auto_state", "testing");
 }
@@ -861,14 +861,14 @@ static void mode_auto_when_off_by_user(void)
     env_default();
     fs_put("/data/dial-auto", "42 forced\n");
     boot();
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
     do_request("mode=auto");
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n"
                 "status[idle] <VoLTE is back on>\n");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
     CHECK_ST("message", "VoLTE is back on");
 }
 
@@ -877,14 +877,14 @@ static void mode_auto_when_off_by_network(void)
     env_default();
     fs_put("/data/dial-auto", "42 off\n");
     boot();
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
     do_request("mode=auto");
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n"
                 "status[idle] <VoLTE is back on>\n");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
 }
 
 static void mode_auto_when_off_reconnect_fails(void)
@@ -896,10 +896,10 @@ static void mode_auto_when_off_reconnect_fails(void)
     do_request("mode=auto");
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n"
                 "status[error] <IMS did not connect>\n");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
 }
 
 static void mode_auto_when_off_reconnect_fails_and_turned_off_again(void)
@@ -912,9 +912,9 @@ static void mode_auto_when_off_reconnect_fails_and_turned_off_again(void)
     do_request("mode=auto");
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n" TURN_OFF_TRACE);
-    CHECK(volte_settings_voice_off());
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n" TURN_OFF_TRACE);
+    CHECK(dial_state_voice_off());
 }
 
 static void mode_auto_allowed_during_call(void)
@@ -938,19 +938,19 @@ static void mode_auto_clears_note_only_when_it_was_off(void)
     boot();
     slog_call(slog, sizeof(slog), 't', 5, 503);
     g_slog = slog;
-    volte_settings_phone_changed();
-    volte_settings_poll();
-    CHECK(volte_settings_voice_off());
+    app_requests_phone_changed();
+    app_requests_poll();
+    CHECK(dial_state_voice_off());
     CHECK_ST("auto_note",
              "Network refused every dial format; VoLTE is off on this network and calls use 3G or 2G");
     do_request("mode=auto");
     CHECK_ST("auto_note", "");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
 
     /* On and confirmed: the note stays. */
     slog_call(slog, sizeof(slog), 't', 6, 1);
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_ST("auto_note", "Calls connect with tel");
     do_request("mode=auto");
     CHECK_ST("auto_note", "Calls connect with tel");
@@ -994,16 +994,16 @@ static const knob_row_t g_knob_rows[] = {
     {"no-cs", 1, "/data/no-cs-42", 1, NULL, 0,
      "write_file(/data/no-cs-42,on\\n)\n"
      "log [BBE] KNOB: no-cs on\n"
-     "write_dca_configs(mode=tel,domain=)\n"
-     "push_dca_configs\n" RESTART_TAIL,
+     "ims_dca_write(mode=tel,domain=)\n"
+     "ims_dca_push\n" RESTART_TAIL,
      "unlink(/data/no-cs-42)\n"
      "log [BBE] KNOB: no-cs off\n"
-     "write_dca_configs(mode=tel,domain=)\n"
-     "push_dca_configs\n" RESTART_TAIL,
+     "ims_dca_write(mode=tel,domain=)\n"
+     "ims_dca_push\n" RESTART_TAIL,
      "write_file(/data/no-cs-42,on\\n)\n"
      "log [BBE] KNOB: no-cs on\n"
-     "write_dca_configs(mode=tel,domain=)\n"
-     "push_dca_configs\n"
+     "ims_dca_write(mode=tel,domain=)\n"
+     "ims_dca_push\n"
      "status[idle] <Saved; applies when VoLTE is on>\n"},
     {"data-reattach", 0, "/data/data-reattach", 0, NULL, 0,
      "write_file(/data/data-reattach,on\\n)\n"
@@ -1019,42 +1019,42 @@ static const knob_row_t g_knob_rows[] = {
      "write_file(/data/ims-without-data,on\\n)\n"
      "log [BBE] KNOB: ims-without-data on\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
-     "request_daemon_restart\n",
+     "lifecycle_request_restart\n",
      "unlink(/data/ims-without-data)\n"
      "log [BBE] KNOB: ims-without-data off\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
-     "request_daemon_restart\n",
+     "lifecycle_request_restart\n",
      "write_file(/data/ims-without-data,on\\n)\n"
      "log [BBE] KNOB: ims-without-data on\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
-     "request_daemon_restart\n"},
+     "lifecycle_request_restart\n"},
     {"sms-over-ims", 0, "/data/sms-over-ims", 1, NULL, 0,
      "write_file(/data/sms-over-ims,on\\n)\n"
      "log [BBE] KNOB: sms-over-ims on\n"
-     "write_dca_configs(mode=tel,domain=)\n"
-     "push_dca_configs\n" RESTART_TAIL,
+     "ims_dca_write(mode=tel,domain=)\n"
+     "ims_dca_push\n" RESTART_TAIL,
      "unlink(/data/sms-over-ims)\n"
      "log [BBE] KNOB: sms-over-ims off\n"
-     "write_dca_configs(mode=tel,domain=)\n"
-     "push_dca_configs\n" RESTART_TAIL,
+     "ims_dca_write(mode=tel,domain=)\n"
+     "ims_dca_push\n" RESTART_TAIL,
      "write_file(/data/sms-over-ims,on\\n)\n"
      "log [BBE] KNOB: sms-over-ims on\n"
-     "write_dca_configs(mode=tel,domain=)\n"
-     "push_dca_configs\n"
+     "ims_dca_write(mode=tel,domain=)\n"
+     "ims_dca_push\n"
      "status[idle] <Saved; applies when VoLTE is on>\n"},
     {"wifi-calling", 0, "/data/wifi-calling", 1, NULL, 1,
      "write_file(/data/wifi-calling,on\\n)\n"
      "log [BBE] KNOB: wifi-calling on\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
-     "request_daemon_restart\n",
+     "lifecycle_request_restart\n",
      "unlink(/data/wifi-calling)\n"
      "log [BBE] KNOB: wifi-calling off\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
-     "request_daemon_restart\n",
+     "lifecycle_request_restart\n",
      "write_file(/data/wifi-calling,on\\n)\n"
      "log [BBE] KNOB: wifi-calling on\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
-     "request_daemon_restart\n"},
+     "lifecycle_request_restart\n"},
 };
 #define KNOB_ROWS ((int)(sizeof(g_knob_rows) / sizeof(g_knob_rows[0])))
 
@@ -1084,7 +1084,7 @@ static void knob_turned_on(void)
     CHECK_FILE(ROW->file, "on\n");
     if (ROW->global)
         CHECK(*ROW->global == 1);
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
     CHECK(strstr(st("knobs"), ROW->name) != NULL);
 }
 
@@ -1284,7 +1284,7 @@ static void knob_dca_push_fails(void)
 
         snprintf(want, sizeof(want),
                  "write_file(%s,on\\n)\nlog [BBE] KNOB: %s on\n"
-                 "write_dca_configs(mode=tel,domain=)\npush_dca_configs\n"
+                 "ims_dca_write(mode=tel,domain=)\nims_dca_push\n"
                  "status[error] <Could not apply the setting>\n",
                  ROW->file, ROW->name);
         CHECK_TRACE(want);
@@ -1306,12 +1306,12 @@ static void knob_reconnect_fails(void)
         char want[768];
         const char *dca = strcmp(ROW->name, "rtcp-bw") == 0
                               ? ""
-                              : "write_dca_configs(mode=tel,domain=)\npush_dca_configs\n";
+                              : "ims_dca_write(mode=tel,domain=)\nims_dca_push\n";
 
         snprintf(want, sizeof(want),
                  "write_file(%s,on\\n)\nlog [BBE] KNOB: %s on\n%s"
-                 "status[applying] <Restarting IMS...>\nims_reconnect_reset_radio_budget\n"
-                 "reconnect_ims_with_backoff\nstatus[error] <IMS did not connect>\n",
+                 "status[applying] <Restarting IMS...>\nims_registration_reset_radio_budget\n"
+                 "ims_registration_reconnect\nstatus[error] <IMS did not connect>\n",
                  ROW->file, ROW->name, dca);
         CHECK_TRACE(want);
     }
@@ -1331,7 +1331,7 @@ static void knob_reconnect_fails_and_turned_off_meanwhile(void)
     {
         CHECK_ST("message", "VoLTE is off; calls use 3G or 2G");
         CHECK_ST("state", "idle");
-        CHECK(volte_settings_voice_off());
+        CHECK(dial_state_voice_off());
     }
     else
         CHECK_TRACE(ROW->on_trace);
@@ -1434,8 +1434,8 @@ static void knob_data_path_is_used(void)
     do_request("knob=no-cs:1");
     CHECK_TRACE("write_file(/addon/data/no-cs-42,on\\n)\n"
                 "log [BBE] KNOB: no-cs on\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n" RESTART_TAIL);
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n" RESTART_TAIL);
 }
 
 static void knob_dca_sees_sip_learned(void)
@@ -1447,8 +1447,8 @@ static void knob_dca_sees_sip_learned(void)
     do_request("knob=no-cs:1");
     CHECK_TRACE("write_file(/data/no-cs-42,on\\n)\n"
                 "log [BBE] KNOB: no-cs on\n"
-                "write_dca_configs(mode=sip-learned,domain=ims.telekom.de)\n"
-                "push_dca_configs\n" RESTART_TAIL);
+                "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
+                "ims_dca_push\n" RESTART_TAIL);
 }
 
 /* ---- dns ---- */
@@ -1458,7 +1458,7 @@ static void dns_saved(void)
     env_default();
     boot();
     do_request("knob=dns:manual,1.1.1.1,9.9.9.9");
-    CHECK_TRACE("mobile_dns_set(manual,1.1.1.1,9.9.9.9)\n"
+    CHECK_TRACE("data_dns_set(manual,1.1.1.1,9.9.9.9)\n"
                 "status[idle] <Saved>\n");
 }
 
@@ -1468,7 +1468,7 @@ static void dns_invalid(void)
     boot();
     g_dns_set_rc = -1;
     do_request("knob=dns:bogus");
-    CHECK_TRACE("mobile_dns_set(bogus)\n"
+    CHECK_TRACE("data_dns_set(bogus)\n"
                 "status[error] <Invalid DNS setting>\n");
 }
 
@@ -1478,7 +1478,7 @@ static void dns_not_saved(void)
     boot();
     g_dns_set_rc = -2;
     do_request("knob=dns:google");
-    CHECK_TRACE("mobile_dns_set(google)\n"
+    CHECK_TRACE("data_dns_set(google)\n"
                 "status[error] <Could not save the setting>\n");
 }
 
@@ -1488,7 +1488,7 @@ static void dns_other_failure_code(void)
     boot();
     g_dns_set_rc = 5;
     do_request("knob=dns:google");
-    CHECK_TRACE("mobile_dns_set(google)\n"
+    CHECK_TRACE("data_dns_set(google)\n"
                 "status[error] <Could not save the setting>\n");
 }
 
@@ -1498,7 +1498,7 @@ static void dns_during_call(void)
     boot();
     set_call(1);
     do_request("knob=dns:cloudflare");
-    CHECK_TRACE("mobile_dns_set(cloudflare)\n"
+    CHECK_TRACE("data_dns_set(cloudflare)\n"
                 "status[idle] <Saved>\n");
 }
 
@@ -1508,7 +1508,7 @@ static void dns_without_carrier_id(void)
     g_fake_carrier = -1;
     boot();
     do_request("knob=dns:carrier");
-    CHECK_TRACE("mobile_dns_set(carrier)\n"
+    CHECK_TRACE("data_dns_set(carrier)\n"
                 "status[idle] <Saved>\n");
 }
 
@@ -1517,7 +1517,7 @@ static void dns_empty_setting_goes_to_the_module(void)
     env_default();
     boot();
     do_request("knob=dns:");
-    CHECK_TRACE("mobile_dns_set()\n"
+    CHECK_TRACE("data_dns_set()\n"
                 "status[idle] <Saved>\n");
 }
 
@@ -1721,7 +1721,7 @@ static void busy_fetch_fails(void)
     do_busy("action=fetch");
     CHECK_TRACE("status[applying] <Downloading the carrier list...>\n"
                 "log [BBE] FETCH: carrier list requested from the settings app\n"
-                "refresh_carrier_db(1)\n"
+                "carrier_publish_refresh_list(1)\n"
                 "status[error] <Download failed. Connect to Wi-Fi or switch Mobile Data on, then try "
                 "again>\n");
 }
@@ -1742,7 +1742,7 @@ static void busy_restart_while_reconnecting(void)
     do_busy("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app while reconnecting\n"
                 "status[applying] <Restarting VoLTE...>\n"
-                "request_daemon_restart\n");
+                "lifecycle_request_restart\n");
     CHECK_ST("state", "applying");
 }
 
@@ -1787,17 +1787,17 @@ static void busy_dns(void)
     env_default();
     boot();
     do_busy("knob=dns:manual,1.1.1.1,9.9.9.9");
-    CHECK_TRACE("mobile_dns_set(manual,1.1.1.1,9.9.9.9)\n"
+    CHECK_TRACE("data_dns_set(manual,1.1.1.1,9.9.9.9)\n"
                 "status[idle] <Saved>\n");
     g_dns_set_rc = -1;
     trace_clear();
     do_busy("knob=dns:bogus");
-    CHECK_TRACE("mobile_dns_set(bogus)\n"
+    CHECK_TRACE("data_dns_set(bogus)\n"
                 "status[error] <Invalid DNS setting>\n");
     g_dns_set_rc = -2;
     trace_clear();
     do_busy("knob=dns:google");
-    CHECK_TRACE("mobile_dns_set(google)\n"
+    CHECK_TRACE("data_dns_set(google)\n"
                 "status[error] <Could not save the setting>\n");
 }
 
@@ -1811,7 +1811,7 @@ static void busy_wifi_calling(void)
     CHECK_TRACE("write_file(/data/wifi-calling,on\\n)\n"
                 "log [BBE] KNOB: wifi-calling on\n"
                 "status[applying] <Saved; restarting VoLTE...>\n"
-                "request_daemon_restart\n");
+                "lifecycle_request_restart\n");
 }
 
 static void busy_wifi_calling_off_and_no_change(void)
@@ -1827,7 +1827,7 @@ static void busy_wifi_calling_off_and_no_change(void)
     CHECK_TRACE("unlink(/data/wifi-calling)\n"
                 "log [BBE] KNOB: wifi-calling off\n"
                 "status[applying] <Saved; restarting VoLTE...>\n"
-                "request_daemon_restart\n");
+                "lifecycle_request_restart\n");
 }
 
 static void busy_wifi_calling_refused_without_epdg(void)
@@ -1856,7 +1856,7 @@ static void busy_ims_without_data(void)
     CHECK_TRACE("write_file(/data/ims-without-data,on\\n)\n"
                 "log [BBE] KNOB: ims-without-data on\n"
                 "status[applying] <Saved; restarting VoLTE...>\n"
-                "request_daemon_restart\n");
+                "lifecycle_request_restart\n");
 }
 
 static void busy_ims_without_data_bad_value(void)
@@ -1928,7 +1928,7 @@ static void busy_refused_request_is_not_run_later(void)
     boot();
     do_busy("mode=tel");
     trace_clear();
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("");
     CHECK_FILE("/data/dial-auto", NULL);
 }
@@ -1939,7 +1939,7 @@ static void busy_handled_request_is_ignored(void)
     boot();
     do_busy("mode=tel");
     trace_clear();
-    volte_settings_poll_busy();
+    app_requests_poll_busy();
     CHECK_TRACE("");
 }
 
@@ -1948,7 +1948,7 @@ static void busy_request_from_before_init(void)
     env_default();
     fs_put(T_REQUEST, "request=55\nmode=off\n");
     boot();
-    volte_settings_poll_busy();
+    app_requests_poll_busy();
     CHECK_TRACE("");
 }
 
@@ -1956,7 +1956,7 @@ static void busy_without_request_file(void)
 {
     env_default();
     boot();
-    volte_settings_poll_busy();
+    app_requests_poll_busy();
     CHECK_TRACE("");
 }
 
@@ -1968,7 +1968,7 @@ static void busy_does_not_check_the_last_call(void)
     boot();
     slog_call(slog, sizeof(slog), 't', 9, 503);
     g_slog = slog;
-    volte_settings_phone_changed();
+    app_requests_phone_changed();
     do_busy("");
     CHECK_TRACE("status[idle] <VoLTE is still connecting. VoLTE off works now.>\n");
     CHECK_ST("last_result", "no call seen"); /* no scan: the log is not read here */

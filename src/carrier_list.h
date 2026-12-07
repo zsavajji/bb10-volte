@@ -16,7 +16,7 @@
 #define CARRIER_LIST_GEN   "2"
 
 /* Copies the stock carrierIds.xml, which the link hides once it exists. */
-int ims_carrier_db_save_stock(const char *src, const char *dst);
+int carrier_list_save_stock(const char *src, const char *dst);
 
 /**
  * Appends the AOSP carriers the stock list lacks, leaving stock rows byte-identical, and writes
@@ -27,7 +27,7 @@ int ims_carrier_db_save_stock(const char *src, const char *dst);
  * @param apns_xml  apns-full-conf.xml contents
  * @return 0 on success, -1 on error; on error the output files are untouched
  */
-int ims_carrier_db_generate(const char *textpb, const char *apns_xml, size_t apns_len,
+int carrier_list_generate(const char *textpb, const char *apns_xml, size_t apns_len,
                             const char *stock_path, const char *out_db, const char *out_apns);
 
 #endif /* CARRIER_LIST_H */

@@ -21,41 +21,41 @@
 
 static int start_with_volte_off(void)
 {
-    if (volte_settings_selection() == DIAL_SELECT_OFF)
+    if (dial_state_selection() == DIAL_SELECT_OFF)
         log_msg("[BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G");
     else
         log_msg("[BBE] VOLTE_OFF: network refused every dial format; calls use 3G or 2G");
-    write_dca_configs();
-    if (push_dca_configs() != 0)
+    ims_dca_write();
+    if (ims_dca_push() != 0)
         log_msg("[BBE] DCA_FAILED: VoLTE off");
     /* The carrier profile stays, so turning VoLTE back on has what ims_rrm needs. */
-    apply_carrier_xml();
+    carrier_publish_apply();
     append_file("/pps/services/escreens/config", "voice_domain_preference_EUTRAN_override::5\n");
-    stop_ims();
-    start_lte_monitor();
-    return run_until_stopped(0);
+    ims_service_stop();
+    daemon_monitor_start();
+    return daemon_monitor_run_until_stopped(0);
 }
 
 static int start_already_connected(void)
 {
     LOG_VERBOSE("IMS and incoming services already connected, starting background monitors");
-    apply_carrier_xml();
-    start_berry();
-    start_lte_monitor();
+    carrier_publish_apply();
+    daemon_indicator_start();
+    daemon_monitor_start();
     log_msg("[BBE] ALREADY_CONNECTED");
 
-    return run_until_stopped(1);
+    return daemon_monitor_run_until_stopped(1);
 }
 
 static int start_and_register(void)
 {
     log_msg("[BBE] APPLYING");
-    write_dca_configs();
+    ims_dca_write();
     LOG_VERBOSE("DCA configs written");
 
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
 
-    if (push_dca_configs() != 0)
+    if (ims_dca_push() != 0)
     {
         bbe_exit_fail("DCA_FAILED", 1);
     }
@@ -70,13 +70,13 @@ static int start_and_register(void)
     {
         /* A broken or missing alias makes cellular-control fail to connect the LTE IMS bearer,
            and the ePDG waits for that bearer. */
-        alias_repair();
-        stop_ims();
-        start_ims();
+        wifi_alias_repair();
+        ims_service_stop();
+        ims_service_start();
         sleep(3);
     }
 
-    if (!apply_carrier_xml())
+    if (!carrier_publish_apply())
     {
         log_msg("[BBE] CARRIER_XML_NOT_FOUND: mcc=%s mnc=%s", g_sim.mcc, g_sim.mnc);
     }
@@ -85,30 +85,30 @@ static int start_and_register(void)
     LOG_VERBOSE("Restarting IMS and starting berry monitor thread...");
     if (!g_wifi_calling)
     {
-        stop_ims();
-        start_ims();
+        ims_service_stop();
+        ims_service_start();
     }
-    start_berry();
+    daemon_indicator_start();
 
-    int connected = wait_connected();
-    exit_if_stopped();
+    int connected = ims_registration_wait();
+    daemon_monitor_exit_if_stopped();
 
     /* Without an imsconfig file a restart can't help, and it drops the registration. */
-    if (connected && !incoming_ready_pps() && access(g_ims_xml_path, F_OK) == 0)
+    if (connected && !ims_status_incoming_ready() && access(g_ims_xml_path, F_OK) == 0)
     {
         LOG_VERBOSE("Incoming state not ready after first attempt, retrying...");
         log_msg("[BBE] INCOMING_RETRY");
-        stop_ims();
-        apply_volte_provisioning();
-        start_ims();
-        connected = wait_connected();
-        exit_if_stopped();
+        ims_service_stop();
+        ims_service_allow_provisioning();
+        ims_service_start();
+        connected = ims_registration_wait();
+        daemon_monitor_exit_if_stopped();
     }
 
     if (connected)
     {
         log_msg("[BBE] CONNECTED");
-        if (!incoming_ready_pps())
+        if (!ims_status_incoming_ready())
             log_msg("[BBE] INCOMING_NOT_READY");
     }
     else
@@ -117,37 +117,37 @@ static int start_and_register(void)
     }
 
     /* The monitor also retries when the first registration did not succeed. */
-    start_lte_monitor();
+    daemon_monitor_start();
 
-    return run_until_stopped(1);
+    return daemon_monitor_run_until_stopped(1);
 }
 
 /* The enable action: provisions, starts ims_rrm and stays resident. */
 int daemon_startup_run(int force_refresh)
 {
-    ims_registration_set_idle_hook(volte_settings_poll_busy);
+    ims_registration_set_idle_hook(app_requests_poll_busy);
 
-    link_carrier_db();
+    carrier_publish_link_list();
 
-    wait_until_ready();
+    daemon_ready_wait();
     LOG_VERBOSE("Ready check passed successfully");
 
-    refresh_carrier_db(0);
+    carrier_publish_refresh_list(0);
 
-    provider_enable();
+    ims_service_enable_crypto_provider();
     LOG_VERBOSE("Provider enabled successfully");
 
     /* Load the dial mode for this carrier and write the settings app's status file. */
-    volte_settings_init();
+    app_requests_init();
 
     /* VoLTE is off, by the user's choice or because every dial format was refused on this
        network: leave ims_rrm stopped, even one still registered from before, so calls use 3G or
        2G. The monitor thread stays, since it polls the settings app's requests (turning VoLTE
        back on). No berry monitor: it follows IMS. */
-    if (volte_settings_voice_off())
+    if (dial_state_voice_off())
         return start_with_volte_off();
 
-    if (ims_connected_pps() && incoming_ready_pps() && !force_refresh)
+    if (ims_status_registered() && ims_status_incoming_ready() && !force_refresh)
         return start_already_connected();
 
     return start_and_register();

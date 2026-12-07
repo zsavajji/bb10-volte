@@ -31,7 +31,7 @@ static int g_config_reloaded = 0;
  */
 static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
 {
-    *carrier_id = ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
+    *carrier_id = carrier_lookup_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
     if (*carrier_id > 0)
     {
         snprintf(out_path, max_len, "%s/carrier-%d-volte.xml", g_data_path, *carrier_id);
@@ -48,7 +48,7 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
         if (*carrier_id == g_built_carrier_id && strcmp(sim, g_built_sim) == 0 && access(out_path, R_OK) == 0)
             return 1;
 
-        if (ims_build_carrier_xml(*carrier_id, g_sim.mcc, g_sim.mnc, g_sim.gid1, CARRIER_CONFIG_DIR, apns_path, out_path,
+        if (carrier_profile_build(*carrier_id, g_sim.mcc, g_sim.mnc, g_sim.gid1, CARRIER_CONFIG_DIR, apns_path, out_path,
                                   switch_on(SWITCH_IMS_IPV6, *carrier_id) ? "IPv6" : NULL,
                                   switch_on(SWITCH_IMS_SIGNALLING, *carrier_id), switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) == 0)
         {
@@ -160,7 +160,7 @@ static int wait_config_loaded(const char *path)
 {
     for (int i = 0; i < CARRIER_RELOAD_WAIT_SECONDS; i++)
     {
-        if (pps_check_attribute_contains(PPS_DATA_PATH, "payment_profile_data_signature", path))
+        if (pps_attr_contains(PPS_DATA_PATH, "payment_profile_data_signature", path))
             return 1;
         sleep(1);
     }
@@ -194,7 +194,7 @@ static void reload_carrier_config(const char *carrier_xml, int carrier_id)
  * don't show that cellular-control read our file. The override stays as the way out if linking or
  * publishing fails, since VoLTE matters more than the editable APN.
  */
-int apply_carrier_xml(void)
+int carrier_publish_apply(void)
 {
     char carrier_xml[512];
     char config_link[96];
@@ -202,7 +202,7 @@ int apply_carrier_xml(void)
 
     if (!find_carrier_xml(carrier_xml, sizeof(carrier_xml), &carrier_id))
         return 0;
-    if (ims_set_data_gate(carrier_xml, switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) < 0)
+    if (carrier_profile_set_data_gate(carrier_xml, switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) < 0)
         log_msg("[BBE] CARRIER_XML_DATA_GATE_FAILED: %s", carrier_xml);
 
     if (carrier_id > 0)
@@ -223,22 +223,22 @@ int apply_carrier_xml(void)
 }
 
 /* Makes cellular-control load the carrier config again, as at startup. */
-int reload_carrier_xml(void)
+int carrier_publish_reload(void)
 {
     g_config_reloaded = 0;
-    return apply_carrier_xml();
+    return carrier_publish_apply();
 }
 
 /* A wrong XML can keep LTE down, so replacing it can't wait for LTE. */
-void fix_published_carrier_xml(void)
+void carrier_publish_fix_before_lte(void)
 {
-    if (!pps_check_attribute_contains(PPS_RADIO_PATH, "network_technology", "lte"))
-        apply_carrier_xml();
+    if (!pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte"))
+        carrier_publish_apply();
 }
 
 /* --- Carrier list provisioning --- */
 
-void link_carrier_db(void)
+void carrier_publish_link_list(void)
 {
     char target[600];
     char path[] = CARRIER_IDS_PATH;
@@ -256,7 +256,7 @@ void link_carrier_db(void)
  * Wi-Fi the download can't happen, so the stock list and the default XML stay in use until it can.
  */
 /* 1 when the list was downloaded and linked, 0 when there was nothing to do, -1 when the download failed. */
-int refresh_carrier_db(int force)
+int carrier_publish_refresh_list(int force)
 {
     char db[600], stock[600], apns[600];
     struct stat st;
@@ -275,13 +275,13 @@ int refresh_carrier_db(int force)
         strcmp(gen, CARRIER_LIST_GEN) == 0)
         return 0;
 
-    if (!path_linked_to(CARRIER_IDS_PATH, db) && ims_carrier_db_save_stock(CARRIER_IDS_PATH, stock) != 0)
+    if (!path_linked_to(CARRIER_IDS_PATH, db) && carrier_list_save_stock(CARRIER_IDS_PATH, stock) != 0)
     {
         log_msg("[BBE] CARRIER_DB_STOCK_COPY_FAILED");
         return -1;
     }
 
-    if (ims_carrier_db_fetch(stock, db, apns) != 0)
+    if (carrier_list_fetch(stock, db, apns) != 0)
     {
         log_msg("[BBE] CARRIER_DB_FETCH_FAILED");
         return -1;
@@ -290,12 +290,12 @@ int refresh_carrier_db(int force)
     log_msg("[BBE] CARRIER_DB_UPDATED");
     write_file(gen_path, CARRIER_LIST_GEN, 0644);
     g_built_carrier_id = -1;
-    link_carrier_db();
+    carrier_publish_link_list();
     return 1;
 }
 
 /* Without it only the stock list is known, so a carrier it doesn't have gets no profile. */
-int carrier_db_present(void)
+int carrier_publish_list_present(void)
 {
     char db[600];
     snprintf(db, sizeof(db), "%s/" CARRIER_DB_NAME, g_data_path);

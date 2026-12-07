@@ -1,5 +1,5 @@
 /* Characterization test for the file-handling half of src/ims_patch.c: ims_patch_file(),
- * ims_rrm_binary(), epdg_adapter_link() and vpn_pps_binary().
+ * ims_patch_rrm_binary(), wifi_patches_link_epdg_adapter() and wifi_patches_vpn_pps_binary().
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
  * written, the unlinks, the links made, the pathtrust argv, the log lines and the returned paths.
@@ -7,7 +7,7 @@
  *
  * The code reads and writes fixed absolute paths (/radio/bin/ims_rrm, /base/usr/..., g_init_path).
  * open/rename/unlink are redirected into a temp directory by prefixing the path; unlink, links and
- * spawns are recorded as events. Each scenario runs in a forked child (ims_rrm_binary keeps a
+ * spawns are recorded as events. Each scenario runs in a forked child (ims_patch_rrm_binary keeps a
  * static path buffer).
  *
  * Build and run (from the repo root):
@@ -412,7 +412,7 @@ static void t_file_dst_too_long(void)
 }
 
 /* ====================================================================================== */
-/* ims_rrm_binary                                                                          */
+/* ims_patch_rrm_binary                                                                          */
 /* ====================================================================================== */
 static void t_rrm_repaired(void)
 {
@@ -421,7 +421,7 @@ static void t_rrm_repaired(void)
     size_t len;
     put_file(S_RRM, stock, IMS_RRM_SIZE);
     g_immutable = S_RRM;
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_RRM, "unlink " S_RRM, "symlink " S_RRM " -> " I_RRM,
                   "log [BBE] IMS_RRM: repaired");
     out = get_file(I_RRM, &len);
@@ -439,7 +439,7 @@ static void t_rrm_already_patched(void)
     unsigned char *stock = stock_rrm();
     put_file("/pre", stock, IMS_RRM_SIZE);
     CHECK_INT("make patched", ims_patch_file("/pre", S_RRM), 1);
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("log [BBE] IMS_RRM: patched");
     CHECK_INT("nothing written", exists(I_RRM), 0);
 }
@@ -452,7 +452,7 @@ static void t_rrm_usable_after_unlink(void)
     put_file(S_RRM, junk, 4); /* a link to another addon's emptied copy */
     g_behind_path = S_RRM;
     g_behind_src = "/behind";
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     /* The first unlink drops the broken link; the stock file under it is then repaired. */
     EXPECT_EVENTS("unlink " S_RRM, "spawn /proc/boot/pathtrust !" I_RRM, "unlink " S_RRM,
                   "symlink " S_RRM " -> " I_RRM, "log [BBE] IMS_RRM: repaired");
@@ -468,7 +468,7 @@ static void t_rrm_usable_after_unlink_already_patched(void)
     put_file(S_RRM, junk, 4);
     g_behind_path = S_RRM;
     g_behind_src = "/behind";
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("unlink " S_RRM, "log [BBE] IMS_RRM: patched");
     CHECK_INT("nothing written", exists(I_RRM), 0);
 }
@@ -480,7 +480,7 @@ static void t_rrm_unknown_build(void)
     img[RRM_SITE] ^= 0xff;
     put_file(S_RRM, img, IMS_RRM_SIZE);
     g_immutable = S_RRM;
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("unlink " S_RRM, "log [BBE] IMS_RRM: unpatched (unknown build)");
     CHECK_INT("nothing written", exists(I_RRM), 0);
     CHECK_INT("stock file kept", exists(S_RRM), 1);
@@ -489,7 +489,7 @@ static void t_rrm_unknown_build(void)
 static void t_rrm_missing_system_file(void)
 {
     setup();
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("unlink " S_RRM, "log [BBE] IMS_RRM: unpatched (unknown build)");
 }
 
@@ -500,7 +500,7 @@ static void t_rrm_trust_fails(void)
     put_file(S_RRM, stock, IMS_RRM_SIZE);
     g_immutable = S_RRM;
     g_trust_rc = 1;
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_RRM, "log [BBE] IMS_RRM: unpatched (trust failed)");
     CHECK_INT("copy stays", exists(I_RRM), 1);
 }
@@ -512,7 +512,7 @@ static void t_rrm_trust_fails_negative(void)
     put_file(S_RRM, stock, IMS_RRM_SIZE);
     g_immutable = S_RRM;
     g_trust_rc = -1;
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_RRM, "log [BBE] IMS_RRM: unpatched (trust failed)");
 }
 
@@ -524,7 +524,7 @@ static void t_rrm_link_fails(void)
     g_immutable = S_RRM;
     g_symlink_rc = -1;
     g_symlink_errno = EEXIST;
-    CHECK_STR("path", ims_rrm_binary(), I_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), I_RRM);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_RRM, "unlink " S_RRM, "symlink " S_RRM " -> " I_RRM,
                   "log [BBE] IMS_RRM: link failed: File exists");
 }
@@ -537,7 +537,7 @@ static void t_rrm_write_fails(void)
     g_immutable = S_RRM;
     g_fail_write = 1;
     /* A failed write counts as -1, like an unknown build: the system file is unlinked and retried. */
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("unlink " S_RRM, "log [BBE] IMS_RRM: unpatched (unknown build)");
     CHECK_INT("no tmp", exists(I_RRM ".tmp"), 0);
     CHECK_INT("no copy", exists(I_RRM), 0);
@@ -550,14 +550,14 @@ static void t_rrm_init_path_follows_global(void)
     put_file(S_RRM, stock, IMS_RRM_SIZE);
     g_immutable = S_RRM;
     snprintf(g_init_path, sizeof(g_init_path), "/usr/lib");
-    CHECK_STR("path", ims_rrm_binary(), S_RRM);
+    CHECK_STR("path", ims_patch_rrm_binary(), S_RRM);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !/usr/lib/ims_rrm", "unlink " S_RRM,
                   "symlink " S_RRM " -> /usr/lib/ims_rrm", "log [BBE] IMS_RRM: repaired");
     CHECK_INT("copy", exists("/usr/lib/ims_rrm"), 1);
 }
 
 /* ====================================================================================== */
-/* epdg_adapter_link                                                                       */
+/* wifi_patches_link_epdg_adapter                                                                       */
 /* ====================================================================================== */
 static void t_epdg_ok(void)
 {
@@ -565,7 +565,7 @@ static void t_epdg_ok(void)
     unsigned char *stock = stock_epdg(), *out;
     size_t len;
     put_file(S_EPDG, stock, EPDG_ADAPTER_SIZE);
-    CHECK_INT("rc", epdg_adapter_link(), 1);
+    CHECK_INT("rc", wifi_patches_link_epdg_adapter(), 1);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_EPDG, "unlink " S_EPDG_LINK,
                   "symlink " S_EPDG_LINK " -> " I_EPDG, "log [BBE] EPDG_ADAPTER: patched copy linked");
     out = get_file(I_EPDG, &len);
@@ -576,7 +576,7 @@ static void t_epdg_ok(void)
     CHECK_INT("stock kept", exists(S_EPDG), 1);
     /* Run again on its own output: nothing changes, it is still linked. */
     put_file(S_EPDG, out, EPDG_ADAPTER_SIZE);
-    CHECK_INT("rc again", epdg_adapter_link(), 1);
+    CHECK_INT("rc again", wifi_patches_link_epdg_adapter(), 1);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_EPDG, "unlink " S_EPDG_LINK,
                   "symlink " S_EPDG_LINK " -> " I_EPDG, "log [BBE] EPDG_ADAPTER: patched copy linked");
     unsigned char *again = get_file(I_EPDG, &len);
@@ -589,12 +589,12 @@ static void t_epdg_other_size(void)
     setup();
     unsigned char *stock = stock_epdg();
     put_file(S_EPDG, stock, EPDG_ADAPTER_SIZE - 1);
-    CHECK_INT("rc short", epdg_adapter_link(), 0);
+    CHECK_INT("rc short", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("log [BBE] EPDG_ADAPTER: unknown build");
     unsigned char *big = calloc(1, EPDG_ADAPTER_SIZE + 1);
     memcpy(big, stock, EPDG_ADAPTER_SIZE);
     put_file(S_EPDG, big, EPDG_ADAPTER_SIZE + 1);
-    CHECK_INT("rc long", epdg_adapter_link(), 0);
+    CHECK_INT("rc long", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("log [BBE] EPDG_ADAPTER: unknown build");
     CHECK_INT("nothing written", exists(I_EPDG), 0);
 }
@@ -605,7 +605,7 @@ static void t_epdg_unknown_bytes(void)
     unsigned char *img = stock_epdg();
     img[EPDG_SITE] ^= 0xff;
     put_file(S_EPDG, img, EPDG_ADAPTER_SIZE);
-    CHECK_INT("rc", epdg_adapter_link(), 0);
+    CHECK_INT("rc", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("log [BBE] EPDG_ADAPTER: unknown build");
     CHECK_INT("nothing written", exists(I_EPDG), 0);
 }
@@ -613,7 +613,7 @@ static void t_epdg_unknown_bytes(void)
 static void t_epdg_missing_source(void)
 {
     setup();
-    CHECK_INT("rc", epdg_adapter_link(), 0);
+    CHECK_INT("rc", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("log [BBE] EPDG_ADAPTER: unknown build");
 }
 
@@ -623,7 +623,7 @@ static void t_epdg_write_fails(void)
     unsigned char *stock = stock_epdg();
     put_file(S_EPDG, stock, EPDG_ADAPTER_SIZE);
     g_fail_write = 1;
-    CHECK_INT("rc", epdg_adapter_link(), 0);
+    CHECK_INT("rc", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("log [BBE] EPDG_ADAPTER: write failed");
     CHECK_INT("no copy", exists(I_EPDG), 0);
     CHECK_INT("no tmp", exists(I_EPDG ".tmp"), 0);
@@ -635,7 +635,7 @@ static void t_epdg_rename_fails(void)
     unsigned char *stock = stock_epdg();
     put_file(S_EPDG, stock, EPDG_ADAPTER_SIZE);
     g_fail_rename = 1;
-    CHECK_INT("rc", epdg_adapter_link(), 0);
+    CHECK_INT("rc", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("log [BBE] EPDG_ADAPTER: write failed");
     CHECK_INT("no tmp", exists(I_EPDG ".tmp"), 0);
 }
@@ -646,7 +646,7 @@ static void t_epdg_trust_fails(void)
     unsigned char *stock = stock_epdg();
     put_file(S_EPDG, stock, EPDG_ADAPTER_SIZE);
     g_trust_rc = 3;
-    CHECK_INT("rc", epdg_adapter_link(), 0);
+    CHECK_INT("rc", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_EPDG, "log [BBE] EPDG_ADAPTER: trust failed");
     CHECK_INT("copy stays", exists(I_EPDG), 1);
 }
@@ -658,14 +658,14 @@ static void t_epdg_link_fails(void)
     put_file(S_EPDG, stock, EPDG_ADAPTER_SIZE);
     g_symlink_rc = -1;
     g_symlink_errno = EACCES;
-    CHECK_INT("rc", epdg_adapter_link(), 0);
+    CHECK_INT("rc", wifi_patches_link_epdg_adapter(), 0);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_EPDG, "unlink " S_EPDG_LINK,
                   "symlink " S_EPDG_LINK " -> " I_EPDG, "log [BBE] EPDG_ADAPTER: link failed: Permission denied");
     CHECK_INT("copy stays", exists(I_EPDG), 1);
 }
 
 /* ====================================================================================== */
-/* vpn_pps_binary                                                                          */
+/* wifi_patches_vpn_pps_binary                                                                          */
 /* ====================================================================================== */
 static void t_vpn_ok(void)
 {
@@ -673,7 +673,7 @@ static void t_vpn_ok(void)
     unsigned char *stock = stock_vpn(), *out;
     size_t len;
     put_file(S_VPN, stock, VPN_PPS_SIZE);
-    CHECK_STR("path", vpn_pps_binary(), I_VPN);
+    CHECK_STR("path", wifi_patches_vpn_pps_binary(), I_VPN);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_VPN);
     out = get_file(I_VPN, &len);
     CHECK_INT("len", len, VPN_PPS_SIZE);
@@ -692,7 +692,7 @@ static void t_vpn_ok(void)
     CHECK_INT("b", memcmp(out + 0x414ba, "\x10\xe0", 2), 0);
     /* Rewritten on each call, and its own output is a fixed point. */
     put_file(S_VPN, out, VPN_PPS_SIZE);
-    CHECK_STR("again", vpn_pps_binary(), I_VPN);
+    CHECK_STR("again", wifi_patches_vpn_pps_binary(), I_VPN);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_VPN);
     unsigned char *again = get_file(I_VPN, &len);
     CHECK_INT("fixed point", memcmp(again, out, VPN_PPS_SIZE), 0);
@@ -703,7 +703,7 @@ static void t_vpn_other_size(void)
     setup();
     unsigned char *stock = stock_vpn();
     put_file(S_VPN, stock, VPN_PPS_SIZE - 1);
-    CHECK_STR("path", vpn_pps_binary(), S_VPN);
+    CHECK_STR("path", wifi_patches_vpn_pps_binary(), S_VPN);
     EXPECT_EVENTS("log [BBE] VPN_PPS_BIN: unknown build");
     CHECK_INT("nothing written", exists(I_VPN), 0);
 }
@@ -714,14 +714,14 @@ static void t_vpn_unknown_bytes(void)
     unsigned char *img = stock_vpn();
     img[VPN_SITE] ^= 0xff;
     put_file(S_VPN, img, VPN_PPS_SIZE);
-    CHECK_STR("path", vpn_pps_binary(), S_VPN);
+    CHECK_STR("path", wifi_patches_vpn_pps_binary(), S_VPN);
     EXPECT_EVENTS("log [BBE] VPN_PPS_BIN: unknown build");
 }
 
 static void t_vpn_missing_source(void)
 {
     setup();
-    CHECK_STR("path", vpn_pps_binary(), S_VPN);
+    CHECK_STR("path", wifi_patches_vpn_pps_binary(), S_VPN);
     EXPECT_EVENTS("log [BBE] VPN_PPS_BIN: unknown build");
 }
 
@@ -731,7 +731,7 @@ static void t_vpn_write_fails(void)
     unsigned char *stock = stock_vpn();
     put_file(S_VPN, stock, VPN_PPS_SIZE);
     g_fail_open_tmp = 1;
-    CHECK_STR("path", vpn_pps_binary(), S_VPN);
+    CHECK_STR("path", wifi_patches_vpn_pps_binary(), S_VPN);
     EXPECT_EVENTS("log [BBE] VPN_PPS_BIN: write failed");
     CHECK_INT("no copy", exists(I_VPN), 0);
 }
@@ -742,7 +742,7 @@ static void t_vpn_trust_fails(void)
     unsigned char *stock = stock_vpn();
     put_file(S_VPN, stock, VPN_PPS_SIZE);
     g_trust_rc = 1;
-    CHECK_STR("path", vpn_pps_binary(), S_VPN);
+    CHECK_STR("path", wifi_patches_vpn_pps_binary(), S_VPN);
     EXPECT_EVENTS("spawn /proc/boot/pathtrust !" I_VPN, "log [BBE] VPN_PPS_BIN: trust failed");
     CHECK_INT("copy stays", exists(I_VPN), 1);
 }

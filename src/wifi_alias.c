@@ -81,7 +81,7 @@ static void read_iface_line(const char *line, size_t len, int *has_output, char 
     }
 }
 
-int alias_scan(const char *text, unsigned *present, struct alias_fault *faults, int max)
+int wifi_alias_scan(const char *text, unsigned *present, struct alias_fault *faults, int max)
 {
     char inputs[ALIAS_MAX_INPUTS][16];
     int unit = -1;
@@ -128,7 +128,7 @@ static int scan_aliases(char *buf, size_t size, unsigned *present, struct alias_
     /* A full buffer may have cut a block before its output line. */
     if (n <= 0 || (size_t)n >= size - 1)
         return -1;
-    return alias_scan(buf, present, faults, ALIAS_MAX_FAULTS);
+    return wifi_alias_scan(buf, present, faults, ALIAS_MAX_FAULTS);
 }
 
 static int fault_listed(const struct alias_fault *f, const struct alias_fault *list, int n)
@@ -145,7 +145,7 @@ static int fault_listed(const struct alias_fault *f, const struct alias_fault *l
  * fails with "File exists": the LTE IMS bearer never connects. And cellular-control can't use an
  * alias it has just created itself, so the first attempt after boot fails on all 16.
  */
-int alias_repair(void)
+int wifi_alias_repair(void)
 {
     static char buf[16384];
     struct alias_fault first[ALIAS_MAX_FAULTS];

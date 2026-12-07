@@ -195,7 +195,7 @@ void dial_state_load(int carrier_id)
     {
         char domain[128];
         if (g_dial.carrier_id > 0 &&
-            ims_lookup_home_domain(g_data_path, g_dial.carrier_id, domain, sizeof(domain)) == 0)
+            carrier_home_domain(g_data_path, g_dial.carrier_id, domain, sizeof(domain)) == 0)
         {
             g_dial.mode = DIAL_SIP_LEARNED;
             snprintf(g_dial.learned, sizeof(g_dial.learned), "%s", domain);
@@ -246,7 +246,7 @@ void dial_state_scan_log(void)
     {
         char domain[128];
 
-        if (volte_settings_parse_learned_domain(buf, domain, sizeof(domain)))
+        if (dial_sip_log_learned_domain(buf, domain, sizeof(domain)))
         {
             if (strcmp(domain, g_dial.learned) != 0)
             {
@@ -259,28 +259,28 @@ void dial_state_scan_log(void)
                 }
             }
         }
-        volte_settings_parse_last_call(buf, &g_dial.call);
+        dial_sip_log_last_call(buf, &g_dial.call);
     }
     free(buf);
 }
 
-dial_format_t volte_settings_mode(void)
+dial_format_t dial_state_format(void)
 {
     return g_dial.mode;
 }
 
-const char *volte_settings_domain(void)
+const char *dial_state_home_domain(void)
 {
     return g_dial.mode == DIAL_SIP_LEARNED ? g_dial.learned : "";
 }
 
-int volte_settings_voice_off(void)
+int dial_state_voice_off(void)
 {
     return g_dial.selection == DIAL_SELECT_OFF ||
            (g_dial.selection == DIAL_SELECT_AUTO && g_dial.auto_state == DIAL_AUTO_OFF);
 }
 
-dial_selection_t volte_settings_selection(void)
+dial_selection_t dial_state_selection(void)
 {
     return g_dial.selection;
 }

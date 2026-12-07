@@ -21,7 +21,7 @@ typedef struct
     char failed[4];        /* letters of the formats refused while automatic */
     char auto_note[160];
     unsigned long off_sim; /* hash of the SIM VoLTE was turned off with, 0 unknown */
-    volte_call_t call;     /* last outgoing call in the SIP log */
+    dial_call_t call;     /* last outgoing call in the SIP log */
 } dial_state_t;
 
 extern dial_state_t g_dial;
@@ -40,15 +40,15 @@ void dial_state_scan_log(void);
 /* 1 while the phone reports an active call. */
 int dial_call_active(void);
 
-/* For write_dca_configs(): the dial format, and the learned domain. */
-dial_format_t volte_settings_mode(void);
-const char *volte_settings_domain(void);
+/* For ims_dca_write(): the dial format, and the learned domain. */
+dial_format_t dial_state_format(void);
+const char *dial_state_home_domain(void);
 
 /* 1 while VoLTE is off, either turned off by the user or because automatic selection found every
    dial format refused: IMS stays stopped, calls use 3G. */
-int volte_settings_voice_off(void);
+int dial_state_voice_off(void);
 
 /* DIAL_SELECT_OFF when turned off by the user. */
-dial_selection_t volte_settings_selection(void);
+dial_selection_t dial_state_selection(void);
 
 #endif /* DIAL_STATE_H */

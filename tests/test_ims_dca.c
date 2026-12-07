@@ -1,5 +1,5 @@
-/* Characterization test for src/ims_service.c: write_dca_configs(), push_dca_configs(),
- * apply_volte_provisioning(), stop_ims() and provider_enable().
+/* Characterization test for src/ims_service.c: ims_dca_write(), ims_dca_push(),
+ * ims_service_allow_provisioning(), ims_service_stop() and ims_service_enable_crypto_provider().
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
  * written, the log lines, the arguments handed to other modules, and the order of all of it. It only
@@ -119,7 +119,7 @@ static void check_absent_at(const char *path)
 static void t_defaults(void)
 {
     g_wifi_calling = 7;
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
     check_absent_at(P_EPDG);
@@ -133,7 +133,7 @@ static void t_defaults(void)
 static void t_mode_sip_imsi(void)
 {
     g_mode = DIAL_SIP_IMSI;
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-imsi", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_IMSI G_UDP_1300, G_CELL_NOSMS);
 }
@@ -142,7 +142,7 @@ static void t_mode_sip_imsi_ignores_domain(void)
 {
     g_mode = DIAL_SIP_IMSI;
     g_domain = "ims.example.net";
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-imsi", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_IMSI G_UDP_1300, G_CELL_NOSMS);
 }
@@ -151,7 +151,7 @@ static void t_mode_sip_learned(void)
 {
     g_mode = DIAL_SIP_LEARNED;
     g_domain = "ims.example.net";
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-learned, domain ims.example.net", "unlink " P_WFC,
                   "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT,
@@ -163,7 +163,7 @@ static void t_mode_sip_learned_empty_domain(void)
 {
     g_mode = DIAL_SIP_LEARNED;
     g_domain = "";
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
 }
@@ -174,7 +174,7 @@ static void t_mode_sip_learned_long_domain(void)
 {
     g_mode = DIAL_SIP_LEARNED;
     g_domain = repeat("d", 150);
-    write_dca_configs();
+    ims_dca_write();
     char want[2048];
     snprintf(want, sizeof(want), "%s%s%s\n%s%s", G_IMS_LTE G_CS_ON "Home_network_domain_name::", repeat("d", 150), "",
              "IntUrlFmt:n:1\n", G_UDP_1300);
@@ -187,7 +187,7 @@ static void t_mode_sip_learned_long_domain(void)
 static void t_no_cs(void)
 {
     fs_put("/data/no-cs-70", "");
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_OFF G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
 }
@@ -198,7 +198,7 @@ static void t_no_cs(void)
 static void t_sip_udp(void)
 {
     fs_put("/data/sip-udp", "");
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "log [BBE] SIP_TRANSPORT: UDP",
                   "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_10000, G_CELL_NOSMS);
@@ -207,7 +207,7 @@ static void t_sip_udp(void)
 static void t_sms_over_ims(void)
 {
     fs_put("/data/sms-over-ims", "");
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
                   "log [BBE] SMS_OVER_IMS: on", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_SMS);
@@ -221,7 +221,7 @@ static void t_wifi_on(void)
     fs_put("/data/epdg-70", G_EPDG_ON);
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 0;
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", E_WIFI_ON, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_WIFI G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
     CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_ON);
@@ -236,7 +236,7 @@ static void t_wifi_on_epdg_object_exists(void)
     fs_put("/data/wifi-calling", "");
     fs_put(P_EPDG, G_EPDG_OFF);
     fs_put(P_WFC, "stale");
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", E_WIFI_ON, "write " P_IMS " 0644", E_TAIL);
     CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_ON);
     CHECK_STR("wfc object", fs_get(P_WFC), G_WFC);
@@ -257,7 +257,7 @@ static void t_wifi_off_epdg_file_no_switch(void)
 {
     fs_put("/data/epdg-70", G_EPDG_ON);
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     expect_wifi_off_plain();
 }
 
@@ -265,7 +265,7 @@ static void t_wifi_off_switch_no_epdg_file(void)
 {
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     expect_wifi_off_plain();
 }
 
@@ -274,7 +274,7 @@ static void t_wifi_off_bad_header(void)
     fs_put("/data/epdg-70", "@epdx\nEnabled:b:true\n");
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     expect_wifi_off_plain();
 }
 
@@ -284,7 +284,7 @@ static void t_wifi_off_header_without_newline(void)
     fs_put("/data/epdg-70", "@epdg");
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     expect_wifi_off_plain();
 }
 
@@ -294,7 +294,7 @@ static void t_wifi_off_empty_epdg_file(void)
     fs_put("/data/epdg-70", "");
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     expect_wifi_off_plain();
 }
 
@@ -304,7 +304,7 @@ static void t_wifi_off_carrier_id_zero(void)
     fs_put("/data/epdg-0", G_EPDG_ON);
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
                   E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -318,7 +318,7 @@ static void t_wifi_off_carrier_id_negative(void)
     fs_put("/data/epdg--1", G_EPDG_ON);
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
                   E_TAIL);
     check_absent_at(P_EPDG);
@@ -331,7 +331,7 @@ static void t_wifi_off_epdg_object_exists(void)
     fs_put(P_EPDG, G_EPDG_ON);
     fs_put(P_WFC, G_WFC);
     g_wifi_calling = 1;
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "write " P_EPDG " 0644", "unlink " P_WFC,
                   "write " P_IMS " 0644", E_TAIL);
     CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_OFF);
@@ -344,7 +344,7 @@ static void t_wifi_off_epdg_object_exists(void)
 static void t_wifi_off_epdg_object_absent(void)
 {
     fs_put("/data/wifi-calling", "");
-    write_dca_configs();
+    ims_dca_write();
     check_absent_at(P_EPDG);
     CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
 }
@@ -356,7 +356,7 @@ static void t_wifi_on_long_epdg_file(void)
     snprintf(file, sizeof(file), "@epdg\n%s", repeat("e", 594));
     fs_put("/data/epdg-70", file);
     fs_put("/data/wifi-calling", "");
-    write_dca_configs();
+    ims_dca_write();
     char want[700];
     snprintf(want, sizeof(want), "@epdg\n%s", repeat("e", 505));
     CHECK_STR("epdg object", fs_get(P_EPDG), want);
@@ -369,7 +369,7 @@ static void t_wifi_on_long_epdg_file(void)
 static void t_ir92_carrier_config(void)
 {
     g_ir92_out = "@ir92\nUsePreconditions:b:false\namr_modeset_list::none\n";
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES("@ir92\nUsePreconditions:b:false\namr_modeset_list::none\n",
                 G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -379,7 +379,7 @@ static void t_ir92_loader_fails(void)
 {
     g_ir92_ret = -1;
     g_ir92_out = "@ir92\nignored\n";
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
 }
@@ -388,7 +388,7 @@ static void t_ir92_carrier_id_zero(void)
 {
     g_carrier_id = 0;
     g_ir92_out = "@ir92\nignored\n";
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
                   E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -397,7 +397,7 @@ static void t_ir92_carrier_id_zero(void)
 static void t_ir92_carrier_id_negative(void)
 {
     g_carrier_id = -5;
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
                   E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -408,7 +408,7 @@ static void t_ir92_loader_arguments(void)
 {
     snprintf(g_data_path, sizeof(g_data_path), "/other/data");
     g_carrier_id = 1234;
-    write_dca_configs();
+    ims_dca_write();
     CHECK_STR("loader data dir", g_ir92_data_dir, "/other/data");
     CHECK_INT("loader carrier id", g_ir92_carrier_id, 1234);
 }
@@ -426,7 +426,7 @@ static void t_combination(void)
     fs_put("/data/sms-over-ims", "");
     fs_put("/data/epdg-70", G_EPDG_ON);
     fs_put("/data/wifi-calling", "");
-    write_dca_configs();
+    ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-learned, domain ims.example.net", E_WIFI_ON,
                   "log [BBE] SIP_TRANSPORT: UDP", "write " P_IMS " 0644", "log [BBE] SMS_OVER_IMS: on", E_TAIL);
     CHECK_FILES("@ir92\nUsePreconditions:b:true\namr_modeset_list::none\namrwb_modeset_list::none\n",
@@ -438,32 +438,32 @@ static void t_combination(void)
 }
 
 /* ====================================================================================== */
-/* push_dca_configs, apply_volte_provisioning, stop_ims, provider_enable                   */
+/* ims_dca_push, ims_service_allow_provisioning, ims_service_stop, ims_service_enable_crypto_provider                   */
 /* ====================================================================================== */
 static void t_push_ok(void)
 {
     g_run_ret = 0;
-    CHECK_INT("result", push_dca_configs(), 0);
+    CHECK_INT("result", ims_dca_push(), 0);
     EXPECT_EVENTS("run [dca][-s][-a][/pps] log=/var/tmp/bb10-volte/dca-enable.log");
 }
 
 static void t_push_result_passed_on(void)
 {
     g_run_ret = 7;
-    CHECK_INT("result", push_dca_configs(), 7);
+    CHECK_INT("result", ims_dca_push(), 7);
     EXPECT_EVENTS("run [dca][-s][-a][/pps] log=/var/tmp/bb10-volte/dca-enable.log");
 }
 
 static void t_push_negative_result(void)
 {
     g_run_ret = -1;
-    CHECK_INT("result", push_dca_configs(), -1);
+    CHECK_INT("result", ims_dca_push(), -1);
 }
 
 static void t_apply_resolved(void)
 {
     g_resolve_path = "/var/ims/carrier/imsconfig_70.xml";
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     EXPECT_EVENTS("provision /var/ims/carrier/imsconfig_70.xml",
                   "verbose VoLTE provisioning applied via XML: /var/ims/carrier/imsconfig_70.xml");
     CHECK_STR("g_ims_xml_path", g_ims_xml_path, "/var/ims/carrier/imsconfig_70.xml");
@@ -472,7 +472,7 @@ static void t_apply_resolved(void)
 static void t_apply_fallback_path(void)
 {
     g_resolve_ret = -1;
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     EXPECT_EVENTS("provision /var/ims/carrier/imsconfig_001.xml",
                   "verbose VoLTE provisioning applied via XML: /var/ims/carrier/imsconfig_001.xml");
     CHECK_STR("g_ims_xml_path", g_ims_xml_path, "/var/ims/carrier/imsconfig_001.xml");
@@ -481,9 +481,9 @@ static void t_apply_fallback_path(void)
 static void t_apply_resolves_once(void)
 {
     g_resolve_path = "/var/ims/carrier/imsconfig_70.xml";
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     g_resolve_path = "/var/ims/carrier/imsconfig_99.xml";
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     EXPECT_EVENTS("provision /var/ims/carrier/imsconfig_70.xml",
                   "verbose VoLTE provisioning applied via XML: /var/ims/carrier/imsconfig_70.xml",
                   "provision /var/ims/carrier/imsconfig_70.xml",
@@ -494,9 +494,9 @@ static void t_apply_resolves_once(void)
 static void t_apply_fallback_sticks(void)
 {
     g_resolve_ret = -1;
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     g_resolve_ret = 0;
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     EXPECT_EVENTS("provision /var/ims/carrier/imsconfig_001.xml",
                   "verbose VoLTE provisioning applied via XML: /var/ims/carrier/imsconfig_001.xml",
                   "provision /var/ims/carrier/imsconfig_001.xml",
@@ -506,18 +506,18 @@ static void t_apply_fallback_sticks(void)
 static void t_apply_preset_path(void)
 {
     snprintf(g_ims_xml_path, sizeof(g_ims_xml_path), "/custom/ims.xml");
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     EXPECT_EVENTS("provision /custom/ims.xml", "verbose VoLTE provisioning applied via XML: /custom/ims.xml");
 }
 
 static void t_apply_failure(void)
 {
     g_prov_ret = -1;
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     EXPECT_EVENTS("provision /var/ims/carrier/imsconfig_70.xml",
                   "log [BBE] PROVISIONING_FAILED: /var/ims/carrier/imsconfig_70.xml");
     /* not fatal: it can run again, with the stored path */
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     CHECK_INT("events", g_nev, 4);
     CHECK_STR("second try", g_ev[2], "provision /var/ims/carrier/imsconfig_70.xml");
     CHECK_STR("second log", g_ev[3], "log [BBE] PROVISIONING_FAILED: /var/ims/carrier/imsconfig_70.xml");
@@ -526,7 +526,7 @@ static void t_apply_failure(void)
 static void t_apply_failure_positive_value(void)
 {
     g_prov_ret = 3;
-    apply_volte_provisioning();
+    ims_service_allow_provisioning();
     EXPECT_EVENTS("provision /var/ims/carrier/imsconfig_70.xml",
                   "log [BBE] PROVISIONING_FAILED: /var/ims/carrier/imsconfig_70.xml");
 }
@@ -534,28 +534,28 @@ static void t_apply_failure_positive_value(void)
 static void t_stop_found_none(void)
 {
     g_slay_ret = 0;
-    CHECK_INT("exited", guarded(stop_ims), 0);
+    CHECK_INT("exited", guarded(ims_service_stop), 0);
     EXPECT_EVENTS("slay ims_rrm 15000");
 }
 
 static void t_stop_slayed(void)
 {
     g_slay_ret = 1;
-    CHECK_INT("exited", guarded(stop_ims), 0);
+    CHECK_INT("exited", guarded(ims_service_stop), 0);
     EXPECT_EVENTS("slay ims_rrm 15000", "sleep 2");
 }
 
 static void t_stop_slayed_several(void)
 {
     g_slay_ret = 3;
-    CHECK_INT("exited", guarded(stop_ims), 0);
+    CHECK_INT("exited", guarded(ims_service_stop), 0);
     EXPECT_EVENTS("slay ims_rrm 15000", "sleep 2");
 }
 
 static void t_stop_error(void)
 {
     g_slay_ret = -1;
-    CHECK_INT("exited", guarded(stop_ims), 1);
+    CHECK_INT("exited", guarded(ims_service_stop), 1);
     EXPECT_EVENTS("slay ims_rrm 15000", "exit IMS_STOP_FAILED 1");
 }
 
@@ -563,7 +563,7 @@ static void t_provider_ok(void)
 {
     snprintf(g_init_path, sizeof(g_init_path), "/some/init");
     g_run_ret = 0;
-    CHECK_INT("exited", guarded(provider_enable), 0);
+    CHECK_INT("exited", guarded(ims_service_enable_crypto_provider), 0);
     EXPECT_EVENTS("run [mount][-T][io-pkt][-o][enable][/some/init/devnp-volte-swcrypto.so] "
                   "log=/var/tmp/bb10-volte/provider.log");
 }
@@ -571,7 +571,7 @@ static void t_provider_ok(void)
 static void t_provider_fails(void)
 {
     g_run_ret = 1;
-    CHECK_INT("exited", guarded(provider_enable), 1);
+    CHECK_INT("exited", guarded(ims_service_enable_crypto_provider), 1);
     EXPECT_EVENTS("run [mount][-T][io-pkt][-o][enable][/init/devnp-volte-swcrypto.so] "
                   "log=/var/tmp/bb10-volte/provider.log",
                   "exit PROVIDER_FAILED 1");
@@ -580,7 +580,7 @@ static void t_provider_fails(void)
 static void t_provider_fails_negative(void)
 {
     g_run_ret = -1;
-    CHECK_INT("exited", guarded(provider_enable), 1);
+    CHECK_INT("exited", guarded(ims_service_enable_crypto_provider), 1);
     CHECK_STR("exit", g_ev[1], "exit PROVIDER_FAILED 1");
 }
 

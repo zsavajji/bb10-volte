@@ -35,14 +35,14 @@ void log_msg(const char *fmt, ...)
 int main(void)
 {
     char host[64], gateway[64];
-    assert(parse_route_failure("add host 192.0.2.1: gateway 198.51.100.1: Permission denied\n", host, gateway));
+    assert(ims_routes_parse_failure("add host 192.0.2.1: gateway 198.51.100.1: Permission denied\n", host, gateway));
     assert(strcmp(host, "192.0.2.1") == 0 && strcmp(gateway, "198.51.100.1") == 0);
-    assert(parse_route_failure("add host 2a02:ce0:7:c000::c2b4: gateway 2a02:9b0:4106:d1f6:885b:9ef8:5c89:fcc3: Permission denied\n",
+    assert(ims_routes_parse_failure("add host 2a02:ce0:7:c000::c2b4: gateway 2a02:9b0:4106:d1f6:885b:9ef8:5c89:fcc3: Permission denied\n",
                                host, gateway));
     assert(strcmp(host, "2a02:ce0:7:c000::c2b4") == 0 && strcmp(gateway, "2a02:9b0:4106:d1f6:885b:9ef8:5c89:fcc3") == 0);
-    assert(!parse_route_failure("delete host 2a02:ce0:7:c000::c2b4: Permission denied\n", host, gateway));
-    assert(!parse_route_failure("route: writing to routing socket: Permission denied\n", host, gateway));
-    assert(!parse_route_failure("add host 1.2.3.4;rm: gateway 5.6.7.8: Permission denied\n", host, gateway));
+    assert(!ims_routes_parse_failure("delete host 2a02:ce0:7:c000::c2b4: Permission denied\n", host, gateway));
+    assert(!ims_routes_parse_failure("route: writing to routing socket: Permission denied\n", host, gateway));
+    assert(!ims_routes_parse_failure("add host 1.2.3.4;rm: gateway 5.6.7.8: Permission denied\n", host, gateway));
 
     /* The log as a tester's phone on Mobily wrote it: an IPv6 route needs -inet6. */
     mkdir(RUN_PATH, 0755);
@@ -53,7 +53,7 @@ int main(void)
           "add host 2a02:ce0:7:c000::c2b4: gateway 2a02:9b0:4106:d1f6:885b:9ef8:5c89:fcc3: Permission denied\n",
           f);
     fclose(f);
-    add_missing_ims_routes();
+    ims_routes_add_missing();
     assert(g_ncalls == 2);
     assert(strcmp(g_calls[0], "route delete -inet6 -host 2a02:ce0:7:c000::c2b4") == 0);
     assert(strcmp(g_calls[1], "route add -inet6 -host 2a02:ce0:7:c000::c2b4 2a02:9b0:4106:d1f6:885b:9ef8:5c89:fcc3") == 0);
@@ -64,7 +64,7 @@ int main(void)
     fputs("add host 10.0.0.1: gateway 10.0.0.2: Permission denied\n", f);
     fclose(f);
     g_ncalls = 0;
-    add_missing_ims_routes();
+    ims_routes_add_missing();
     assert(g_ncalls == 3);
     assert(strcmp(g_calls[0], "route delete -host 10.0.0.1") == 0);
     assert(strcmp(g_calls[2], "route add -host 10.0.0.1 10.0.0.2") == 0);
@@ -72,7 +72,7 @@ int main(void)
     /* Only the /48 of a PDN address is logged, groups without zero padding. */
     const unsigned char pdn[16] = {0x26, 0x04, 0x55, 0x80, 0x04, 0x05, 0x2a, 0x93, 0xde, 0xad};
     char prefix[16];
-    format_prefix48(pdn, prefix, sizeof(prefix));
+    ims_routes_format_prefix48(pdn, prefix, sizeof(prefix));
     assert(strcmp(prefix, "2604:5580:405") == 0);
 
     /* A local IPv6 gateway is kept: no cleanup. */

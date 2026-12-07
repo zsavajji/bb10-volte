@@ -43,16 +43,16 @@
                      v                                         v
               stats_on_drop()                    ims_rrm still running?
                      |                                         |
-          stop_ims() only if SIM or            +---------------+---------------+
+          ims_service_stop() only if SIM or            +---------------+---------------+
              data was lost                     | yes                           | no
                                                v                               v
-                                      check_ims_health()         reconnect_ims_with_backoff()
+                                      ims_registration_check_health()         ims_registration_reconnect()
                                    (restarts ims_rrm if it                     |
-                                     isn't back within 60 s)       apply_volte_provisioning()
+                                     isn't back within 60 s)       ims_service_allow_provisioning()
                                                |                               |
-                                               |                           start_ims()
+                                               |                           ims_service_start()
                                                |                               |
-                                               |                      ims_connected_pps()
+                                               |                      ims_status_registered()
                                                |                               |
                                                |                    +----------+----------+
                                                |                    |                     |
@@ -108,7 +108,7 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 * `data_dns.h`: Mobile DNS override (carrier, Google, Cloudflare, manual) sent to net_pps as `net_dyn` for `msm0`; the app sets it with `knob=dns:<value>`.
 * `data_reattach.h`: Power-cycles the radio when the network detached mobile data (msm0 has no IP while the modem still reports LTE data service), with back-off; the `data-reattach` knob turns it off.
 * `app_requests.h`: Root side of the settings app: dial format (automatic or manual), VoLTE off, switches, carrier list download, IMS restart, debug report.
-* `dial_state.h`: The dial format, learned domain, automatic selection and last call, with their files; the getters `volte_settings_mode()`, `volte_settings_domain()`, `volte_settings_voice_off()` and `volte_settings_selection()`.
+* `dial_state.h`: The dial format, learned domain, automatic selection and last call, with their files; the getters `dial_state_format()`, `dial_state_home_domain()`, `dial_state_voice_off()` and `dial_state_selection()`.
 * `app_status.h`: The status file the settings app reads.
 * `dial_selection.h`: What happens to the dial format on a request from the app, after a call, and when VoLTE is turned off.
 * `app_debug_report.h`: Runs the debug script and zips its output.
@@ -164,7 +164,7 @@ All of them write their `[BBE]` lines to `/var/log/installer.log`.
 
 ## POSIX Signal Interface
 
-* **`SIGTERM` / `SIGINT`:** Intercepts termination requests, logs the sender (`[BBE] STOP_SIGNAL: sig=… from pid=… exe=…`), stops background threads safely (`stop_lte_monitor()`, `stop_berry()`), closes file descriptors, and terminates cleanly. `ims_rrm` is left running.
+* **`SIGTERM` / `SIGINT`:** Intercepts termination requests, logs the sender (`[BBE] STOP_SIGNAL: sig=… from pid=… exe=…`), stops background threads safely (`stop_lte_monitor()`, `daemon_indicator_stop()`), closes file descriptors, and terminates cleanly. `ims_rrm` is left running.
 * **`SIGHUP`:** Runs the startup path again in the same process (`execv` of itself with `-a enable -r`). The daemon sends it to itself for a new SIM, a newly downloaded carrier list, or a settings-app request that needs a clean start.
 * **`SIGUSR1`:** Triggers a non-destructive runtime reset of connection statistics counters without restarting the process.
 

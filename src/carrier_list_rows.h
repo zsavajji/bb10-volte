@@ -26,7 +26,7 @@ typedef struct
     size_t cap;
 } row_list_t;
 
-int load_stock_rows(const char *stock_path, row_list_t *rows);
-int append_aosp_rows(FILE *f, const char *textpb, row_list_t *rows, row_list_t *aosp);
+int carrier_list_load_stock_rows(const char *stock_path, row_list_t *rows);
+int carrier_list_append_aosp_rows(FILE *f, const char *textpb, row_list_t *rows, row_list_t *aosp);
 
 #endif /* CARRIER_LIST_ROWS_H */

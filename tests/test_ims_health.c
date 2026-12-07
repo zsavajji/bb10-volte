@@ -1,17 +1,17 @@
-/* Characterization test for src/ims_registration.c: wait_connected(), reconnect_ims_with_backoff(),
- * check_ims_health(), set_radio_power() and check_ims_rrm_stuck().
+/* Characterization test for src/ims_registration.c: ims_registration_wait(), ims_registration_reconnect(),
+ * ims_registration_check_health(), radio_power_set() and ims_watchdog_check().
  * (The radio reset itself is pinned by test_radio_reset.c; here only its place in the reconnect
  * sequence.)
  *
  * It pins today's behaviour so the file can be restructured without changing it. The daemon's libc
  * calls (sleep, clock_gettime, kill, printf) and neighbour modules are replaced by fakes that record
  * one event line each; a scenario's event list is compared whole. Only EFFECTS are recorded: commands
- * to other modules, sleeps, signals, stdout, appended bytes and log lines. Queries (ims_connected_pps,
+ * to other modules, sleeps, signals, stdout, appended bytes and log lines. Queries (ims_status_registered,
  * find_pid_by_name, PPS reads, voice_off, ...) are not recorded: their answers are scripted by state or
  * by the fake clock. Each scenario runs in a forked child, since ims_registration.c keeps state in statics
  * the test never touches.
  *
- * check_ims_rrm_stuck() needs main_thread_joining(), which is QNX-only. By default the test fakes the
+ * ims_watchdog_check() needs main_thread_joining(), which is QNX-only. By default the test fakes the
  * QNX headers (tests/qnx/devctl.h, sys/procfs.h, sys/neutrino.h) and defines __QNXNTO__ for the file
  * under test, so that the real devctl branch runs against a scripted devctl(). Compile with
  * -DFAKE_QNX=0 to get the host build, where main_thread_joining() is a stub returning 0.
@@ -227,17 +227,17 @@ static int g_rrm_pid;
 volatile int g_lte_monitor_running;
 volatile sig_atomic_t g_stop_requested;
 volatile sig_atomic_t g_restart_requested;
-system_state_t g_current_state;
+radio_state_t g_radio_state;
 int g_drop_pending;
 int g_wifi_calling;
 
 /* Scenario knobs. */
 static int g_connected;          /* PPS says IMS is registered */
 static time_t g_connect_at;      /* ... from this time on (0: never) */
-static int g_connect_on_start;   /* start_ims() makes IMS register */
-static time_t g_state_lost_at;   /* get_current_system_state() says data is off from this time on */
+static int g_connect_on_start;   /* ims_service_start() makes IMS register */
+static time_t g_state_lost_at;   /* radio_state_read() says data is off from this time on */
 static int g_voice_off;
-static int g_polls;              /* volte_settings_poll_busy() calls so far, and what the Nth one does */
+static int g_polls;              /* app_requests_poll_busy() calls so far, and what the Nth one does */
 static int g_stop_at_poll, g_off_at_poll, g_restart_at_poll, g_lte_off_at_poll;
 static int g_stop_in_stop_ims;
 static int g_pps_lte, g_pps_ims_idle, g_pps_phone_idle, g_radio_off;
@@ -245,8 +245,8 @@ static int g_alias_result;
 static const char *g_icon_text;  /* content of the navigator icon object, NULL: unreadable */
 
 /* Queries. */
-int ims_connected_pps(void) { return g_connected || (g_connect_at && g_now >= g_connect_at); }
-int icon_state(char *buf) { return atoi(buf); }
+int ims_status_registered(void) { return g_connected || (g_connect_at && g_now >= g_connect_at); }
+int daemon_indicator_icon_state(char *buf) { return atoi(buf); }
 int find_pid_by_name(const char *name, int strict)
 {
     if (strcmp(name, "ims_rrm") != 0 || strict != 0)
@@ -256,18 +256,18 @@ int find_pid_by_name(const char *name, int strict)
     }
     return g_rrm_pid;
 }
-int volte_settings_voice_off(void) { return g_voice_off; }
+int dial_state_voice_off(void) { return g_voice_off; }
 
-system_state_t get_current_system_state(void)
+radio_state_t radio_state_read(void)
 {
-    system_state_t s = {1, 1, 1};
+    radio_state_t s = {1, 1, 1};
     if (g_state_lost_at && g_now >= g_state_lost_at)
         s.data_ok = 0;
     return s;
 }
-int is_state_ready(const system_state_t *st) { return st->lte_ok && st->sim_ok && st->data_ok; }
+int radio_state_ready(const radio_state_t *st) { return st->lte_ok && st->sim_ok && st->data_ok; }
 
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     if (strcmp(attr_name, "power_status") == 0 && strcmp(expected_val, "OFF") == 0)
         return g_radio_off;
@@ -297,9 +297,9 @@ int append_file(const char *path, const char *content)
     return 0;
 }
 
-void volte_settings_poll_busy(void)
+void app_requests_poll_busy(void)
 {
-    ev("volte_settings_poll_busy");
+    ev("app_requests_poll_busy");
     g_polls++;
     if (g_polls == g_stop_at_poll)
         g_stop_requested = 1;
@@ -311,55 +311,55 @@ void volte_settings_poll_busy(void)
         g_lte_monitor_running = 0;
 }
 
-void stop_ims(void)
+void ims_service_stop(void)
 {
-    ev("stop_ims");
+    ev("ims_service_stop");
     if (g_stop_in_stop_ims)
         g_stop_requested = 1;
 }
-void start_ims(void)
+void ims_service_start(void)
 {
-    ev("start_ims");
+    ev("ims_service_start");
     if (g_connect_on_start)
         g_connected = 1;
 }
-void apply_volte_provisioning(void) { ev("apply_volte_provisioning"); }
-void delete_stale_ims_routes(void) { ev("delete_stale_ims_routes"); }
-void add_missing_ims_routes(void) { ev("add_missing_ims_routes"); }
-void log_pdn_prefixes(void) { ev("log_pdn_prefixes"); }
-void mobile_dns_check(void) { ev("mobile_dns_check"); }
+void ims_service_allow_provisioning(void) { ev("ims_service_allow_provisioning"); }
+void ims_routes_delete_stale(void) { ev("ims_routes_delete_stale"); }
+void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
+void ims_routes_log_pdn_prefixes(void) { ev("ims_routes_log_pdn_prefixes"); }
+void data_dns_check(void) { ev("data_dns_check"); }
 void data_reattach_check(void) { ev("data_reattach_check"); }
 void stats_on_drop(void) { ev("stats_on_drop"); }
 void stats_on_success(void) { ev("stats_on_success"); }
 void stats_on_failure(void) { ev("stats_on_failure"); }
-int alias_repair(void)
+int wifi_alias_repair(void)
 {
-    ev("alias_repair");
+    ev("wifi_alias_repair");
     return g_alias_result;
 }
-int reload_carrier_xml(void)
+int carrier_publish_reload(void)
 {
-    ev("reload_carrier_xml");
+    ev("carrier_publish_reload");
     return 1;
 }
 
 /* ====================================================================================== */
 /* Goldens. Written out here, not built with the daemon's format strings.                  */
 /* ====================================================================================== */
-/* One wait_connected() pass up to the connected check. */
-#define RT "add_missing_ims_routes", "mobile_dns_check", "data_reattach_check"
-#define PASS_N RT, "volte_settings_poll_busy", "sleep 2"
-#define PASS_L(n) RT, "volte_settings_poll_busy", "log [BBE] WAITING:" #n, "sleep 2"
+/* One ims_registration_wait() pass up to the connected check. */
+#define RT "ims_routes_add_missing", "data_dns_check", "data_reattach_check"
+#define PASS_N RT, "app_requests_poll_busy", "sleep 2"
+#define PASS_L(n) RT, "app_requests_poll_busy", "log [BBE] WAITING:" #n, "sleep 2"
 #define PASS5(n) PASS_L(n), PASS_N, PASS_N, PASS_N, PASS_N
 /* 30 passes, WAITING at passes 0, 5, ..., 25. */
 #define WAIT_FAIL PASS5(0), PASS5(10), PASS5(20), PASS5(30), PASS5(40), PASS5(50)
 
 #define ATT(n)                                                                                                      \
-    "verbose Attempting IMS reconnect (Attempt " #n "/6)...", "log [BBE] RECONNECT_ATTEMPT:" #n, "stop_ims",       \
-        "apply_volte_provisioning", "delete_stale_ims_routes", "start_ims"
+    "verbose Attempting IMS reconnect (Attempt " #n "/6)...", "log [BBE] RECONNECT_ATTEMPT:" #n, "ims_service_stop",       \
+        "ims_service_allow_provisioning", "ims_routes_delete_stale", "ims_service_start"
 #define FAILW(n, b)                                                                                                 \
     "log [BBE] RECONNECT_FAILED_WAITING:" #b "s", "verbose Reconnect attempt " #n " failed. Retrying in " #b " seconds..."
-#define S1 "volte_settings_poll_busy", "sleep 1"
+#define S1 "app_requests_poll_busy", "sleep 1"
 #define B2 S1, S1
 #define B4 B2, B2
 #define B8 B4, B4
@@ -377,12 +377,12 @@ int reload_carrier_xml(void)
 #define T0 1000
 
 /* ====================================================================================== */
-/* 1. wait_connected()                                                                     */
+/* 1. ims_registration_wait()                                                                     */
 /* ====================================================================================== */
 static void t_wait_connected_at_once(void)
 {
     g_connected = 1;
-    CHECK_INT("ret", wait_connected(), 1);
+    CHECK_INT("ret", ims_registration_wait(), 1);
     EXPECT_EVENTS(RT);
 }
 
@@ -390,7 +390,7 @@ static void t_wait_connected_later(void)
 {
     /* The pass at t+12 is the 7th (i = 6); WAITING is logged on passes 0 and 5 only. */
     g_connect_at = T0 + 12;
-    CHECK_INT("ret", wait_connected(), 1);
+    CHECK_INT("ret", ims_registration_wait(), 1);
     EXPECT_EVENTS(PASS_L(0), PASS_N, PASS_N, PASS_N, PASS_N, PASS_L(10), RT);
 }
 
@@ -399,7 +399,7 @@ static void t_wait_without_idle_hook(void)
     /* Same passes as t_wait_connected_later, with nothing in place of the hook. */
     ims_registration_set_idle_hook(NULL);
     g_connect_at = T0 + 12;
-    CHECK_INT("ret", wait_connected(), 1);
+    CHECK_INT("ret", ims_registration_wait(), 1);
     EXPECT_EVENTS(RT, "log [BBE] WAITING:0", "sleep 2", RT, "sleep 2", RT, "sleep 2", RT, "sleep 2", RT, "sleep 2", RT,
                   "log [BBE] WAITING:10", "sleep 2", RT);
     CHECK_INT("polls", g_polls, 0);
@@ -407,7 +407,7 @@ static void t_wait_without_idle_hook(void)
 
 static void t_wait_timeout(void)
 {
-    CHECK_INT("ret", wait_connected(), 0);
+    CHECK_INT("ret", ims_registration_wait(), 0);
     EXPECT_EVENTS(WAIT_FAIL);
     CHECK_INT("clock", g_now, T0 + 60);
 }
@@ -418,14 +418,14 @@ static void t_wait_connected_beats_stop(void)
     g_stop_requested = 1;
     g_restart_requested = 1;
     g_voice_off = 1;
-    CHECK_INT("ret", wait_connected(), 1);
+    CHECK_INT("ret", ims_registration_wait(), 1);
     EXPECT_EVENTS(RT);
 }
 
 static void t_wait_stop_pending(void)
 {
     g_stop_requested = 1;
-    CHECK_INT("ret", wait_connected(), 0);
+    CHECK_INT("ret", ims_registration_wait(), 0);
     EXPECT_EVENTS(RT); /* no poll_busy, no sleep */
 }
 
@@ -433,80 +433,80 @@ static void t_wait_stop_during_poll(void)
 {
     /* The poll that sets it does not end the pass: WAITING and the sleep still happen. */
     g_stop_at_poll = 1;
-    CHECK_INT("ret", wait_connected(), 0);
+    CHECK_INT("ret", ims_registration_wait(), 0);
     EXPECT_EVENTS(PASS_L(0), RT);
 }
 
 static void t_wait_voice_off_pending(void)
 {
     g_voice_off = 1;
-    CHECK_INT("ret", wait_connected(), 0);
-    EXPECT_EVENTS(RT, "volte_settings_poll_busy"); /* no WAITING:0, no sleep */
+    CHECK_INT("ret", ims_registration_wait(), 0);
+    EXPECT_EVENTS(RT, "app_requests_poll_busy"); /* no WAITING:0, no sleep */
 }
 
 static void t_wait_voice_off_during_poll(void)
 {
     g_off_at_poll = 2;
-    CHECK_INT("ret", wait_connected(), 0);
-    EXPECT_EVENTS(PASS_L(0), RT, "volte_settings_poll_busy");
+    CHECK_INT("ret", ims_registration_wait(), 0);
+    EXPECT_EVENTS(PASS_L(0), RT, "app_requests_poll_busy");
 }
 
 static void t_wait_restart_pending(void)
 {
     g_restart_requested = 1;
-    CHECK_INT("ret", wait_connected(), 0);
-    EXPECT_EVENTS(RT, "volte_settings_poll_busy");
+    CHECK_INT("ret", ims_registration_wait(), 0);
+    EXPECT_EVENTS(RT, "app_requests_poll_busy");
 }
 
 static void t_wait_restart_during_poll(void)
 {
     g_restart_at_poll = 3;
-    CHECK_INT("ret", wait_connected(), 0);
-    EXPECT_EVENTS(PASS_L(0), PASS_N, RT, "volte_settings_poll_busy");
+    CHECK_INT("ret", ims_registration_wait(), 0);
+    EXPECT_EVENTS(PASS_L(0), PASS_N, RT, "app_requests_poll_busy");
 }
 
 /* ====================================================================================== */
-/* 2. reconnect_ims_with_backoff()                                                         */
+/* 2. ims_registration_reconnect()                                                         */
 /* ====================================================================================== */
 static void t_rec_voice_off(void)
 {
     g_voice_off = 1;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS("verbose IMS reconnect skipped: VoLTE is off");
 }
 
 static void t_rec_state_not_ready(void)
 {
     g_state_lost_at = 1;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS("verbose Aborting IMS reconnect sequence: system state lost during retry");
 }
 
 static void t_rec_stop_pending(void)
 {
     g_stop_requested = 1;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_NONE();
 }
 
 static void t_rec_restart_pending(void)
 {
     g_restart_requested = 1;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_NONE();
 }
 
 static void t_rec_monitor_not_running(void)
 {
     g_lte_monitor_running = 0;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(GAVE_UP);
 }
 
 static void t_rec_first_attempt_ok(void)
 {
     g_connected = 1;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 1);
+    CHECK_INT("ret", ims_registration_reconnect(), 1);
     EXPECT_EVENTS(ATT(1), RT, CONNECTED_1);
 }
 
@@ -514,15 +514,15 @@ static void t_rec_stop_in_stop_ims(void)
 {
     g_stop_in_stop_ims = 1;
     g_pps_ims_idle = 1;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
-    EXPECT_EVENTS("verbose Attempting IMS reconnect (Attempt 1/6)...", "log [BBE] RECONNECT_ATTEMPT:1", "stop_ims");
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
+    EXPECT_EVENTS("verbose Attempting IMS reconnect (Attempt 1/6)...", "log [BBE] RECONNECT_ATTEMPT:1", "ims_service_stop");
 }
 
 static void t_rec_second_attempt_already_connected(void)
 {
     /* IMS registers after the first wait ended (t+60) and before the second attempt (t+62). */
     g_connect_at = T0 + 61;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 1);
+    CHECK_INT("ret", ims_registration_reconnect(), 1);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), B2, "log [BBE] CONNECTED");
 }
 
@@ -531,7 +531,7 @@ static void t_rec_second_attempt_connected_rrm_gone(void)
     /* PPS says connected but ims_rrm is not running: the attempt goes ahead. */
     g_rrm_pid = 0;
     g_connect_at = T0 + 61;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 1);
+    CHECK_INT("ret", ims_registration_reconnect(), 1);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), B2, ATT(2), RT, "log [BBE] CONNECTED",
                   "verbose IMS successfully connected on attempt 2");
 }
@@ -541,14 +541,14 @@ static void t_rec_state_lost_on_second_attempt(void)
     /* The state check comes before the "already connected" shortcut. */
     g_state_lost_at = T0 + 61;
     g_connect_at = T0 + 61;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), B2,
                   "verbose Aborting IMS reconnect sequence: system state lost during retry");
 }
 
 static void t_rec_six_attempts(void)
 {
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(TRY(1, 2, B2), TRY(2, 4, B4), TRY(3, 8, B8), TRY(4, 16, B16), TRY(5, 32, B32),
                   TRY(6, 64, B64), GAVE_UP);
     CHECK_INT("clock", g_now, T0 + 6 * 60 + 2 + 4 + 8 + 16 + 32 + 64);
@@ -559,7 +559,7 @@ static void t_rec_restart_cuts_backoff(void)
     /* Polls: 30 + 2 (attempt 1), 30 + 4 (attempt 2), 30 (attempt 3's wait), then the 3rd one of its
        8 s backoff sets it. The loop ends after that second, and the next attempt returns. */
     g_restart_at_poll = 30 + 2 + 30 + 4 + 30 + 3;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(TRY(1, 2, B2), TRY(2, 4, B4), ATT(3), WAIT_FAIL, FAILW(3, 8), S1, S1, S1);
 }
 
@@ -567,21 +567,21 @@ static void t_rec_stop_does_not_cut_backoff(void)
 {
     /* The backoff loop only looks at the restart flag and the monitor flag. */
     g_stop_at_poll = 31;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), B2);
 }
 
 static void t_rec_voice_off_does_not_cut_backoff(void)
 {
     g_off_at_poll = 31;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), B2);
 }
 
 static void t_rec_monitor_stops_in_backoff(void)
 {
     g_lte_off_at_poll = 31;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), S1, GAVE_UP);
 }
 
@@ -596,7 +596,7 @@ static void t_rec_stop_in_wait_no_reset(void)
 {
     stalled_ims();
     g_stop_at_poll = 3;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(ATT(1), PASS_L(0), PASS_N, PASS_N, RT);
 }
 
@@ -604,24 +604,24 @@ static void t_rec_restart_in_wait_no_reset(void)
 {
     stalled_ims();
     g_restart_at_poll = 3;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
-    EXPECT_EVENTS(ATT(1), PASS_L(0), PASS_N, RT, "volte_settings_poll_busy");
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
+    EXPECT_EVENTS(ATT(1), PASS_L(0), PASS_N, RT, "app_requests_poll_busy");
 }
 
 static void t_rec_voice_off_in_wait_no_reset(void)
 {
     stalled_ims();
     g_off_at_poll = 3;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
-    EXPECT_EVENTS(ATT(1), PASS_L(0), PASS_N, RT, "volte_settings_poll_busy");
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
+    EXPECT_EVENTS(ATT(1), PASS_L(0), PASS_N, RT, "app_requests_poll_busy");
 }
 
 static void t_rec_stop_on_last_poll_no_reset(void)
 {
-    /* The wait runs to its end, so reconnect_ims_with_backoff() itself must notice. */
+    /* The wait runs to its end, so ims_registration_reconnect() itself must notice. */
     stalled_ims();
     g_stop_at_poll = 30;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL);
 }
 
@@ -629,9 +629,9 @@ static void t_rec_restart_on_last_poll_no_reset(void)
 {
     stalled_ims();
     g_restart_at_poll = 30;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 0);
+    CHECK_INT("ret", ims_registration_reconnect(), 0);
     EXPECT_EVENTS(ATT(1), PASS5(0), PASS5(10), PASS5(20), PASS5(30), PASS5(40), PASS_L(50), PASS_N, PASS_N,
-                  PASS_N, RT, "volte_settings_poll_busy");
+                  PASS_N, RT, "app_requests_poll_busy");
 }
 
 static void t_rec_radio_reset_between_wait_and_backoff(void)
@@ -640,28 +640,28 @@ static void t_rec_radio_reset_between_wait_and_backoff(void)
        registers 6 s into the reset's wait, and the next attempt finds it connected. */
     stalled_ims();
     g_connect_at = T0 + 66;
-    CHECK_INT("ret", reconnect_ims_with_backoff(), 1);
+    CHECK_INT("ret", ims_registration_reconnect(), 1);
     EXPECT_EVENTS(ATT(1), WAIT_FAIL, "log [BBE] RADIO_RESET: IMS connection stalled", PWR("OFF"), PWR("ON"),
                   "sleep 2", "sleep 2", "sleep 2", FAILW(1, 2), B2, "log [BBE] CONNECTED");
 }
 
 /* ====================================================================================== */
-/* 3. check_ims_health()                                                                   */
+/* 3. ims_registration_check_health()                                                                   */
 /* ====================================================================================== */
-#define PDN "log_pdn_prefixes"
+#define PDN "ims_routes_log_pdn_prefixes"
 
 static void t_health_voice_off(void)
 {
     int was_ready = 0;
-    g_current_state = (system_state_t){0, 0, 0};
+    g_radio_state = (radio_state_t){0, 0, 0};
     g_voice_off = 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     CHECK_INT("was_ready", was_ready, 0);
     was_ready = 1;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
     g_now += 100;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     CHECK_INT("was_ready", was_ready, 1);
 }
@@ -669,83 +669,83 @@ static void t_health_voice_off(void)
 static void t_health_not_ready_resets_timers(void)
 {
     int was_ready = 1;
-    g_current_state = (system_state_t){1, 1, 1};
-    check_ims_health(&was_ready); /* unhealthy: the 60 s start */
+    g_radio_state = (radio_state_t){1, 1, 1};
+    ims_registration_check_health(&was_ready); /* unhealthy: the 60 s start */
     EXPECT_EVENTS(PDN);
 
     g_now = T0 + 50;
-    g_current_state = (system_state_t){1, 1, 0};
-    check_ims_health(&was_ready);
+    g_radio_state = (radio_state_t){1, 1, 0};
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     CHECK_INT("was_ready", was_ready, 1);
 
     /* The 60 s count starts again here, so nothing at 61 s from the first sighting. */
     g_now = T0 + 61;
-    g_current_state = (system_state_t){1, 1, 1};
-    check_ims_health(&was_ready);
+    g_radio_state = (radio_state_t){1, 1, 1};
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 111; /* 50 s */
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
 
     g_lte_monitor_running = 0;
     g_now = T0 + 121; /* 60 s: drop, reconnect fails at once */
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 
     /* After that failure the wait is 300 s, but losing the state restores 60 s. */
     g_now = T0 + 122;
-    g_current_state = (system_state_t){0, 1, 1};
-    check_ims_health(&was_ready);
+    g_radio_state = (radio_state_t){0, 1, 1};
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 123;
-    g_current_state = (system_state_t){1, 1, 1};
-    check_ims_health(&was_ready);
+    g_radio_state = (radio_state_t){1, 1, 1};
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 183;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure"); /* was_ready was 0: no DROPPED line */
 }
 
 static void t_health_interval_and_retry_waits(void)
 {
     int was_ready = 1;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
 
     g_connected = 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     CHECK_INT("was_ready", was_ready, 1);
 
     /* While ready the check runs every 10 s: this unhealthy sighting at +5 is skipped... */
     g_connected = 0;
     g_now = T0 + 5;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     /* ...so the 60 s count starts at +15, and +65 (50 s) is still inside it. */
     g_now = T0 + 15;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 65;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
 
     g_lte_monitor_running = 0;
     g_now = T0 + 75;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 
     /* Recovering: every pass checks, and the wait is 300 s from the end of the failed reconnect. */
     g_now = T0 + 76;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 374;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 375;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 
@@ -753,10 +753,10 @@ static void t_health_interval_and_retry_waits(void)
     g_lte_monitor_running = 1;
     g_connect_on_start = 1;
     g_now = T0 + 674;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 675;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, ATT(1), RT, CONNECTED_1, "stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 
@@ -764,13 +764,13 @@ static void t_health_interval_and_retry_waits(void)
     g_connect_on_start = 0;
     g_lte_monitor_running = 0;
     g_now = T0 + 690;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 740;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 750;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 }
@@ -778,25 +778,25 @@ static void t_health_interval_and_retry_waits(void)
 static void t_health_healthy(void)
 {
     int was_ready = 0;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
     g_connected = 1;
 
     /* Back after a drop: CONNECTED and a success. */
     g_drop_pending = 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] CONNECTED", "stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 
     /* Already ready: nothing, even with a drop pending. */
     g_now += 10;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
 
     /* Not ready and no drop pending (the drop was never counted): ready again, silently. */
     was_ready = 0;
     g_drop_pending = 0;
     g_now += 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     CHECK_INT("was_ready", was_ready, 1);
 }
@@ -805,17 +805,17 @@ static void t_health_rrm_crashed(void)
 {
     /* The PPS still says connected, but ims_rrm is gone: unhealthy. */
     int was_ready = 1;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
     g_connected = 1;
     g_rrm_pid = 0;
     g_lte_monitor_running = 0;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 50;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 60;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 }
@@ -823,12 +823,12 @@ static void t_health_rrm_crashed(void)
 static void t_health_reconnect_success(void)
 {
     int was_ready = 1;
-    g_current_state = (system_state_t){1, 1, 1};
-    check_ims_health(&was_ready);
+    g_radio_state = (radio_state_t){1, 1, 1};
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_connect_on_start = 1;
     g_now = T0 + 60;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", ATT(1), RT, CONNECTED_1, "stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 
@@ -837,86 +837,86 @@ static void t_health_reconnect_success(void)
     g_connect_on_start = 0;
     g_lte_monitor_running = 0;
     g_now = T0 + 70;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 120;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 130;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
 }
 
 /* ---- Wi-Fi calling ---- */
 #define WIFI_RESTART                                                                                                \
-    "log [BBE] WIFI_CALLING_RESTART: interworking alias repaired", "stop_ims", "start_ims", "sleep 3",             \
-        "reload_carrier_xml"
+    "log [BBE] WIFI_CALLING_RESTART: interworking alias repaired", "ims_service_stop", "ims_service_start", "sleep 3",             \
+        "carrier_publish_reload"
 
 static void t_health_wifi_alias(void)
 {
     int was_ready = 0;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
     g_wifi_calling = 1;
 
     /* First pass: the alias is checked at once, then at most once per 60 s. Result 0: nothing else. */
-    check_ims_health(&was_ready);
-    EXPECT_EVENTS(PDN, "alias_repair");
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
     g_now = T0 + 59;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 60;
-    check_ims_health(&was_ready);
-    EXPECT_EVENTS(PDN, "alias_repair");
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
 
     /* Negative: nothing else either (only > 0 counts). */
     g_alias_result = -1;
     g_now = T0 + 120;
-    check_ims_health(&was_ready);
-    EXPECT_EVENTS(PDN, "alias_repair");
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
 
     /* Repaired: the daemon redoes the startup order. */
     g_alias_result = 2;
     g_now = T0 + 180;
-    check_ims_health(&was_ready);
-    EXPECT_EVENTS(PDN, "alias_repair", WIFI_RESTART);
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", WIFI_RESTART);
     CHECK_INT("clock", g_now, T0 + 183);
     CHECK_INT("was_ready", was_ready, 0);
 
     /* The 60 s is counted from the check, not from the end of the restart. */
     g_now = T0 + 239;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 240;
-    check_ims_health(&was_ready);
-    EXPECT_EVENTS(PDN, "alias_repair", WIFI_RESTART);
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", WIFI_RESTART);
 
     /* Never a reconnect, however long it lasts. */
     g_alias_result = 0;
     for (int i = 0; i < 20; i++)
     {
         g_now += 30;
-        check_ims_health(&was_ready);
+        ims_registration_check_health(&was_ready);
     }
     CHECK_INT("was_ready", was_ready, 0);
     int reconnects = 0, stops = 0;
     for (int i = 0; i < g_nev; i++)
     {
         reconnects += strstr(g_ev[i], "RECONNECT") != NULL || strstr(g_ev[i], "DROPPED") != NULL;
-        stops += strcmp(g_ev[i], "stop_ims") == 0;
+        stops += strcmp(g_ev[i], "ims_service_stop") == 0;
     }
     CHECK_INT("reconnect lines", reconnects, 0);
-    CHECK_INT("stop_ims", stops, 0);
+    CHECK_INT("ims_service_stop", stops, 0);
 }
 
 static void t_health_wifi_healthy_skips_alias(void)
 {
     int was_ready = 0;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
     g_wifi_calling = 1;
     g_connected = 1;
     g_alias_result = 5;
     g_drop_pending = 1;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] CONNECTED", "stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 }
@@ -925,57 +925,57 @@ static void t_health_wifi_rrm_not_running(void)
 {
     /* No ims_rrm: the normal path, no alias check, and it reconnects after 60 s. */
     int was_ready = 0;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
     g_wifi_calling = 1;
     g_rrm_pid = 0;
     g_lte_monitor_running = 0;
     g_alias_result = 5;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 60;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure");
 }
 
 static void t_health_wifi_clears_down_timer(void)
 {
     int was_ready = 0;
-    g_current_state = (system_state_t){1, 1, 1};
+    g_radio_state = (radio_state_t){1, 1, 1};
     g_lte_monitor_running = 0;
-    check_ims_health(&was_ready); /* without Wi-Fi: the 60 s count starts at T0 */
+    ims_registration_check_health(&was_ready); /* without Wi-Fi: the 60 s count starts at T0 */
     EXPECT_EVENTS(PDN);
 
     g_wifi_calling = 1;
     g_now = T0 + 20;
-    check_ims_health(&was_ready);
-    EXPECT_EVENTS(PDN, "alias_repair");
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
 
     /* Wi-Fi off again after 70 s: the count starts over instead of firing. */
     g_wifi_calling = 0;
     g_now = T0 + 70;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 129;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
     g_now = T0 + 130;
-    check_ims_health(&was_ready);
+    ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure");
 }
 
 /* ====================================================================================== */
-/* 4. set_radio_power()                                                                    */
+/* 4. radio_power_set()                                                                    */
 /* ====================================================================================== */
 static void t_radio_power(void)
 {
-    set_radio_power("OFF");
+    radio_power_set("OFF");
     EXPECT_EVENTS(PWR("OFF"));
-    set_radio_power("ON");
+    radio_power_set("ON");
     EXPECT_EVENTS(PWR("ON"));
 }
 
 /* ====================================================================================== */
-/* 5. check_ims_rrm_stuck()                                                                */
+/* 5. ims_watchdog_check()                                                                */
 /* ====================================================================================== */
 #define STUCK_LOG(s, pid) "log [BBE] IMS_RRM_STUCK: main thread joining for " #s "s, killing pid " #pid
 #define KILL(pid) "kill " #pid " 9"
@@ -991,24 +991,24 @@ static void t_stuck_kills_after_5s(void)
 {
     g_rrm_pid = 4242;
     joining(1);
-    check_ims_rrm_stuck(); /* first sighting: remembered */
+    ims_watchdog_check(); /* first sighting: remembered */
     EXPECT_NONE();
     g_now = T0 + 4;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_NONE();
     g_now = T0 + 5;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_EVENTS(STUCK_LOG(5, 4242), KILL(4242));
 
     /* Forgotten after the kill: the same pid is seen as new again, and killed 5 s later. */
     g_now = T0 + 6;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_NONE();
     g_now = T0 + 10;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_NONE();
     g_now = T0 + 11;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_EVENTS(STUCK_LOG(5, 4242), KILL(4242));
 }
 
@@ -1016,9 +1016,9 @@ static void t_stuck_reports_real_duration(void)
 {
     g_rrm_pid = 4242;
     joining(1);
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 20;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_EVENTS(STUCK_LOG(20, 4242), KILL(4242));
 }
 
@@ -1026,18 +1026,18 @@ static void t_stuck_resets_when_not_joining(void)
 {
     g_rrm_pid = 4242;
     joining(1);
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 3;
     joining(0);
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 4;
     joining(1);
-    check_ims_rrm_stuck(); /* the count starts here */
+    ims_watchdog_check(); /* the count starts here */
     g_now = T0 + 8;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_NONE();
     g_now = T0 + 9;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_EVENTS(STUCK_LOG(5, 4242), KILL(4242));
 }
 
@@ -1045,18 +1045,18 @@ static void t_stuck_resets_when_not_running(void)
 {
     g_rrm_pid = 4242;
     joining(1);
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 3;
     g_rrm_pid = 0;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 4;
     g_rrm_pid = 4242;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 8;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_NONE();
     g_now = T0 + 9;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_EVENTS(STUCK_LOG(5, 4242), KILL(4242));
 }
 
@@ -1064,15 +1064,15 @@ static void t_stuck_new_pid_restarts_count(void)
 {
     g_rrm_pid = 4242;
     joining(1);
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 4;
     g_rrm_pid = 5151;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     g_now = T0 + 8;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_NONE();
     g_now = T0 + 9;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_EVENTS(STUCK_LOG(5, 5151), KILL(5151));
 }
 
@@ -1088,11 +1088,11 @@ static void t_stuck_not_joining_cases(void)
             g_thread_tid = 2;       /* tid 1 is gone: the answer is the next thread */
         if (mode == 3)
             joining(0);             /* thread 1 running */
-        check_ims_rrm_stuck();
+        ims_watchdog_check();
         g_now += 20;
-        check_ims_rrm_stuck();
+        ims_watchdog_check();
         g_now += 20;
-        check_ims_rrm_stuck();
+        ims_watchdog_check();
         EXPECT_NONE();
     }
 }
@@ -1103,11 +1103,11 @@ static void t_stuck_host(void)
     g_rrm_pid = 4242;
     for (int i = 0; i < 10; i++)
     {
-        check_ims_rrm_stuck();
+        ims_watchdog_check();
         g_now += 20;
     }
     g_rrm_pid = 0;
-    check_ims_rrm_stuck();
+    ims_watchdog_check();
     EXPECT_NONE();
 }
 #endif
@@ -1133,11 +1133,11 @@ static void run(const char *name, void (*fn)(void))
         g_nev = 0;
         g_lte_monitor_running = 1;
         g_rrm_pid = 100;
-        g_current_state = (system_state_t){1, 1, 1};
+        g_radio_state = (radio_state_t){1, 1, 1};
         g_pps_lte = 1;
         g_pps_phone_idle = 1;
         g_pps_ims_idle = 0; /* registering: no radio reset unless a scenario asks for it */
-        ims_registration_set_idle_hook(volte_settings_poll_busy);
+        ims_registration_set_idle_hook(app_requests_poll_busy);
         fn();
         _exit(0);
     }

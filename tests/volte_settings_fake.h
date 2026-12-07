@@ -329,7 +329,7 @@ static int g_fake_carrier;
 static int g_push_rc, g_reconnect_ok, g_refresh_rc, g_dns_set_rc, g_zip_rc;
 static int g_spawn_rc[8]; /* result of the nth run_cmd_spawn, default 0 */
 static int g_spawn_n;
-static void (*g_reconnect_hook)(void); /* runs inside reconnect_ims_with_backoff(), like a poll_busy() */
+static void (*g_reconnect_hook)(void); /* runs inside ims_registration_reconnect(), like a poll_busy() */
 static void (*g_spawn_hook)(int n);     /* runs inside run_cmd_spawn() with the call's index */
 static const char *g_dns_mode, *g_dns_servers, *g_dns_active;
 
@@ -477,9 +477,9 @@ int zip_directory(const char *dir, const char *zip_path)
     return g_zip_rc;
 }
 
-int ims_connected_pps(void) { return g_ims_conn; }
+int ims_status_registered(void) { return g_ims_conn; }
 
-int pps_check_attribute_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     /* The only caller here asks whether mobile data is ON. */
     if (strcmp(pps_path, "/pps/services/cds/cnice/status_persistent") != 0 ||
@@ -491,15 +491,15 @@ int pps_check_attribute_contains(const char *pps_path, const char *attr_name, co
     return g_data_on;
 }
 
-int carrier_db_present(void) { return g_db_present; }
+int carrier_publish_list_present(void) { return g_db_present; }
 
-int refresh_carrier_db(int force)
+int carrier_publish_refresh_list(int force)
 {
-    tr("refresh_carrier_db(%d)", force);
+    tr("carrier_publish_refresh_list(%d)", force);
     return g_refresh_rc;
 }
 
-int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
+int carrier_lookup_id(const char *mcc, const char *mnc, const char *gid1)
 {
     (void)mcc;
     (void)mnc;
@@ -508,7 +508,7 @@ int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
 }
 
 /* The real one reads <dir>/home-domains: "<carrier id> <domain>" lines. */
-int ims_lookup_home_domain(const char *data_dir, int carrier_id, char *out, size_t max_len)
+int carrier_home_domain(const char *data_dir, int carrier_id, char *out, size_t max_len)
 {
     char path[512], text[1024], *line, *save = NULL;
 
@@ -529,33 +529,33 @@ int ims_lookup_home_domain(const char *data_dir, int carrier_id, char *out, size
     return -1;
 }
 
-void write_dca_configs(void)
+void ims_dca_write(void)
 {
-    tr("write_dca_configs(mode=%s,domain=%s)", dial_format_name(volte_settings_mode()),
-       volte_settings_domain());
+    tr("ims_dca_write(mode=%s,domain=%s)", dial_format_name(dial_state_format()),
+       dial_state_home_domain());
 }
 
-int push_dca_configs(void)
+int ims_dca_push(void)
 {
-    tr("push_dca_configs");
+    tr("ims_dca_push");
     return g_push_rc;
 }
 
-void stop_ims(void) { tr("stop_ims"); }
+void ims_service_stop(void) { tr("ims_service_stop"); }
 
-void ims_reconnect_reset_radio_budget(void) { tr("ims_reconnect_reset_radio_budget"); }
+void ims_registration_reset_radio_budget(void) { tr("ims_registration_reset_radio_budget"); }
 
-int reconnect_ims_with_backoff(void)
+int ims_registration_reconnect(void)
 {
-    tr("reconnect_ims_with_backoff");
+    tr("ims_registration_reconnect");
     if (g_reconnect_hook)
         g_reconnect_hook();
     return g_reconnect_ok;
 }
 
-void request_daemon_restart(void) { tr("request_daemon_restart"); }
+void lifecycle_request_restart(void) { tr("lifecycle_request_restart"); }
 
-void mobile_dns_status(char *mode, size_t mode_n, char *servers, size_t servers_n, char *active,
+void data_dns_status(char *mode, size_t mode_n, char *servers, size_t servers_n, char *active,
                        size_t active_n)
 {
     snprintf(mode, mode_n, "%s", g_dns_mode);
@@ -563,9 +563,9 @@ void mobile_dns_status(char *mode, size_t mode_n, char *servers, size_t servers_
     snprintf(active, active_n, "%s", g_dns_active);
 }
 
-int mobile_dns_set(const char *spec)
+int data_dns_set(const char *spec)
 {
-    tr("mobile_dns_set(%s)", spec);
+    tr("data_dns_set(%s)", spec);
     return g_dns_set_rc;
 }
 
@@ -609,7 +609,7 @@ static void env_default(void)
 /* init as the daemon does it, then forget what init did. */
 static void boot(void)
 {
-    volte_settings_init();
+    app_requests_init();
     trace_clear();
 }
 
@@ -629,13 +629,13 @@ static void put_request(const char *body)
 static void do_request(const char *body)
 {
     put_request(body);
-    volte_settings_poll();
+    app_requests_poll();
 }
 
 static void do_busy(const char *body)
 {
     put_request(body);
-    volte_settings_poll_busy();
+    app_requests_poll_busy();
 }
 
 static void set_call(int active)

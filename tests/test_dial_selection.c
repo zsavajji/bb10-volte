@@ -17,8 +17,8 @@
 #define OFF_LOG "log [BBE] VOLTE_OFF: " REFUSED_ALL_NOTE "\n"
 #define SWITCH_TAIL                                                       \
     "status[applying] <Restarting IMS...>\n"                              \
-    "ims_reconnect_reset_radio_budget\n"                                  \
-    "reconnect_ims_with_backoff\n"                                        \
+    "ims_registration_reset_radio_budget\n"                                  \
+    "ims_registration_reconnect\n"                                        \
     "status[idle] <Switched automatically>\n"
 
 static char g_log[2048];
@@ -28,8 +28,8 @@ static void call_ends(char kind, int n, int outcome)
 {
     slog_call(g_log, sizeof(g_log), kind, n, outcome);
     g_slog = g_log;
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
 }
 
 /* A carrier-42 phone with a stored token, dial mode and learned domain, then init. */
@@ -62,10 +62,10 @@ static void mode_stored_tel(void)
 {
     env_default();
     fs_put("/data/dial-modes", "42 tel\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
-    CHECK_STR(volte_settings_domain(), "");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
     CHECK_ST("mode", "tel");
     CHECK_ST("learned_domain", IMSI_DOMAIN);
@@ -75,10 +75,10 @@ static void mode_stored_sip_imsi(void)
 {
     env_default();
     fs_put("/data/dial-modes", "42 sip-imsi\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
-    CHECK_STR(volte_settings_domain(), "");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
     CHECK_ST("mode", "sip-imsi");
 }
@@ -88,10 +88,10 @@ static void mode_stored_sip_learned(void)
     env_default();
     fs_put("/data/dial-modes", "42 sip-learned\n");
     fs_put("/data/learned-domains", "42 ims.telekom.de\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
-    CHECK_STR(volte_settings_domain(), "ims.telekom.de");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
+    CHECK_STR(dial_state_home_domain(), "ims.telekom.de");
     CHECK(g_ims_patch_home_domain == 1);
     CHECK_ST("mode", "sip-learned");
     CHECK_ST("learned_domain", "ims.telekom.de");
@@ -102,10 +102,10 @@ static void mode_stored_sip_learned_without_learned_domain(void)
     /* The IMSI domain stands in for the learned one, so sip-learned is sip-imsi. */
     env_default();
     fs_put("/data/dial-modes", "42 sip-learned\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
-    CHECK_STR(volte_settings_domain(), "");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
     CHECK_ST("learned_domain", IMSI_DOMAIN);
     CHECK_FILE("/data/dial-modes", "42 sip-learned\n"); /* nothing rewritten */
@@ -116,9 +116,9 @@ static void mode_stored_sip_learned_equal_to_imsi_domain(void)
     env_default();
     fs_put("/data/dial-modes", "42 sip-learned\n");
     fs_put("/data/learned-domains", "42 " IMSI_DOMAIN "\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
     CHECK(g_ims_patch_home_domain == 0);
 }
 
@@ -126,10 +126,10 @@ static void mode_from_home_domains(void)
 {
     env_default();
     fs_put("/data/home-domains", "7 other.example\n42 ims.example.net\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
-    CHECK_STR(volte_settings_domain(), "ims.example.net");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
+    CHECK_STR(dial_state_home_domain(), "ims.example.net");
     CHECK(g_ims_patch_home_domain == 1);
     CHECK_ST("learned_domain", "ims.example.net");
     CHECK_FILE("/data/dial-modes", NULL); /* not stored */
@@ -140,9 +140,9 @@ static void mode_from_home_domains_replaces_learned_domain(void)
     env_default();
     fs_put("/data/home-domains", "42 ims.example.net\n");
     fs_put("/data/learned-domains", "42 ims.telekom.de\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
-    CHECK_STR(volte_settings_domain(), "ims.example.net");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
+    CHECK_STR(dial_state_home_domain(), "ims.example.net");
     CHECK_ST("learned_domain", "ims.example.net");
 }
 
@@ -150,9 +150,9 @@ static void mode_from_home_domains_equal_to_imsi_domain(void)
 {
     env_default();
     fs_put("/data/home-domains", "42 " IMSI_DOMAIN "\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
-    CHECK_STR(volte_settings_domain(), "");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
     CHECK_ST("learned_domain", IMSI_DOMAIN);
 }
@@ -162,8 +162,8 @@ static void mode_stored_beats_home_domains(void)
     env_default();
     fs_put("/data/home-domains", "42 ims.example.net\n");
     fs_put("/data/dial-modes", "42 tel\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_ST("learned_domain", IMSI_DOMAIN);
 }
 
@@ -171,17 +171,17 @@ static void mode_home_domains_of_another_carrier(void)
 {
     env_default();
     fs_put("/data/home-domains", "7 ims.example.net\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void mode_nothing_stored(void)
 {
     env_default();
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
-    CHECK_STR(volte_settings_domain(), "");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
     CHECK_ST("learned_domain", IMSI_DOMAIN);
     CHECK_ST("selection", "auto");
@@ -197,11 +197,11 @@ static void mode_unknown_carrier_reads_nothing(void)
     fs_put("/data/dial-auto", "42 forced\n");
     fs_put("/data/home-domains", "42 ims.example.net\n");
     fs_put("/data/learned-domains", "42 ims.telekom.de\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
-    CHECK(!volte_settings_voice_off());
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
+    CHECK(!dial_state_voice_off());
     CHECK_ST("learned_domain", IMSI_DOMAIN);
 }
 
@@ -209,24 +209,24 @@ static void mode_other_carriers_lines_are_ignored(void)
 {
     env_default();
     fs_put("/data/dial-modes", "7 sip-imsi\n421 sip-imsi\n4 sip-imsi\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void mode_last_line_of_the_carrier_wins(void)
 {
     env_default();
     fs_put("/data/dial-modes", "42 sip-imsi\n7 tel\n42 tel\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void mode_value_with_tabs_and_crlf(void)
 {
     env_default();
     fs_put("/data/dial-modes", "42\t  sip-imsi\r\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
 }
 
 static void mode_unknown_stored_word_means_no_stored_mode(void)
@@ -234,8 +234,8 @@ static void mode_unknown_stored_word_means_no_stored_mode(void)
     /* A word that is not a format name counts as no stored mode: the default applies. */
     env_default();
     fs_put("/data/dial-modes", "42 bogus\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_ST("mode", "tel");
     CHECK(g_ims_patch_home_domain == 0);
 }
@@ -244,8 +244,8 @@ static void mode_too_long_word_is_dropped(void)
 {
     env_default();
     fs_put("/data/dial-modes", "42 sixteen-chars-xxx\n");
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void imsi_domain_two_digit_mnc(void)
@@ -253,7 +253,7 @@ static void imsi_domain_two_digit_mnc(void)
     env_default();
     snprintf(g_sim.mcc, sizeof(g_sim.mcc), "222");
     snprintf(g_sim.mnc, sizeof(g_sim.mnc), "53");
-    volte_settings_init();
+    app_requests_init();
     CHECK_ST("imsi_domain", "ims.mnc053.mcc222.3gppnetwork.org");
     CHECK_ST("learned_domain", "ims.mnc053.mcc222.3gppnetwork.org");
     CHECK_ST("mcc", "222");
@@ -265,7 +265,7 @@ static void imsi_domain_three_digit_mnc(void)
     env_default();
     snprintf(g_sim.mcc, sizeof(g_sim.mcc), "310");
     snprintf(g_sim.mnc, sizeof(g_sim.mnc), "410");
-    volte_settings_init();
+    app_requests_init();
     CHECK_ST("imsi_domain", "ims.mnc410.mcc310.3gppnetwork.org");
 }
 
@@ -273,7 +273,7 @@ static void imsi_domain_one_digit_and_leading_zero_mnc(void)
 {
     env_default();
     snprintf(g_sim.mnc, sizeof(g_sim.mnc), "5");
-    volte_settings_init();
+    app_requests_init();
     CHECK_ST("imsi_domain", "ims.mnc005.mcc262.3gppnetwork.org");
 }
 
@@ -281,7 +281,7 @@ static void imsi_domain_zero_mnc(void)
 {
     env_default();
     snprintf(g_sim.mnc, sizeof(g_sim.mnc), "000");
-    volte_settings_init();
+    app_requests_init();
     CHECK_ST("imsi_domain", "ims.mnc000.mcc262.3gppnetwork.org");
 }
 
@@ -296,8 +296,8 @@ static void imsi_domain_is_the_sip_imsi_comparison(void)
     g_slog = "10:00:01 createOutDialog(): R-URI: sip:+4910000@ims.mnc410.mcc310.3gppnetwork.org\n"
              "onDialogStateChange() 0 => 2\n"
              "onDialogEnded(): call-id x, reason 3, code 16\n";
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 ok\\n)\n"
                 "status[idle] <>\n");
@@ -314,11 +314,11 @@ static void learned_domain_found_at_init(void)
 {
     env_default();
     g_slog = LEARNED_LINE;
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("write_file(/data/learned-domains,42 ims.telekom.de\\n)\n" INIT_TRACE);
     CHECK_FILE("/data/learned-domains", "42 ims.telekom.de\n");
     CHECK_ST("learned_domain", "ims.telekom.de");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel"); /* the format is not changed by learning */
+    CHECK_STR(dial_format_name(dial_state_format()), "tel"); /* the format is not changed by learning */
 }
 
 static void learned_domain_found_at_init_leaves_a_stored_sip_learned_alone(void)
@@ -327,9 +327,9 @@ static void learned_domain_found_at_init_leaves_a_stored_sip_learned_alone(void)
     env_default();
     fs_put("/data/dial-modes", "42 sip-learned\n");
     g_slog = LEARNED_LINE;
-    volte_settings_init();
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
-    CHECK_STR(volte_settings_domain(), "");
+    app_requests_init();
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(dial_state_home_domain(), "");
     CHECK(g_ims_patch_home_domain == 0);
     CHECK_ST("learned_domain", "ims.telekom.de");
 }
@@ -339,7 +339,7 @@ static void learned_domain_same_as_stored_is_not_rewritten(void)
     env_default();
     fs_put("/data/learned-domains", "42 ims.telekom.de\n");
     g_slog = LEARNED_LINE;
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
     CHECK_FILE("/data/learned-domains", "42 ims.telekom.de\n");
 }
@@ -349,7 +349,7 @@ static void learned_domain_replaces_the_stored_one_and_keeps_other_lines(void)
     env_default();
     fs_put("/data/learned-domains", "7 x.example\n42 old.example\n9 y.example\n");
     g_slog = LEARNED_LINE;
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("write_file(/data/learned-domains,7 x.example\\n9 y.example\\n42 ims.telekom.de\\n)\n"
                 INIT_TRACE);
 }
@@ -359,7 +359,7 @@ static void learned_domain_with_unknown_carrier_is_not_stored(void)
     env_default();
     g_fake_carrier = -1;
     g_slog = LEARNED_LINE;
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
     CHECK_ST("learned_domain", "ims.telekom.de");
 }
@@ -391,11 +391,11 @@ static void learned_domain_makes_sip_learned_selectable(void)
     CHECK_TRACE("write_file(/data/learned-domains,42 ims.telekom.de\\n)\n"
                 "write_file(/data/dial-auto,42 manual\\n)\n"
                 "write_file(/data/dial-modes,42 sip-learned\\n)\n"
-                "write_dca_configs(mode=sip-learned,domain=ims.telekom.de)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
+                "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n"
                 "status[idle] <Applied>\n");
 }
 
@@ -467,13 +467,13 @@ static void token_loads(void)
         snprintf(line, sizeof(line), "42 %s\n", t->token);
         fs_put("/data/dial-auto", line);
     }
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE); /* loading writes nothing */
-    CHECK_STR(dial_selection_name(volte_settings_selection()), t->selection);
+    CHECK_STR(dial_selection_name(dial_state_selection()), t->selection);
     CHECK_ST("selection", t->selection);
     CHECK_ST("auto_state", t->state);
     CHECK_ST("auto_note", "");
-    CHECK(volte_settings_voice_off() == t->voice_off);
+    CHECK(dial_state_voice_off() == t->voice_off);
     if (t->token)
     {
         snprintf(line, sizeof(line), "42 %s\n", t->token);
@@ -485,18 +485,18 @@ static void token_of_another_carrier_is_not_read(void)
 {
     env_default();
     fs_put("/data/dial-auto", "7 forced\n421 forced\n");
-    volte_settings_init();
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
-    CHECK(!volte_settings_voice_off());
+    app_requests_init();
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
+    CHECK(!dial_state_voice_off());
 }
 
 static void token_last_line_wins(void)
 {
     env_default();
     fs_put("/data/dial-auto", "42 forced\n42 ok\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_ST("auto_state", "confirmed");
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
 }
 
 static void token_save_keeps_other_carriers(void)
@@ -514,8 +514,8 @@ static void token_failed_letters_are_loaded(void)
     setup("auto-t", "sip-imsi", NULL);
     call_ends('i', 1, 503);
     CHECK_FILE("/data/dial-auto", "42 off\n");
-    CHECK(volte_settings_voice_off());
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel"); /* the first refused format */
+    CHECK(dial_state_voice_off());
+    CHECK_STR(dial_format_name(dial_state_format()), "tel"); /* the first refused format */
 }
 
 static void token_failed_letters_truncate_to_three(void)
@@ -528,8 +528,8 @@ static void token_failed_letters_truncate_to_three(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
 }
 
 /* ---- what each state is saved as ---- */
@@ -605,9 +605,9 @@ static void sim_off_without_hash_records_it(void)
     env_default();
     g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 off\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("write_file(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
     CHECK_ST("auto_state", "off");
     CHECK_ST("auto_note", "");
 }
@@ -617,9 +617,9 @@ static void sim_done_token_records_the_hash_too(void)
     env_default();
     g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 done\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("write_file(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void sim_changed_turns_voice_back_on(void)
@@ -627,10 +627,10 @@ static void sim_changed_turns_voice_back_on(void)
     env_default();
     g_sim.id = 0x5678;
     fs_put("/data/dial-auto", "42 off-00001234\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
                 "log [BBE] DIAL_AUTO: new SIM, VoLTE back on\n" INIT_TRACE);
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
     CHECK_ST("auto_state", "testing");
     CHECK_ST("selection", "auto");
     CHECK_ST("auto_note", "New SIM: trying VoLTE again");
@@ -646,7 +646,7 @@ static void sim_changed_forgets_the_failed_letters(void)
     boot();
     call_ends('i', 1, 503);
     CHECK_FILE("/data/dial-auto", "42 auto-i\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void sim_same_stays_off(void)
@@ -654,9 +654,9 @@ static void sim_same_stays_off(void)
     env_default();
     g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 off-00001234\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
     CHECK_ST("auto_state", "off");
     CHECK_ST("auto_note", "");
 }
@@ -666,18 +666,18 @@ static void sim_unknown_leaves_off_alone(void)
     env_default();
     g_sim.id = 0;
     fs_put("/data/dial-auto", "42 off-00001234\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void sim_unknown_and_no_hash_stays_off(void)
 {
     env_default();
     fs_put("/data/dial-auto", "42 off\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void sim_change_does_not_touch_manual_or_forced_or_testing(void)
@@ -700,7 +700,7 @@ static void sim_change_does_not_touch_manual_or_forced_or_testing(void)
             g_sim.id = 0x1234;
             snprintf(line, sizeof(line), "42 %s\n", tokens[i]);
             fs_put("/data/dial-auto", line);
-            volte_settings_init();
+            app_requests_init();
             CHECK_TRACE(INIT_TRACE);
             CHECK_FILE("/data/dial-auto", line);
             _exit(0);
@@ -716,7 +716,7 @@ static void sim_change_without_carrier_id_does_nothing(void)
     g_fake_carrier = -1;
     g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "-1 off-00000001\n");
-    volte_settings_init();
+    app_requests_init();
     CHECK_TRACE(INIT_TRACE);
 }
 
@@ -733,8 +733,8 @@ static void call_confirms_the_mode(void)
     CHECK_ST("auto_note", "Calls connect with tel");
     CHECK_ST("last_result", "connected");
     CHECK_ST("last_uri_domain", "tel:");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
-    CHECK(!volte_settings_voice_off());
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
+    CHECK(!dial_state_voice_off());
 }
 
 static void call_confirms_sip_imsi(void)
@@ -772,7 +772,7 @@ static void confirmed_mode_does_not_switch_on_a_refusal(void)
     setup("ok", NULL, NULL);
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_ST("auto_state", "confirmed");
     CHECK_FILE("/data/dial-auto", "42 ok\n");
 }
@@ -786,17 +786,17 @@ static void refused_call_moves_tel_to_sip_imsi(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
     CHECK_ST("auto_note", "Network refused a call with 503 using tel; switched to sip-imsi");
     CHECK_ST("auto_state", "testing");
     CHECK_ST("selection", "auto");
     CHECK_ST("mode", "sip-imsi");
     CHECK_ST("message", "Switched automatically");
     CHECK_ST("last_result", "503 (1:223)");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
     CHECK(g_ims_patch_home_domain == 0);
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
 }
 
 static void refused_call_moves_tel_to_sip_learned_when_it_differs(void)
@@ -808,10 +808,10 @@ static void refused_call_moves_tel_to_sip_learned_when_it_differs(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-learned\n"
                 "write_file(/data/dial-modes,42 sip-learned\\n)\n"
-                "write_dca_configs(mode=sip-learned,domain=ims.telekom.de)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
-    CHECK_STR(volte_settings_domain(), "ims.telekom.de");
+                "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
+    CHECK_STR(dial_state_home_domain(), "ims.telekom.de");
     CHECK(g_ims_patch_home_domain == 1);
 }
 
@@ -824,8 +824,8 @@ static void refused_sip_learned_moves_to_sip_imsi(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using sip-learned; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
     CHECK(g_ims_patch_home_domain == 0);
 }
 
@@ -838,8 +838,8 @@ static void refused_sip_imsi_first_moves_to_tel(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using sip-imsi; switched to "
                 "tel\n"
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
 }
 
 static void learned_format_is_skipped_when_it_is_the_imsi_one(void)
@@ -852,9 +852,9 @@ static void learned_format_is_skipped_when_it_is_the_imsi_one(void)
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n"
-                "stop_ims\n"
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n"
+                "ims_service_stop\n"
                 "status[idle] <Switched automatically>\n");
 }
 
@@ -863,9 +863,9 @@ static void learned_format_is_tried_when_it_differs(void)
     /* The order is tel, sip-learned, sip-imsi. */
     setup(NULL, NULL, "ims.telekom.de");
     call_ends('t', 1, 503);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
     call_ends('l', 2, 503);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
     CHECK_FILE("/data/dial-auto", "42 auto-tl\n");
     CHECK_ST("auto_note", "Network refused a call with 503 using sip-learned; switched to sip-imsi");
 }
@@ -877,16 +877,16 @@ static void learned_domain_found_in_the_same_log_is_tried(void)
     snprintf(g_log, sizeof(g_log), "%s", LEARNED_LINE);
     slog_call(g_log + strlen(g_log), sizeof(g_log) - strlen(g_log), 't', 1, 503);
     g_slog = g_log;
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/learned-domains,42 ims.telekom.de\\n)\n"
                 "write_file(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-learned\n"
                 "write_file(/data/dial-modes,42 sip-learned\\n)\n"
-                "write_dca_configs(mode=sip-learned,domain=ims.telekom.de)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
+                "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
 }
 
 static void switch_push_fails(void)
@@ -899,10 +899,10 @@ static void switch_push_fails(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n"
                 "status[error] <Could not load the new config (dca failed)>\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
 }
 
 static void switch_reconnect_fails(void)
@@ -915,11 +915,11 @@ static void switch_reconnect_fails(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
-                "ims_reconnect_reset_radio_budget\n"
-                "reconnect_ims_with_backoff\n"
+                "ims_registration_reset_radio_budget\n"
+                "ims_registration_reconnect\n"
                 "status[error] <IMS did not connect>\n");
 }
 
@@ -932,9 +932,9 @@ static void switch_without_carrier_id_stores_nothing(void)
     CHECK_TRACE("sleep(1)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
 }
 
 static void every_format_refused_turns_voice_off(void)
@@ -948,13 +948,13 @@ static void every_format_refused_turns_voice_off(void)
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n"
-                "stop_ims\n"
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n"
+                "ims_service_stop\n"
                 "status[idle] <Switched automatically>\n");
-    CHECK(volte_settings_voice_off());
-    CHECK_STR(dial_selection_name(volte_settings_selection()), "auto");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK(dial_state_voice_off());
+    CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_FILE("/data/dial-modes", "42 tel\n");
     CHECK(g_ims_patch_home_domain == 0);
     CHECK_ST("auto_state", "off");
@@ -970,7 +970,7 @@ static void every_format_refused_with_the_sim_hash(void)
     call_ends('t', 1, 503);
     call_ends('i', 2, 503);
     CHECK_FILE("/data/dial-auto", "42 off-0000cafe\n");
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void every_format_refused_restores_the_first_format_tried(void)
@@ -978,19 +978,19 @@ static void every_format_refused_restores_the_first_format_tried(void)
     /* Started on sip-imsi: it is the one stored again at the end. */
     setup(NULL, "sip-imsi", "ims.telekom.de");
     call_ends('i', 1, 503);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     call_ends('t', 2, 503);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-learned");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
     trace_clear();
     call_ends('l', 3, 503);
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n"
-                "stop_ims\n"
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n"
+                "ims_service_stop\n"
                 "status[idle] <Switched automatically>\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
     CHECK_FILE("/data/dial-modes", "42 sip-imsi\n");
     CHECK(g_ims_patch_home_domain == 0);
 }
@@ -1002,9 +1002,9 @@ static void every_format_refused_when_already_on_the_first_format(void)
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
-                "stop_ims\n"
+                "ims_service_stop\n"
                 "status[idle] <>\n");
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void every_format_refused_dca_fails(void)
@@ -1018,12 +1018,12 @@ static void every_format_refused_dca_fails(void)
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
                 "write_file(/data/dial-modes,42 tel\\n)\n"
-                "write_dca_configs(mode=tel,domain=)\n"
-                "push_dca_configs\n"
+                "ims_dca_write(mode=tel,domain=)\n"
+                "ims_dca_push\n"
                 "log [BBE] DCA_FAILED: VoLTE off\n"
-                "stop_ims\n"
+                "ims_service_stop\n"
                 "status[idle] <Switched automatically>\n");
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
 }
 
 static void voice_off_blocks_reconnects_asked_for_by_the_app(void)
@@ -1041,7 +1041,7 @@ static void refusal_of_another_mode_is_ignored(void)
     setup(NULL, NULL, NULL); /* tel */
     call_ends('i', 1, 503);
     CHECK_TRACE("sleep(1)\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_ST("last_result", "no call seen"); /* nothing wrote the status */
     do_request("");
     CHECK_ST("last_result", "503 (1:223)");
@@ -1070,8 +1070,8 @@ static void call_of_unknown_address_is_ignored(void)
              "onDialogStateChange() 0 => 4\n"
              "onDialogEnded(): call-id x, reason 5, code 503\n");
     g_slog = g_log;
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n");
     CHECK_ST("last_result", "no call seen");
     do_request("");
@@ -1091,7 +1091,7 @@ static void failures_that_are_not_a_refusal_do_not_switch(void)
         CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
         trace_clear();
     }
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_ST("auto_state", "testing");
     CHECK_FILE("/data/dial-auto", NULL);
     CHECK_ST("last_result", "failed (408)");
@@ -1121,8 +1121,8 @@ static void call_still_in_progress_is_ignored_until_it_ends(void)
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
 }
 
 static void same_call_is_never_evaluated_twice(void)
@@ -1131,8 +1131,8 @@ static void same_call_is_never_evaluated_twice(void)
     call_ends('t', 1, 1);
     CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
     trace_clear();
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n");
 }
 
@@ -1140,12 +1140,12 @@ static void refused_call_is_not_judged_again_after_the_switch(void)
 {
     setup(NULL, NULL, NULL);
     call_ends('t', 1, 503);
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
     trace_clear();
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
     CHECK_FILE("/data/dial-auto", "42 auto-t\n");
 }
 
@@ -1157,10 +1157,10 @@ static void call_from_before_init_is_never_evaluated(void)
     slog_call(slog, sizeof(slog), 't', 1, 503);
     g_slog = slog;
     boot();
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_FILE("/data/dial-auto", NULL);
     CHECK_ST("last_result", "503 (1:223)");
     /* A later call is. */
@@ -1178,8 +1178,8 @@ static void call_in_progress_at_init_is_not_evaluated_when_it_ends(void)
     g_slog = slog;
     boot();
     slog_call(slog, sizeof(slog), 't', 1, 503);
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n");
     CHECK_FILE("/data/dial-auto", NULL);
 }
@@ -1188,8 +1188,8 @@ static void a_log_without_a_call_is_nothing(void)
 {
     setup(NULL, NULL, NULL);
     g_slog = "some other log line\n";
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n");
 }
 
@@ -1200,10 +1200,10 @@ static void no_call_check_without_a_phone_change(void)
     setup(NULL, NULL, NULL);
     slog_call(slog, sizeof(slog), 't', 1, 503);
     g_slog = slog;
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("");
     CHECK(g_capture_n == 1); /* init's only */
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 static void no_call_check_while_the_call_is_active(void)
@@ -1212,41 +1212,41 @@ static void no_call_check_while_the_call_is_active(void)
     slog_call(g_log, sizeof(g_log), 't', 1, 503);
     g_slog = g_log;
     set_call(1);
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("");
     CHECK(g_capture_n == 1);
     /* The change stays pending until the call is over. */
     set_call(0);
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL);
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL);
 }
 
 static void phone_change_is_checked_once(void)
 {
     setup(NULL, NULL, NULL);
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n");
     trace_clear();
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("");
 }
 
 static void phone_change_before_init_is_not_checked(void)
 {
     env_default();
-    volte_settings_phone_changed();
-    volte_settings_poll();
+    app_requests_phone_changed();
+    app_requests_poll();
     CHECK_TRACE("");
     boot();
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n"); /* the flag was kept until init */
 }
 
@@ -1255,9 +1255,9 @@ static void manual_selection_never_switches(void)
     setup("manual", NULL, NULL);
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
     CHECK_FILE("/data/dial-auto", "42 manual\n");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
     trace_clear();
     call_ends('t', 2, 1);
     CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
@@ -1271,7 +1271,7 @@ static void manual_selection_from_the_app_never_switches(void)
     trace_clear();
     call_ends('i', 1, 503);
     CHECK_TRACE("sleep(1)\nstatus[idle] <Applied>\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi");
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
 }
 
 static void forced_off_selection_never_switches(void)
@@ -1279,7 +1279,7 @@ static void forced_off_selection_never_switches(void)
     setup("forced", NULL, NULL);
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
     CHECK_FILE("/data/dial-auto", "42 forced\n");
 }
 
@@ -1288,13 +1288,13 @@ static void connected_call_while_off_by_the_network_confirms_it(void)
     /* The log still shows a call that connected: it confirms the format and turns VoLTE on. */
     setup("auto-ti", NULL, NULL);
     call_ends('t', 1, 503);
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
     trace_clear();
     call_ends('t', 2, 1);
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 ok\\n)\n"
                 "status[idle] <>\n");
-    CHECK(!volte_settings_voice_off());
+    CHECK(!dial_state_voice_off());
 }
 
 static void refused_call_while_off_by_the_network_changes_nothing(void)
@@ -1302,7 +1302,7 @@ static void refused_call_while_off_by_the_network_changes_nothing(void)
     setup("off", NULL, NULL);
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\nstatus[idle] <>\n");
-    CHECK(volte_settings_voice_off());
+    CHECK(dial_state_voice_off());
     CHECK_FILE("/data/dial-auto", "42 off\n");
 }
 
@@ -1311,16 +1311,16 @@ static void request_in_the_same_poll_runs_after_the_check(void)
     setup(NULL, NULL, NULL);
     slog_call(g_log, sizeof(g_log), 't', 1, 503);
     g_slog = g_log;
-    volte_settings_phone_changed();
+    app_requests_phone_changed();
     put_request("");
-    volte_settings_poll();
+    app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
                 "write_file(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
                 "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
-                "write_dca_configs(mode=sip-imsi,domain=)\n"
-                "push_dca_configs\n" SWITCH_TAIL
+                "ims_dca_write(mode=sip-imsi,domain=)\n"
+                "ims_dca_push\n" SWITCH_TAIL
                 "status[idle] <>\n");
 }
 
@@ -1342,10 +1342,10 @@ static void auto_switch_after_mode_auto_starts_over(void)
     CHECK_FILE("/data/dial-auto", "42 auto-t\n");
     do_request("mode=auto");
     CHECK_FILE("/data/dial-auto", "42 auto\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "sip-imsi"); /* the format stays until a refusal */
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi"); /* the format stays until a refusal */
     call_ends('i', 2, 503);
     CHECK_FILE("/data/dial-auto", "42 auto-i\n");
-    CHECK_STR(dial_format_name(volte_settings_mode()), "tel");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
 }
 
 int main(void)

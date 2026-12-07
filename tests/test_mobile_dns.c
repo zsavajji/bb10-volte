@@ -113,7 +113,7 @@ static int run_for(int secs, int accept)
     for (int t = 0; t < secs; t += 5)
     {
         g_now += 5;
-        mobile_dns_check();
+        data_dns_check();
         writes += take_sent(accept);
     }
     return writes;
@@ -121,69 +121,69 @@ static int run_for(int secs, int accept)
 
 static void test_valid_ipv4(void)
 {
-    assert(mobile_dns_valid_ipv4("1.2.3.4"));
-    assert(mobile_dns_valid_ipv4("8.8.8.8"));
-    assert(mobile_dns_valid_ipv4("10.0.0.0"));
-    assert(mobile_dns_valid_ipv4("0.1.2.3"));
-    assert(mobile_dns_valid_ipv4("255.255.255.254"));
-    assert(mobile_dns_valid_ipv4("192.168.100.200"));
+    assert(data_dns_valid_ipv4("1.2.3.4"));
+    assert(data_dns_valid_ipv4("8.8.8.8"));
+    assert(data_dns_valid_ipv4("10.0.0.0"));
+    assert(data_dns_valid_ipv4("0.1.2.3"));
+    assert(data_dns_valid_ipv4("255.255.255.254"));
+    assert(data_dns_valid_ipv4("192.168.100.200"));
 
-    assert(!mobile_dns_valid_ipv4(NULL));
-    assert(!mobile_dns_valid_ipv4(""));
-    assert(!mobile_dns_valid_ipv4("0.0.0.0"));
-    assert(!mobile_dns_valid_ipv4("255.255.255.255"));
-    assert(!mobile_dns_valid_ipv4("256.1.1.1"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.256"));
-    assert(!mobile_dns_valid_ipv4("1.2.3"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.4.5"));
-    assert(!mobile_dns_valid_ipv4("1..3.4"));
-    assert(!mobile_dns_valid_ipv4("1.2.3."));
-    assert(!mobile_dns_valid_ipv4(".1.2.3"));
-    assert(!mobile_dns_valid_ipv4("01.2.3.4"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.00"));
-    assert(!mobile_dns_valid_ipv4("1234.1.1.1"));
-    assert(!mobile_dns_valid_ipv4("0001.1.1.1"));
-    assert(!mobile_dns_valid_ipv4(" 1.2.3.4"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.4 "));
-    assert(!mobile_dns_valid_ipv4("1.2.3.4\n"));
-    assert(!mobile_dns_valid_ipv4("+1.2.3.4"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.4a"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.-4"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.4,5.6.7.8"));
-    assert(!mobile_dns_valid_ipv4("::1"));
-    assert(!mobile_dns_valid_ipv4("1.2.3.4\"]}]"));
+    assert(!data_dns_valid_ipv4(NULL));
+    assert(!data_dns_valid_ipv4(""));
+    assert(!data_dns_valid_ipv4("0.0.0.0"));
+    assert(!data_dns_valid_ipv4("255.255.255.255"));
+    assert(!data_dns_valid_ipv4("256.1.1.1"));
+    assert(!data_dns_valid_ipv4("1.2.3.256"));
+    assert(!data_dns_valid_ipv4("1.2.3"));
+    assert(!data_dns_valid_ipv4("1.2.3.4.5"));
+    assert(!data_dns_valid_ipv4("1..3.4"));
+    assert(!data_dns_valid_ipv4("1.2.3."));
+    assert(!data_dns_valid_ipv4(".1.2.3"));
+    assert(!data_dns_valid_ipv4("01.2.3.4"));
+    assert(!data_dns_valid_ipv4("1.2.3.00"));
+    assert(!data_dns_valid_ipv4("1234.1.1.1"));
+    assert(!data_dns_valid_ipv4("0001.1.1.1"));
+    assert(!data_dns_valid_ipv4(" 1.2.3.4"));
+    assert(!data_dns_valid_ipv4("1.2.3.4 "));
+    assert(!data_dns_valid_ipv4("1.2.3.4\n"));
+    assert(!data_dns_valid_ipv4("+1.2.3.4"));
+    assert(!data_dns_valid_ipv4("1.2.3.4a"));
+    assert(!data_dns_valid_ipv4("1.2.3.-4"));
+    assert(!data_dns_valid_ipv4("1.2.3.4,5.6.7.8"));
+    assert(!data_dns_valid_ipv4("::1"));
+    assert(!data_dns_valid_ipv4("1.2.3.4\"]}]"));
 }
 
 static void test_parse_nameservers(void)
 {
     char out[2][16];
 
-    assert(mobile_dns_parse_nameservers("@msm0\nconnected:b:true\n"
+    assert(data_dns_parse_nameservers("@msm0\nconnected:b:true\n"
                                         "nameservers:json:[\"10.1.2.3\",\"10.1.2.4\"]\ntype::cellular\n",
                                         out) == 2);
     assert(strcmp(out[0], "10.1.2.3") == 0 && strcmp(out[1], "10.1.2.4") == 0);
 
     /* IPv6 skipped, at most two, no trailing newline. */
-    assert(mobile_dns_parse_nameservers("nameservers:json:[\"2a01::1\",\"10.0.0.1\",\"10.0.0.2\","
+    assert(data_dns_parse_nameservers("nameservers:json:[\"2a01::1\",\"10.0.0.1\",\"10.0.0.2\","
                                         "\"10.0.0.3\"]",
                                         out) == 2);
     assert(strcmp(out[0], "10.0.0.1") == 0 && strcmp(out[1], "10.0.0.2") == 0);
 
-    assert(mobile_dns_parse_nameservers("nameservers:json:[\"10.0.0.1\"]\n", out) == 1);
+    assert(data_dns_parse_nameservers("nameservers:json:[\"10.0.0.1\"]\n", out) == 1);
     assert(strcmp(out[0], "10.0.0.1") == 0 && out[1][0] == '\0');
 
     /* Only IPv6 (an IPv6-only APN), an empty list, no line, another attribute. */
-    assert(mobile_dns_parse_nameservers("nameservers:json:[\"2a01::1\",\"2a01::2\"]\n", out) == 0);
+    assert(data_dns_parse_nameservers("nameservers:json:[\"2a01::1\",\"2a01::2\"]\n", out) == 0);
     assert(out[0][0] == '\0' && out[1][0] == '\0');
-    assert(mobile_dns_parse_nameservers("nameservers:json:[]\n", out) == 0);
-    assert(mobile_dns_parse_nameservers("@msm0\nconnected:b:true\n", out) == 0);
-    assert(mobile_dns_parse_nameservers("ip6_nameservers:json:[\"10.0.0.1\"]\n", out) == 0);
-    assert(mobile_dns_parse_nameservers("", out) == 0);
-    assert(mobile_dns_parse_nameservers(NULL, out) == 0);
+    assert(data_dns_parse_nameservers("nameservers:json:[]\n", out) == 0);
+    assert(data_dns_parse_nameservers("@msm0\nconnected:b:true\n", out) == 0);
+    assert(data_dns_parse_nameservers("ip6_nameservers:json:[\"10.0.0.1\"]\n", out) == 0);
+    assert(data_dns_parse_nameservers("", out) == 0);
+    assert(data_dns_parse_nameservers(NULL, out) == 0);
 
     /* The list ends at its line: the next line's quotes are not servers. */
-    assert(mobile_dns_parse_nameservers("nameservers:json:[\"10.0.0.1\n\"10.0.0.2\"]\n", out) == 0);
-    assert(mobile_dns_parse_nameservers("nameservers:json:[\"bogus\",\"10.0.0.9\"]\n", out) == 1);
+    assert(data_dns_parse_nameservers("nameservers:json:[\"10.0.0.1\n\"10.0.0.2\"]\n", out) == 0);
+    assert(data_dns_parse_nameservers("nameservers:json:[\"bogus\",\"10.0.0.9\"]\n", out) == 1);
     assert(strcmp(out[0], "10.0.0.9") == 0);
 }
 
@@ -195,39 +195,39 @@ static void test_build_msg(void)
     const char *one = "msg::net_dyn\nid::8\ndat:json:[\"msm0\",{\"type\":\"cellular\",\"manual\":\"yes\","
                       "\"manual6\":\"off\",\"dhclient_pid\":0,\"nameservers\":[\"9.9.9.9\"]}]\n";
 
-    assert(mobile_dns_build_msg(out, sizeof(out), 7, "msm0", "1.1.1.1", "1.0.0.1") == (int)strlen(two));
+    assert(data_dns_build_msg(out, sizeof(out), 7, "msm0", "1.1.1.1", "1.0.0.1") == (int)strlen(two));
     assert(strcmp(out, two) == 0);
-    assert(mobile_dns_build_msg(out, sizeof(out), 8, "msm0", "9.9.9.9", NULL) == (int)strlen(one));
+    assert(data_dns_build_msg(out, sizeof(out), 8, "msm0", "9.9.9.9", NULL) == (int)strlen(one));
     assert(strcmp(out, one) == 0);
-    assert(mobile_dns_build_msg(out, sizeof(out), 8, "msm0", "9.9.9.9", "") == (int)strlen(one));
+    assert(data_dns_build_msg(out, sizeof(out), 8, "msm0", "9.9.9.9", "") == (int)strlen(one));
     assert(strcmp(out, one) == 0);
-    assert(mobile_dns_build_msg(out, sizeof(out), 8, "msm1", "9.9.9.9", "") > 0);
+    assert(data_dns_build_msg(out, sizeof(out), 8, "msm1", "9.9.9.9", "") > 0);
     assert(strstr(out, "dat:json:[\"msm1\",{"));
 
-    assert(mobile_dns_build_msg(out, sizeof(out), 1, "msm0", "1.1.1.1\"]", NULL) == -1);
-    assert(mobile_dns_build_msg(out, sizeof(out), 1, "msm0", NULL, NULL) == -1);
-    assert(mobile_dns_build_msg(out, sizeof(out), 1, "msm0", "1.1.1.1", "x") == -1);
-    assert(mobile_dns_build_msg(out, 40, 1, "msm0", "1.1.1.1", "1.0.0.1") == -1);
+    assert(data_dns_build_msg(out, sizeof(out), 1, "msm0", "1.1.1.1\"]", NULL) == -1);
+    assert(data_dns_build_msg(out, sizeof(out), 1, "msm0", NULL, NULL) == -1);
+    assert(data_dns_build_msg(out, sizeof(out), 1, "msm0", "1.1.1.1", "x") == -1);
+    assert(data_dns_build_msg(out, 40, 1, "msm0", "1.1.1.1", "1.0.0.1") == -1);
     /* Only an msmN name goes into the JSON. */
-    assert(mobile_dns_build_msg(out, sizeof(out), 1, NULL, "1.1.1.1", NULL) == -1);
-    assert(mobile_dns_build_msg(out, sizeof(out), 1, "bcm0", "1.1.1.1", NULL) == -1);
-    assert(mobile_dns_build_msg(out, sizeof(out), 1, "msm10", "1.1.1.1", NULL) == -1);
-    assert(mobile_dns_build_msg(out, sizeof(out), 1, "msm\"", "1.1.1.1", NULL) == -1);
+    assert(data_dns_build_msg(out, sizeof(out), 1, NULL, "1.1.1.1", NULL) == -1);
+    assert(data_dns_build_msg(out, sizeof(out), 1, "bcm0", "1.1.1.1", NULL) == -1);
+    assert(data_dns_build_msg(out, sizeof(out), 1, "msm10", "1.1.1.1", NULL) == -1);
+    assert(data_dns_build_msg(out, sizeof(out), 1, "msm\"", "1.1.1.1", NULL) == -1);
 }
 
 static void test_parse_setting(void)
 {
     char mode[16], a[16], b[16];
 
-    assert(mobile_dns_parse_setting("carrier", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
+    assert(data_dns_parse_setting("carrier", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
     assert(strcmp(mode, "carrier") == 0 && a[0] == '\0' && b[0] == '\0');
-    assert(mobile_dns_parse_setting("google", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
+    assert(data_dns_parse_setting("google", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
     assert(strcmp(mode, "google") == 0 && a[0] == '\0');
-    assert(mobile_dns_parse_setting("cloudflare", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
+    assert(data_dns_parse_setting("cloudflare", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
     assert(strcmp(mode, "cloudflare") == 0);
-    assert(mobile_dns_parse_setting("manual,1.2.3.4", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
+    assert(data_dns_parse_setting("manual,1.2.3.4", mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == 0);
     assert(strcmp(mode, "manual") == 0 && strcmp(a, "1.2.3.4") == 0 && b[0] == '\0');
-    assert(mobile_dns_parse_setting("manual,1.2.3.4,5.6.7.8", mode, sizeof(mode), a, sizeof(a), b,
+    assert(data_dns_parse_setting("manual,1.2.3.4,5.6.7.8", mode, sizeof(mode), a, sizeof(a), b,
                                     sizeof(b)) == 0);
     assert(strcmp(a, "1.2.3.4") == 0 && strcmp(b, "5.6.7.8") == 0);
 
@@ -237,23 +237,23 @@ static void test_parse_setting(void)
                          "manual;1.2.3.4", "Manual,1.2.3.4", "opendns", "dns:google",
                          "manual,1.2.3.4,5.6.7.8\n"};
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
-        assert(mobile_dns_parse_setting(bad[i], mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == -1);
-    assert(mobile_dns_parse_setting(NULL, mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == -1);
-    assert(mobile_dns_parse_setting("cloudflare", mode, 8, a, sizeof(a), b, sizeof(b)) == -1);
-    assert(mobile_dns_parse_setting("manual,1.2.3.4", mode, sizeof(mode), a, 4, b, sizeof(b)) == -1);
+        assert(data_dns_parse_setting(bad[i], mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == -1);
+    assert(data_dns_parse_setting(NULL, mode, sizeof(mode), a, sizeof(a), b, sizeof(b)) == -1);
+    assert(data_dns_parse_setting("cloudflare", mode, 8, a, sizeof(a), b, sizeof(b)) == -1);
+    assert(data_dns_parse_setting("manual,1.2.3.4", mode, sizeof(mode), a, 4, b, sizeof(b)) == -1);
 }
 
 static void test_preset(void)
 {
     const char *a, *b;
 
-    assert(strcmp(mobile_dns_preset("google", &a, &b), "8.8.8.8") == 0);
+    assert(strcmp(data_dns_preset("google", &a, &b), "8.8.8.8") == 0);
     assert(strcmp(a, "8.8.8.8") == 0 && strcmp(b, "8.8.4.4") == 0);
-    assert(strcmp(mobile_dns_preset("cloudflare", &a, &b), "1.1.1.1") == 0);
+    assert(strcmp(data_dns_preset("cloudflare", &a, &b), "1.1.1.1") == 0);
     assert(strcmp(a, "1.1.1.1") == 0 && strcmp(b, "1.0.0.1") == 0);
-    assert(mobile_dns_preset("carrier", &a, &b) == NULL && a == NULL && b == NULL);
-    assert(mobile_dns_preset("manual", &a, &b) == NULL);
-    assert(mobile_dns_preset(NULL, &a, &b) == NULL);
+    assert(data_dns_preset("carrier", &a, &b) == NULL && a == NULL && b == NULL);
+    assert(data_dns_preset("manual", &a, &b) == NULL);
+    assert(data_dns_preset(NULL, &a, &b) == NULL);
 }
 
 static void test_check(void)
@@ -263,12 +263,12 @@ static void test_check(void)
     /* Nothing chosen yet: carrier, never a write. */
     set_iface(1, "\"10.0.0.1\",\"10.0.0.2\"");
     assert(run_for(30, 1) == 0);
-    mobile_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
+    data_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
     assert(strcmp(mode, "carrier") == 0 && servers[0] == '\0' && strcmp(active, "10.0.0.1,10.0.0.2") == 0);
 
     /* Chosen while msm0 is down: saved, nothing sent, carrier pair not learned. */
     set_iface(0, "\"10.0.0.1\",\"10.0.0.2\"");
-    assert(mobile_dns_set("google") == 0);
+    assert(data_dns_set("google") == 0);
     read_data("dns-mode", buf, sizeof(buf));
     assert(strcmp(buf, "google\n") == 0);
     assert(take_sent(1) == 0);
@@ -287,7 +287,7 @@ static void test_check(void)
 
     /* Applied: nothing more to do. */
     assert(run_for(120, 1) == 0);
-    mobile_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
+    data_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
     assert(strcmp(mode, "google") == 0 && strcmp(servers, "8.8.8.8,8.8.4.4") == 0 &&
            strcmp(active, "8.8.8.8,8.8.4.4") == 0);
 
@@ -300,7 +300,7 @@ static void test_check(void)
 
     /* Back to carrier: its pair is restored once. */
     g_now += 30;
-    assert(mobile_dns_set("carrier") == 0);
+    assert(data_dns_set("carrier") == 0);
     assert(take_sent(1) == 1);
     assert(strstr(g_sent_msg, "\"nameservers\":[\"10.9.9.1\"]"));
     assert(strcmp(g_last_log, "[BBE] DNS: carrier restored on msm0") == 0);
@@ -312,31 +312,31 @@ static void test_check(void)
 
     /* Rate limit: two choices within 10 s write once; the second follows after the gap. */
     g_now += 30;
-    assert(mobile_dns_set("cloudflare") == 0);
+    assert(data_dns_set("cloudflare") == 0);
     assert(take_sent(1) == 1 && strstr(g_sent_msg, "\"1.1.1.1\",\"1.0.0.1\""));
     read_data("dns-carrier", buf, sizeof(buf));
     assert(strcmp(buf, "10.7.7.7,10.7.7.8\n") == 0);
     g_now += 2;
-    assert(mobile_dns_set("manual,9.9.9.9,149.112.112.112") == 0);
+    assert(data_dns_set("manual,9.9.9.9,149.112.112.112") == 0);
     assert(take_sent(1) == 0);
     g_now += 3;
-    mobile_dns_check();
+    data_dns_check();
     assert(take_sent(1) == 0);
     g_now += 5;
-    mobile_dns_check();
+    data_dns_check();
     assert(take_sent(1) == 1 && strstr(g_sent_msg, "\"9.9.9.9\",\"149.112.112.112\""));
     assert(strcmp(g_last_log, "[BBE] DNS: manual applied on msm0") == 0);
     /* cloudflare was ours: the carrier pair stays. */
     read_data("dns-carrier", buf, sizeof(buf));
     assert(strcmp(buf, "10.7.7.7,10.7.7.8\n") == 0);
-    mobile_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
+    data_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
     assert(strcmp(mode, "manual") == 0 && strcmp(servers, "9.9.9.9,149.112.112.112") == 0);
 
     /* Invalid settings change nothing. */
-    assert(mobile_dns_set("manual,300.1.1.1") == -1);
-    assert(mobile_dns_set("manual") == -1);
-    assert(mobile_dns_set("quad9") == -1);
-    assert(mobile_dns_set(NULL) == -1);
+    assert(data_dns_set("manual,300.1.1.1") == -1);
+    assert(data_dns_set("manual") == -1);
+    assert(data_dns_set("quad9") == -1);
+    assert(data_dns_set(NULL) == -1);
     read_data("dns-mode", buf, sizeof(buf));
     assert(strcmp(buf, "manual,9.9.9.9,149.112.112.112\n") == 0);
     assert(run_for(30, 1) == 0);
@@ -344,7 +344,7 @@ static void test_check(void)
     /* A net_pps that ignores us: 3 writes 10 s apart, then one per 5 minutes; what it keeps
        showing (our earlier manual pair) is not taken for the carrier's. */
     g_now += 30;
-    assert(mobile_dns_set("manual,9.9.9.9") == 0);
+    assert(data_dns_set("manual,9.9.9.9") == 0);
     assert(take_sent(0) == 1);
     assert(run_for(60, 0) == 2);   /* +10 s, +20 s */
     assert(run_for(255, 0) == 0);  /* up to 295 s after the third */
@@ -355,7 +355,7 @@ static void test_check(void)
     assert(strcmp(buf, "10.7.7.7,10.7.7.8\n") == 0);
     /* Choosing it again gets the quick tries back; net_pps takes it this time. */
     g_now += 10;
-    assert(mobile_dns_set("manual,9.9.9.9") == 0);
+    assert(data_dns_set("manual,9.9.9.9") == 0);
     assert(take_sent(1) == 1);
     assert(run_for(60, 1) == 0);
 
@@ -376,12 +376,12 @@ static void test_check(void)
     restart_daemon();
     assert(run_for(60, 1) == 0);
     g_now += 30;
-    assert(mobile_dns_set("carrier") == 0);
+    assert(data_dns_set("carrier") == 0);
     assert(take_sent(1) == 1 && strstr(g_sent_msg, "\"10.7.7.7\",\"10.7.7.8\""));
 
     /* A restart in a manual mode while net_pps relearned the carrier's: applied again. */
     g_now += 30;
-    assert(mobile_dns_set("manual,9.9.9.9") == 0);
+    assert(data_dns_set("manual,9.9.9.9") == 0);
     assert(take_sent(1) == 1);
     set_iface(1, "\"10.7.7.7\",\"10.7.7.8\"");
     restart_daemon();
@@ -391,14 +391,14 @@ static void test_check(void)
     g_now += 30;
     assert(take_sent(1) == 0);
     restart_daemon();
-    assert(mobile_dns_set("carrier") == 0);
+    assert(data_dns_set("carrier") == 0);
     assert(take_sent(1) == 1 && strstr(g_sent_msg, "\"10.7.7.7\",\"10.7.7.8\""));
 
     /* A corrupt dns-mode reads as carrier. */
     snprintf(buf, sizeof(buf), "%s/dns-mode", g_data_path);
     assert(write_file(buf, "manual,999.1.1.1\n", 0644) == 0);
     restart_daemon();
-    mobile_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
+    data_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
     assert(strcmp(mode, "carrier") == 0 && servers[0] == '\0');
     assert(g_sent_count > 0);
 }
@@ -417,24 +417,24 @@ static void test_ims_on_msm0(void)
                             "nameservers:json:[\"91.81.133.18\",\"91.81.133.26\"]\ntype::cellular\n", 0644) == 0);
     assert(read_file(g_iface, before, sizeof(before)) > 0);
 
-    assert(mobile_inet_iface(ifname, sizeof(ifname), text, sizeof(text)) == 1);
+    assert(data_inet_iface(ifname, sizeof(ifname), text, sizeof(text)) == 1);
     assert(strcmp(ifname, "msm1") == 0 && strstr(text, "@msm1\n"));
 
     g_expect_if = "msm1";
     restart_daemon();
     g_now += 600;
-    assert(mobile_dns_set("google") == 0);
+    assert(data_dns_set("google") == 0);
     assert(take_sent(0) == 1 && strstr(g_sent_msg, "\"8.8.8.8\",\"8.8.4.4\""));
     assert(strstr(g_last_log, "on msm1"));
-    mobile_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
+    data_dns_status(mode, sizeof(mode), servers, sizeof(servers), active, sizeof(active));
     assert(strcmp(active, "91.81.133.18,91.81.133.26") == 0);
     assert(read_file(g_iface, after, sizeof(after)) > 0 && strcmp(before, after) == 0);
 
     /* Neither connected: nothing found, nothing sent. */
     assert(write_file(path, "@msm1\nconnected:b:false\ntype::cellular\n", 0644) == 0);
-    assert(mobile_inet_iface(ifname, sizeof(ifname), text, sizeof(text)) == 0 && ifname[0] == '\0');
+    assert(data_inet_iface(ifname, sizeof(ifname), text, sizeof(text)) == 0 && ifname[0] == '\0');
     g_now += 600;
-    mobile_dns_check();
+    data_dns_check();
     assert(take_sent(0) == 0);
 
     unlink(path);

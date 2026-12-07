@@ -87,7 +87,7 @@ static int download(CURL *curl, const char *url, download_t *d)
     return curl_easy_perform(curl) == CURLE_OK && d->data ? 0 : -1;
 }
 
-int ims_carrier_db_fetch(const char *stock_path, const char *out_db, const char *out_apns)
+int carrier_list_fetch(const char *stock_path, const char *out_db, const char *out_apns)
 {
     download_t textpb = {0}, apns = {0};
     int status = -1;
@@ -99,7 +99,7 @@ int ims_carrier_db_fetch(const char *stock_path, const char *out_db, const char 
     {
         base64_decode(textpb.data);
         size_t apns_len = base64_decode(apns.data);
-        status = ims_carrier_db_generate(textpb.data, apns.data, apns_len, stock_path, out_db, out_apns);
+        status = carrier_list_generate(textpb.data, apns.data, apns_len, stock_path, out_db, out_apns);
     }
 
     if (curl)

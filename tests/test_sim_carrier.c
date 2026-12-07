@@ -31,7 +31,7 @@ void bbe_exit_fail(const char *err_msg, int code)
     (void)err_msg, (void)code;
 }
 
-void exit_if_stopped(void)
+void daemon_monitor_exit_if_stopped(void)
 {
 }
 
@@ -42,10 +42,10 @@ int write_file(const char *path, const char *content, mode_t mode)
     return -1;
 }
 
-void volte_settings_init(void) {}
-void volte_settings_poll_busy(void) {}
+void app_requests_init(void) {}
+void app_requests_poll_busy(void) {}
 
-void fix_published_carrier_xml(void)
+void carrier_publish_fix_before_lte(void)
 {
 }
 
@@ -90,42 +90,42 @@ int main(void)
     char mcc[4], mnc[4], gid1[41];
 
     const char *sim = "gid1::eeff\nhplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
-    assert(parse_sim_carrier(sim, mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)) == 1);
+    assert(sim_identity_parse(sim, mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)) == 1);
     assert(strcmp(mcc, "234") == 0 && strcmp(mnc, "30") == 0 && strcmp(gid1, "eeff") == 0);
 
     /* No GID1: the carrier matches on the network alone. */
     const char *no_gid1 = "imsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\n";
-    assert(parse_sim_carrier(no_gid1, mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)) == 1);
+    assert(sim_identity_parse(no_gid1, mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)) == 1);
     assert(strcmp(mcc, "310") == 0 && strcmp(mnc, "260") == 0 && gid1[0] == '\0');
 
-    assert(parse_sim_carrier("gid1::eeff\n", mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)) == 0);
+    assert(sim_identity_parse("gid1::eeff\n", mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)) == 0);
 
-    /* The daemon started on this SIM; sim_carrier_changed() compares against it. */
+    /* The daemon started on this SIM; sim_identity_changed() compares against it. */
     g_status = sim;
-    assert(detect_sim_carrier() == 1);
-    assert(!sim_carrier_changed() && g_logged == 0);
+    assert(sim_identity_detect() == 1);
+    assert(!sim_identity_changed() && g_logged == 0);
 
     g_status = "gid1::eeff\nhplmn:json:{\"mcc\":\"234\",\"mnc\":\"15\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
-    assert(sim_carrier_changed() && g_logged == 1);
+    assert(sim_identity_changed() && g_logged == 1);
 
     g_status = "gid1::aa00\nhplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
-    assert(sim_carrier_changed());
+    assert(sim_identity_changed());
 
     /* A SIM that is still starting up reports nothing usable yet. */
     g_status = "hplmn:json:{\"mcc\":\"234\",\"mnc\":\"15\"}\nuicc_state:json:{\"state\":\"PIN_REQUIRED\"}\n";
-    assert(!sim_carrier_changed());
+    assert(!sim_identity_changed());
     g_status = "uicc_state:json:{\"state\":\"READY\"}\n";
-    assert(!sim_carrier_changed());
+    assert(!sim_identity_changed());
 
     /* The ICCID is only ever kept as a hash. */
     const char *a = "gid1::eeff\niccid::8949000000000000001\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\n";
     const char *b = "gid1::eeff\niccid::8949000000000000002\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\n";
-    assert(sim_id_from(a) != 0 && sim_id_from(a) == sim_id_from(a));
-    assert(sim_id_from(a) != sim_id_from(b));
-    assert(sim_id_from("iccid:str:8949000000000000001\r\n") == sim_id_from(a));
-    assert(sim_id_from("gid1::eeff\n") == 0);
-    assert(sim_id_from("iccid::\ngid1::eeff\n") == 0);
-    assert(sim_id_from("xiccid::8949000000000000001\n") == 0);
+    assert(sim_identity_hash(a) != 0 && sim_identity_hash(a) == sim_identity_hash(a));
+    assert(sim_identity_hash(a) != sim_identity_hash(b));
+    assert(sim_identity_hash("iccid:str:8949000000000000001\r\n") == sim_identity_hash(a));
+    assert(sim_identity_hash("gid1::eeff\n") == 0);
+    assert(sim_identity_hash("iccid::\ngid1::eeff\n") == 0);
+    assert(sim_identity_hash("xiccid::8949000000000000001\n") == 0);
 
     /* Same MCC/MNC/GID1, another SIM: the restart path runs again. */
     const char *ready = "uicc_state:json:{\"state\":\"READY\"}\n";
@@ -133,15 +133,15 @@ int main(void)
     snprintf(status_a, sizeof(status_a), "%s%s", a, ready);
     snprintf(status_b, sizeof(status_b), "%s%s", b, ready);
     g_status = status_a;
-    assert(detect_sim_carrier() == 1 && g_sim.id == sim_id_from(a));
+    assert(sim_identity_detect() == 1 && g_sim.id == sim_identity_hash(a));
     g_logged = 0;
-    assert(!sim_carrier_changed() && g_logged == 0);
+    assert(!sim_identity_changed() && g_logged == 0);
     g_status = status_b;
-    assert(sim_carrier_changed() && g_logged == 1);
+    assert(sim_identity_changed() && g_logged == 1);
 
     /* No ICCID on either side: nothing to compare. */
     g_status = sim;
-    assert(!sim_carrier_changed());
+    assert(!sim_identity_changed());
 
     /* carrier_mgr's newest marker, as in a tester's bundle: running from 14:30:14 until 14:31:59. */
     g_slog_last = "Nov 13 14:28:21.485  carrier_mgr.6910044  low_rate_log  0  Finished uninstall/preseed bars function\n";

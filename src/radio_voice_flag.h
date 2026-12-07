@@ -3,7 +3,7 @@
 
 extern int g_force_ims_voice;
 
-unsigned long next_network_service(unsigned long service, int ims_up);
-void sync_voice_flag(int allowed);
+unsigned long radio_voice_flag_next(unsigned long service, int ims_up);
+void radio_voice_flag_sync(int allowed);
 
 #endif /* RADIO_VOICE_FLAG_H */

@@ -34,7 +34,7 @@ static int domain_from_line(const char *line, char *out, size_t out_len, int *is
     return 0;
 }
 
-int volte_settings_parse_learned_domain(const char *slog, char *out, size_t out_len)
+int dial_sip_log_learned_domain(const char *slog, char *out, size_t out_len)
 {
     char *copy, *line, *save = NULL;
     char fallback[256] = "";
@@ -109,7 +109,7 @@ static void uri_domain(const char *line, char *out, size_t out_len)
     domain_from_line(r, out, out_len, &is_3gpp);
 }
 
-void volte_settings_parse_last_call(const char *slog, volte_call_t *call)
+void dial_sip_log_last_call(const char *slog, dial_call_t *call)
 {
     char *copy, *line, *save = NULL;
     int have_call = 0;
@@ -189,12 +189,12 @@ void volte_settings_parse_last_call(const char *slog, volte_call_t *call)
     free(copy);
 }
 
-int volte_call_refused(const volte_call_t *call)
+int dial_call_refused(const dial_call_t *call)
 {
     return !call->connected && call->code == 503;
 }
 
-bool volte_call_mode(const volte_call_t *call, const char *imsi_domain, dial_format_t *format)
+bool dial_call_format(const dial_call_t *call, const char *imsi_domain, dial_format_t *format)
 {
     if (call->uri[0] == '\0')
         return false;

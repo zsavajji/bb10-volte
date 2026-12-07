@@ -1401,14 +1401,14 @@ static void knob_wifi_refused_without_epdg(void)
     env_default();
     boot();
     do_request("knob=wifi-calling:1");
-    CHECK_TRACE("status[error] <Carrier not known yet>\n");
+    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
     CHECK(fs_get("/data/wifi-calling") == NULL);
     CHECK(strstr(st("knobs"), "wifi-calling") == NULL);
     /* Off is refused the same way, even with the flag left over. */
     fs_put("/data/wifi-calling", "on\n");
     trace_clear();
     do_request("knob=wifi-calling:0");
-    CHECK_TRACE("status[error] <Carrier not known yet>\n");
+    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
     CHECK_FILE("/data/wifi-calling", "on\n");
 }
 
@@ -1418,7 +1418,7 @@ static void knob_wifi_epdg_of_another_carrier(void)
     fs_put("/data/epdg-7", "x\n");
     boot();
     do_request("knob=wifi-calling:1");
-    CHECK_TRACE("status[error] <Carrier not known yet>\n");
+    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
 }
 
 static void knob_wifi_available_with_epdg(void)
@@ -1855,7 +1855,7 @@ static void busy_wifi_calling_refused_without_epdg(void)
     env_default();
     boot();
     do_busy("knob=wifi-calling:1");
-    CHECK_TRACE("status[error] <Carrier not known yet>\n");
+    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
 }
 
 static void busy_wifi_calling_call_active(void)

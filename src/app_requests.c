@@ -127,7 +127,9 @@ static void apply_knob(char *spec)
 
     if (!app_switch_available(id))
     {
-        app_status_write("error", "Carrier not known yet");
+        app_status_write("error", id == SWITCH_WIFI_CALLING && g_dial.carrier_id > 0
+                                      ? "Wi-Fi calling is not offered for this carrier"
+                                      : "Carrier not known yet");
         return;
     }
     if (switch_on(id, g_dial.carrier_id) == on)

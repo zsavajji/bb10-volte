@@ -2,25 +2,12 @@
 #include "ims_dca.h"
 #include "platform_pps.h"
 #include "platform_file.h"
+#include "platform_pps_decoder.h"
 
 #include <string.h>
 #include <sys/pps.h>
 
 /* Initialize PPS decoder struct and enter root object */
-static int pps_decode_init(pps_decoder_t *d, char *buf)
-{
-    return pps_decoder_initialize(d, buf) == PPS_DECODER_OK &&
-           pps_decoder_push(d, NULL) == PPS_DECODER_OK;
-}
-
-/* Helper to safely compare a PPS key string value */
-static int pps_same_val(pps_decoder_t *d, const char *key, const char *expected)
-{
-    const char *value = NULL;
-    return pps_decoder_get_string(d, key, &value) == PPS_DECODER_OK &&
-           value && !strcmp(value, expected);
-}
-
 /* Parse raw IMS PPS buffer and check for active VoLTE state */
 int parse_ims_pps_buffer(char *buf)
 {

@@ -2,6 +2,7 @@
 #include "ims_status.h"
 #include "platform_paths.h"
 #include "platform_lifecycle.h"
+#include "platform_pps_decoder.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,21 +18,6 @@
 
 static pthread_t g_berry_thread;
 volatile sig_atomic_t g_berry_running = 0;
-
-/* Initialize PPS decoder struct and enter root object */
-static int pps_decode_init(pps_decoder_t *d, char *buf)
-{
-    return pps_decoder_initialize(d, buf) == PPS_DECODER_OK &&
-           pps_decoder_push(d, NULL) == PPS_DECODER_OK;
-}
-
-/* Helper to safely compare a PPS key string value */
-static int pps_same_val(pps_decoder_t *d, const char *key, const char *expected)
-{
-    const char *value = NULL;
-    return pps_decoder_get_string(d, key, &value) == PPS_DECODER_OK &&
-           value && !strcmp(value, expected);
-}
 
 /* Parse Navigator indicator icon state from PPS buffer */
 int icon_state(char *buf)

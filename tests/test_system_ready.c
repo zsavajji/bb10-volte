@@ -683,23 +683,24 @@ static void t_ready_fills_before_failing(void)
     CHECK_STR("gid1", g_sim.gid1, "eeff");
     CHECK_INT("sim id set", g_sim.id != 0, 1);
 
-    /* SIM_UNSUPPORTED: gid1 and the hash were stored, mcc and mnc were not. */
+    /* SIM_UNSUPPORTED: a failed parse leaves g_sim as it was. */
     g_uicc = UICC_NO_HPLMN;
     known_sim("111", "222", "abc", 77);
     CHECK_INT("exit", run_ready_check(), 1);
     EXPECT_EVENTS("exit SIM_UNSUPPORTED 1");
     CHECK_STR("mcc", g_sim.mcc, "111");
     CHECK_STR("mnc", g_sim.mnc, "222");
-    CHECK_STR("gid1", g_sim.gid1, "eeff");
-    CHECK_INT("sim id", g_sim.id, sim_identity_hash(UICC_NO_HPLMN));
+    CHECK_STR("gid1", g_sim.gid1, "abc");
+    CHECK_INT("sim id", g_sim.id, 77);
 
-    /* A HPLMN with an MCC but no MNC: the MCC was already copied. */
+    /* A HPLMN with an MCC but no MNC: nothing is copied either. */
     g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
     known_sim("111", "222", "abc", 77);
     CHECK_INT("exit", run_ready_check(), 1);
     EXPECT_EVENTS("exit SIM_UNSUPPORTED 1");
-    CHECK_STR("mcc", g_sim.mcc, "310");
+    CHECK_STR("mcc", g_sim.mcc, "111");
     CHECK_STR("mnc", g_sim.mnc, "222");
+    CHECK_STR("gid1", g_sim.gid1, "abc");
 }
 
 static void lte_after_two_sleeps(int n)

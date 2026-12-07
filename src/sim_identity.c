@@ -91,8 +91,16 @@ int sim_identity_detect(void)
     if (read_file(PPS_UICC_PATH, buf, sizeof(buf)) < 0)
         return 0;
 
+    /* A failed parse leaves g_sim as it was. */
+    char mcc[sizeof(g_sim.mcc)], mnc[sizeof(g_sim.mnc)], gid1[sizeof(g_sim.gid1)];
+    if (!sim_identity_parse(buf, mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)))
+        return 0;
+
+    memcpy(g_sim.mcc, mcc, sizeof(mcc));
+    memcpy(g_sim.mnc, mnc, sizeof(mnc));
+    memcpy(g_sim.gid1, gid1, sizeof(gid1));
     g_sim.id = sim_identity_hash(buf);
-    return sim_identity_parse(buf, g_sim.mcc, sizeof(g_sim.mcc), g_sim.mnc, sizeof(g_sim.mnc), g_sim.gid1, sizeof(g_sim.gid1));
+    return 1;
 }
 
 /* Polled by the monitor: a SIM from another carrier needs the startup path again. */

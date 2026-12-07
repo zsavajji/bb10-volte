@@ -3,6 +3,8 @@
 #include "platform_paths.h"
 #include "platform_lifecycle.h"
 #include "platform_pps_decoder.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>

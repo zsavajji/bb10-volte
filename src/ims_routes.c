@@ -1,5 +1,7 @@
 #include "ims_routes.h"
 #include "platform_paths.h"
+#include "platform_log.h"
+#include "platform_proc.h"
 
 #include <stdio.h>
 #include <string.h>

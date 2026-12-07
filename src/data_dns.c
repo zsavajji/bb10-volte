@@ -1,5 +1,7 @@
 #include "data_dns.h"
 #include "platform_paths.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <ctype.h>
 #include <stdio.h>

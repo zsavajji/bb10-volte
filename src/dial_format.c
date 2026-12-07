@@ -1,6 +1,7 @@
 #include "dial_format.h"
 
 #include <string.h>
+#include <stdbool.h>
 
 static const struct
 {

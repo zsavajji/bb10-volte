@@ -7,10 +7,13 @@
 #include "switches.h"
 #include "platform_paths.h"
 #include "platform_proc.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdbool.h>
 
 void ims_dca_write(void)
 {

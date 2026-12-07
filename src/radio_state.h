@@ -3,7 +3,6 @@
 
 #include <stddef.h>
 
-#include "sim_identity.h"
 
 #define PPS_RADIO_PATH "/pps/services/cellular/radioctrl/status_public"
 #define PPS_DATA_PATH "/pps/services/cds/cnice/status_persistent"

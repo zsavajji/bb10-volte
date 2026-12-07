@@ -1,7 +1,6 @@
 #include "ims_registration.h"
 #include "radio_power.h"
 #include "platform_clock.h"
-#include "platform_paths.h"
 #include "wifi_alias.h"
 #include "ims_status.h"
 #include "carrier_publish.h"
@@ -15,6 +14,8 @@
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "dial_state.h"
+#include "platform_log.h"
+#include "platform_proc.h"
 
 #include <stdio.h>
 #include <time.h>

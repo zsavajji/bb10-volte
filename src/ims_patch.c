@@ -1,6 +1,8 @@
 #include "ims_patch.h"
 #include "platform_patch.h"
 #include "platform_paths.h"
+#include "platform_log.h"
+#include "platform_proc.h"
 
 #include <errno.h>
 #include <fcntl.h>

@@ -4,6 +4,7 @@
 #include "dial_format.h"
 
 #include <stddef.h>
+#include <stdbool.h>
 
 /* Pure parsers for ims_rrm's sip log. No QNX or daemon dependencies, so
  * tests/test_volte_settings.c can feed them text on the host. */

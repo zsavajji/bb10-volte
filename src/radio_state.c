@@ -2,7 +2,7 @@
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "switches.h"
-#include "platform_paths.h"
+#include "platform_log.h"
 
 #include <stdio.h>
 #include <string.h>

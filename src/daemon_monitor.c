@@ -18,6 +18,8 @@
 #include "switches.h"
 #include "app_requests.h"
 #include "dial_state.h"
+#include "platform_log.h"
+#include "platform_proc.h"
 
 #include <stdio.h>
 #include <stdlib.h>

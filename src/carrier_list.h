@@ -3,7 +3,6 @@
 
 #include <stddef.h>
 
-#include "carrier_list_rows.h"
 
 #define CARRIER_DB_NAME    "carrierIds.xml"
 #define CARRIER_STOCK_NAME "carrierIds.stock.xml"

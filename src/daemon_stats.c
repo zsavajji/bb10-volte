@@ -1,5 +1,5 @@
 #include "daemon_stats.h"
-#include "platform_paths.h"
+#include "platform_log.h"
 
 #include <stdio.h>
 #include <string.h>

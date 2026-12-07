@@ -1,5 +1,6 @@
 #include "wifi_alias.h"
-#include "platform_paths.h"
+#include "platform_log.h"
+#include "platform_proc.h"
 
 #include <ctype.h>
 #include <stdio.h>

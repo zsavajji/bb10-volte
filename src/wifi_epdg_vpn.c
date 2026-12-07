@@ -2,6 +2,9 @@
 #include "wifi_calling.h"
 #include "wifi_patches.h"
 #include "platform_paths.h"
+#include "platform_log.h"
+#include "platform_file.h"
+#include "platform_proc.h"
 
 #include <stdio.h>
 #include <string.h>

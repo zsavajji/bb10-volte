@@ -1,9 +1,7 @@
 #include "daemon_startup.h"
-#include "platform_paths.h"
 #include "wifi_alias.h"
 #include "daemon_indicator.h"
 #include "ims_status.h"
-#include "platform_lifecycle.h"
 #include "carrier_publish.h"
 #include "ims_service.h"
 #include "ims_dca.h"
@@ -14,6 +12,8 @@
 #include "sim_identity.h"
 #include "app_requests.h"
 #include "dial_state.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <stdio.h>
 #include <string.h>

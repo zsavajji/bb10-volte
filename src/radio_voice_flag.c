@@ -1,7 +1,8 @@
 #include "radio_voice_flag.h"
-#include "platform_paths.h"
 #include "ims_status.h"
 #include "radio_state.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -2,10 +2,11 @@
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "sim_identity.h"
-#include "platform_paths.h"
 #include "carrier_publish.h"
 #include "daemon_monitor.h"
 #include "app_requests.h"
+#include "platform_log.h"
+#include "platform_proc.h"
 
 #include <stdio.h>
 #include <string.h>

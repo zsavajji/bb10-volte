@@ -9,6 +9,7 @@
 #include "carrier_lookup.h"
 #include "carrier_profile.h"
 #include "carrier_list.h"
+#include "carrier_list_rows.h"
 
 #define VOD_ID 284
 #define BT_ID 27

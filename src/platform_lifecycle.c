@@ -3,6 +3,7 @@
 #include <signal.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stddef.h>
 
 /* Set by signal handlers, acted on by the main and monitor threads. */
 volatile sig_atomic_t g_stop_requested = 0;

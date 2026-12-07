@@ -7,6 +7,7 @@
 
 /* The real header needs QNX's slog2. */
 #define PLATFORM_PATHS_H
+#define PLATFORM_LOG_H
 int run_cmd_spawn(char *const argv[], const char *log_path);
 int run_cmd_capture(const char *cmd, char *out, size_t max_len);
 void log_msg(const char *fmt, ...);

@@ -1,10 +1,13 @@
 #include "wifi_calling.h"
 #include "switches.h"
 #include "platform_paths.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdbool.h>
 
 int g_wifi_calling = 0;
 

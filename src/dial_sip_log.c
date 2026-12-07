@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 
 /* First URI in the line. *is_3gpp says whether its domain is the IMSI-derived one. */
 static int domain_from_line(const char *line, char *out, size_t out_len, int *is_3gpp)

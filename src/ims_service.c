@@ -5,6 +5,7 @@
 #include "carrier_ims_config.h"
 #include "sim_identity.h"
 #include "platform_proc.h"
+#include "platform_log.h"
 
 #include <stdio.h>
 #include <unistd.h>

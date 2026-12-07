@@ -12,6 +12,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <stdbool.h>
 
 static unsigned long g_last_call_id;     /* last outgoing call already evaluated */
 

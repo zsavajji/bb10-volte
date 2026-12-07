@@ -1,11 +1,12 @@
 #include "data_reattach.h"
-#include "platform_paths.h"
 #include "radio_power.h"
 #include "platform_lifecycle.h"
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "data_dns.h"
 #include "switches.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -8,6 +8,8 @@
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "switches.h"
+#include "platform_log.h"
+#include "platform_file.h"
 
 #include <errno.h>
 #include <stdio.h>

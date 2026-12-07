@@ -20,6 +20,9 @@
 #include "daemon_self_test.h"
 #include "daemon_ready.h"
 #include "daemon_startup.h"
+#include "platform_log.h"
+#include "platform_file.h"
+#include "platform_proc.h"
 
 /* --- Signal Handlers & Usage --- */
 

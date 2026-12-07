@@ -1,4 +1,5 @@
 #include "platform_paths.h"
+#include "platform_file.h"
 
 #include <stdio.h>
 #include <string.h>

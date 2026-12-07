@@ -93,7 +93,9 @@ void ims_stats_on_success(void)
     clock_gettime(CLOCK_MONOTONIC, &now);
 
     g_drop_pending = 0;
-    double recovery_duration = timespec_diff_sec(&g_stats.drop_time, &now);
+    /* No drop time (stats reset while down): the reconnect counts, its duration is unknown. */
+    int no_drop = g_stats.drop_time.tv_sec == 0 && g_stats.drop_time.tv_nsec == 0;
+    double recovery_duration = no_drop ? 0 : timespec_diff_sec(&g_stats.drop_time, &now);
     g_stats.successful_reconnects++;
     g_stats.total_recovery_time_sec += recovery_duration;
 

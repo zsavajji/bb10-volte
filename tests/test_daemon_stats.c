@@ -308,13 +308,15 @@ static void t_success_after_failure(void)
 
 static void t_success_without_drop(void)
 {
-    /* No drop was recorded: the recovery is measured from the zero timestamp. */
+    /* No drop time (as after a reset): the reconnect counts with no recovery time. */
     at(5000, 0);
     g_drop_pending = 1;
     ims_stats_on_success();
-    EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 5000.00s | Drops: 0 | Reconnects: 1 | Failed: 0 | Avg Recovery: 5000.00s",
-                  "log [BBE] STATS_OK: last=5000.00s avg=5000.00s drops=0");
+    EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 0.00s | Drops: 0 | Reconnects: 1 | Failed: 0 | Avg Recovery: 0.00s",
+                  "log [BBE] STATS_OK: last=0.00s avg=0.00s drops=0");
     CHECK_INT("pending", g_drop_pending, 0);
+    CHECK_INT("ok", g_stats.successful_reconnects, 1);
+    CHECK_INT("no recovery time", g_stats.total_recovery_time_sec == 0, 1);
 }
 
 static void t_success_unwritable_file(void)

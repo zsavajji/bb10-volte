@@ -5,6 +5,7 @@
 #include "daemon_stats.h"
 #include "ims_service.h"
 #include "ims_registration.h"
+#include "ims_watchdog.h"
 #include "ims_routes.h"
 #include "data_dns.h"
 #include "data_reattach.h"

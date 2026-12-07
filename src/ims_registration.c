@@ -1,4 +1,6 @@
 #include "ims_registration.h"
+#include "radio_power.h"
+#include "platform_clock.h"
 #include "platform_paths.h"
 #include "wifi_alias.h"
 #include "daemon_indicator.h"
@@ -13,19 +15,9 @@
 #include "platform_pps.h"
 #include "app_requests.h"
 
-#include <signal.h>
 #include <stdio.h>
-#include <string.h>
 #include <time.h>
 #include <unistd.h>
-
-#ifdef __QNXNTO__
-#include <devctl.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <sys/neutrino.h>
-#include <sys/procfs.h>
-#endif
 
 #define INITIAL_BACKOFF_SEC 2
 #define MAX_BACKOFF_SEC 64
@@ -36,7 +28,6 @@
 #define IMS_RETRY_INTERVAL_SEC 300 /* Wait after a reconnect sequence gives up */
 #define REGISTER_WAIT_SEC 60
 #define RADIO_RESET_MIN_INTERVAL_SEC 1800
-#define IMS_RRM_JOIN_STUCK_SEC 5
 #define ALIAS_CHECK_INTERVAL_SEC 60
 
 static int g_radio_reset_spent = 0;
@@ -67,30 +58,7 @@ int wait_connected(void)
     return 0;
 }
 
-int run_berry_check(void)
-{
-    char icon_buf[4096];
-    int desired = ims_connected_pps();
-    int actual = (read_file(PPS_ICON, icon_buf, sizeof(icon_buf)) > 0) ? icon_state(icon_buf) : -1;
-    printf("[BBE] VoLTE_connected=%d berry_state=%d\n", desired, actual);
-    return (desired == actual) ? 0 : 1;
-}
-
 /* --- Reconnection Logic with Exponential Backoff --- */
-
-static time_t monotonic_sec(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec;
-}
-
-void set_radio_power(const char *state)
-{
-    char cmd[96];
-    snprintf(cmd, sizeof(cmd), "msg::power\nid::1\ndat:json:{\"state\":\"%s\"}\n", state);
-    append_file(PPS_RADIO_CONTROL_PATH, cmd);
-}
 
 /* A connection rejected on 2G stays stalled after LTE returns, and restarting
  * ims_rrm can't clear it. Cycling the radio does, as airplane mode would.
@@ -318,65 +286,5 @@ void check_ims_health(int *was_ready)
             down_since = monotonic_sec();
             retry_wait = IMS_RETRY_INTERVAL_SEC;
         }
-    }
-}
-
-static int main_thread_joining(pid_t pid)
-{
-#ifdef __QNXNTO__
-    char path[32];
-    snprintf(path, sizeof(path), "/proc/%d/as", (int)pid);
-    int fd = open(path, O_RDONLY);
-    if (fd < 0)
-        return 0;
-
-    /* DCMD_PROC_TIDSTATUS answers with the next higher thread if tid 1 is gone. */
-    procfs_status st;
-    memset(&st, 0, sizeof(st));
-    st.tid = 1;
-    int joining = devctl(fd, DCMD_PROC_TIDSTATUS, &st, sizeof(st), NULL) == EOK &&
-                  st.tid == 1 && st.state == STATE_JOIN;
-    close(fd);
-    return joining;
-#else
-    (void)pid;
-    return 0;
-#endif
-}
-
-/* ims_rrm hangs up a call by joining its mic thread. io-audio sometimes never answers
- * that thread's read (seen on a Passport), so the main thread waits forever, the phone
- * is never told the call ended and the dialer shows "ending". Killing ims_rrm clears
- * the call, and it is started again (cellular-restarter or check_ims_health). A normal
- * teardown joins in about 20 ms, so 5 s of JOIN is never normal. SIGKILL, because the
- * stuck main thread cannot run a clean shutdown. */
-void check_ims_rrm_stuck(void)
-{
-    static pid_t join_pid = 0;
-    static time_t join_since = 0;
-
-    pid_t pid = find_pid_by_name("ims_rrm", 0);
-    if (pid <= 0 || !main_thread_joining(pid))
-    {
-        join_pid = 0;
-        join_since = 0;
-        return;
-    }
-
-    time_t now = monotonic_sec();
-    if (pid != join_pid)
-    {
-        join_pid = pid;
-        join_since = now;
-        return;
-    }
-
-    if (now - join_since >= IMS_RRM_JOIN_STUCK_SEC)
-    {
-        log_msg("[BBE] IMS_RRM_STUCK: main thread joining for %lds, killing pid %d",
-                (long)(now - join_since), (int)pid);
-        kill(pid, SIGKILL);
-        join_pid = 0;
-        join_since = 0;
     }
 }

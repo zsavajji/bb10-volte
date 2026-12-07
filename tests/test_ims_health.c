@@ -1,5 +1,5 @@
 /* Characterization test for src/ims_registration.c: wait_connected(), reconnect_ims_with_backoff(),
- * check_ims_health(), run_berry_check(), set_radio_power() and check_ims_rrm_stuck().
+ * check_ims_health(), set_radio_power() and check_ims_rrm_stuck().
  * (The radio reset itself is pinned by test_radio_reset.c; here only its place in the reconnect
  * sequence.)
  *
@@ -189,6 +189,8 @@ static int fake_close(int fd)
 #define printf fake_printf
 
 #include "../src/ims_registration.c"
+#include "../src/radio_power.c"
+#include "../src/ims_watchdog.c"
 
 #undef printf
 #undef kill
@@ -950,32 +952,8 @@ static void t_health_wifi_clears_down_timer(void)
 }
 
 /* ====================================================================================== */
-/* 4. run_berry_check(), set_radio_power()                                                 */
+/* 4. set_radio_power()                                                                    */
 /* ====================================================================================== */
-static void berry(int desired, const char *icon, int want_ret, const char *want_line)
-{
-    g_connected = desired;
-    g_icon_text = icon;
-    g_nev = 0;
-    int r = run_berry_check();
-    check_int_at(__FILE__, __LINE__, "ret", r, want_ret);
-    const char *const want[] = {want_line, NULL};
-    expect_events_at(__FILE__, __LINE__, want);
-}
-
-static void t_berry(void)
-{
-    berry(1, "1", 0, "stdout [BBE] VoLTE_connected=1 berry_state=1\n");
-    berry(0, "0", 0, "stdout [BBE] VoLTE_connected=0 berry_state=0\n");
-    berry(1, "0", 1, "stdout [BBE] VoLTE_connected=1 berry_state=0\n");
-    berry(0, "1", 1, "stdout [BBE] VoLTE_connected=0 berry_state=1\n");
-    berry(1, "2", 1, "stdout [BBE] VoLTE_connected=1 berry_state=2\n");
-    /* No icon object, or one read as empty: berry_state -1, which never matches. */
-    berry(0, NULL, 1, "stdout [BBE] VoLTE_connected=0 berry_state=-1\n");
-    berry(1, NULL, 1, "stdout [BBE] VoLTE_connected=1 berry_state=-1\n");
-    berry(1, "", 1, "stdout [BBE] VoLTE_connected=1 berry_state=-1\n");
-}
-
 static void t_radio_power(void)
 {
     set_radio_power("OFF");
@@ -1206,7 +1184,6 @@ int main(void)
     RUN(t_health_wifi_rrm_not_running);
     RUN(t_health_wifi_clears_down_timer);
 
-    RUN(t_berry);
     RUN(t_radio_power);
 
 #if FAKE_QNX

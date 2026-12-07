@@ -1,6 +1,6 @@
 #include "data_reattach.h"
 #include "platform_paths.h"
-#include "ims_registration.h"
+#include "radio_power.h"
 #include "daemon_monitor.h"
 #include "radio_state.h"
 #include "platform_pps.h"

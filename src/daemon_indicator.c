@@ -85,6 +85,15 @@ int icon_state(char *buf)
     return state;
 }
 
+int run_berry_check(void)
+{
+    char icon_buf[4096];
+    int desired = ims_connected_pps();
+    int actual = (read_file(PPS_ICON, icon_buf, sizeof(icon_buf)) > 0) ? icon_state(icon_buf) : -1;
+    printf("[BBE] VoLTE_connected=%d berry_state=%d\n", desired, actual);
+    return (desired == actual) ? 0 : 1;
+}
+
 /* Update Navigator UI indicator state via PPS write */
 static int set_icon(int on)
 {

@@ -24,6 +24,7 @@ static int fake_clock(struct timespec *ts)
 #define sleep(seconds) 0
 
 #include "../src/ims_registration.c"
+#include "../src/radio_power.c"
 
 #undef clock_gettime
 #undef sleep

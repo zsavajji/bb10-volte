@@ -245,6 +245,36 @@ static void t_connected_other_object_ignored(void)
 }
 
 /* ====================================================================================== */
+/* run_berry_check                                                                         */
+/* ====================================================================================== */
+#define P_IMS "/pps/services/ims/status_public"
+#define P_ICON "/pps/system/navigator/status/bb_service"
+#define ICON_OBJ(state) "@bb_service\ndat:json:{\"bb_service\":{\"state\":\"" state "\"}}\n"
+
+/* connected: the IMS object says registered on LTE with VoLTE. icon: the indicator object, NULL for none. */
+static void berry(int connected, const char *icon, int want_ret, const char *want_line)
+{
+    script_object(P_IMS, connected ? HEAD OK_STATUS OK_RAN OK_CFG : HEAD "status::disconnected\n" OK_RAN OK_CFG);
+    if (icon)
+        script_object(P_ICON, icon);
+    cap_begin();
+    int rc = run_berry_check();
+    const char *out = cap_end();
+    CHECK_INT("rc", rc, want_ret);
+    CHECK_STR("stdout", out, want_line);
+}
+
+static void t_berry_on_on(void) { berry(1, ICON_OBJ("on"), 0, "[BBE] VoLTE_connected=1 berry_state=1\n"); }
+static void t_berry_off_off(void) { berry(0, ICON_OBJ("off"), 0, "[BBE] VoLTE_connected=0 berry_state=0\n"); }
+static void t_berry_on_off(void) { berry(1, ICON_OBJ("off"), 1, "[BBE] VoLTE_connected=1 berry_state=0\n"); }
+static void t_berry_off_on(void) { berry(0, ICON_OBJ("on"), 1, "[BBE] VoLTE_connected=0 berry_state=1\n"); }
+/* An indicator state it cannot read, no indicator object, or an empty one: -1, which never matches. */
+static void t_berry_unknown_state(void) { berry(1, ICON_OBJ("busy"), 1, "[BBE] VoLTE_connected=1 berry_state=-1\n"); }
+static void t_berry_no_icon_off(void) { berry(0, NULL, 1, "[BBE] VoLTE_connected=0 berry_state=-1\n"); }
+static void t_berry_no_icon_on(void) { berry(1, NULL, 1, "[BBE] VoLTE_connected=1 berry_state=-1\n"); }
+static void t_berry_empty_icon(void) { berry(1, "", 1, "[BBE] VoLTE_connected=1 berry_state=-1\n"); }
+
+/* ====================================================================================== */
 /* icon_state                                                                              */
 /* ====================================================================================== */
 #define ICON(state) "@bb_service\ndat:json:{\"bb_service\":{\"state\":\"" state "\"}}\n"
@@ -573,6 +603,14 @@ int main(void)
     RUN(t_connected_no);
     RUN(t_connected_other_object_ignored);
     RUN(t_icon_table);
+    RUN(t_berry_on_on);
+    RUN(t_berry_off_off);
+    RUN(t_berry_on_off);
+    RUN(t_berry_off_on);
+    RUN(t_berry_unknown_state);
+    RUN(t_berry_no_icon_off);
+    RUN(t_berry_no_icon_on);
+    RUN(t_berry_empty_icon);
     RUN(t_pid_held);
     RUN(t_pid_read_lock_counts);
     RUN(t_pid_free);

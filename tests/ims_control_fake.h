@@ -481,9 +481,7 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #undef posix_spawnattr_setsigdefault
 
 /* ---- The neighbour modules ---- */
-char g_mcc[4] = "262";
-char g_mnc[4] = "01";
-char g_gid1[41] = "ba";
+sim_identity_t g_sim = {"262", "01", "ba", 0};
 char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
 

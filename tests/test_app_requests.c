@@ -97,8 +97,8 @@ static void init_status_other_state(void)
     char slog[1024];
 
     env_default();
-    snprintf(g_mcc, sizeof(g_mcc), "310");
-    snprintf(g_mnc, sizeof(g_mnc), "410");
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "310");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "410");
     g_fake_carrier = 7;
     g_db_present = 0;
     g_data_on = 0;

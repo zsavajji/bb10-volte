@@ -144,6 +144,8 @@ static int fake_access(const char *path, int mode)
 #define sleep(seconds) fake_sleep(seconds)
 #define access(path, mode) fake_access(path, mode)
 
+#include "platform_pps.c"
+#include "sim_identity.c"
 #include "radio_state.c"
 
 #undef sleep
@@ -500,10 +502,10 @@ static void t_incoming_ready(void)
 /* ====================================================================================== */
 static void known_sim(const char *mcc, const char *mnc, const char *gid1, unsigned long id)
 {
-    snprintf(g_mcc, sizeof(g_mcc), "%s", mcc);
-    snprintf(g_mnc, sizeof(g_mnc), "%s", mnc);
-    snprintf(g_gid1, sizeof(g_gid1), "%s", gid1);
-    g_sim_id = id;
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "%s", mcc);
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "%s", mnc);
+    snprintf(g_sim.gid1, sizeof(g_sim.gid1), "%s", gid1);
+    g_sim.id = id;
 }
 
 static void t_sim_changed(void)
@@ -573,10 +575,10 @@ static void t_sim_changed(void)
     EXPECT_NONE();
 
     /* The globals are only read. */
-    CHECK_STR("mcc", g_mcc, "234");
-    CHECK_STR("mnc", g_mnc, "30");
-    CHECK_STR("gid1", g_gid1, "eeff");
-    CHECK_INT("sim id", g_sim_id, id);
+    CHECK_STR("mcc", g_sim.mcc, "234");
+    CHECK_STR("mnc", g_sim.mnc, "30");
+    CHECK_STR("gid1", g_sim.gid1, "eeff");
+    CHECK_INT("sim id", g_sim.id, id);
 }
 
 /* ====================================================================================== */
@@ -640,17 +642,17 @@ static void t_ready_fills_carrier(void)
     known_sim("111", "222", "abc", 77);
     CHECK_INT("exit", run_ready_check(), 0);
     EXPECT_NONE();
-    CHECK_STR("mcc", g_mcc, "234");
-    CHECK_STR("mnc", g_mnc, "30");
-    CHECK_STR("gid1", g_gid1, "eeff");
-    CHECK_INT("sim id", g_sim_id, sim_id_from(UICC_OK));
-    CHECK_INT("sim id set", g_sim_id != 0, 1);
+    CHECK_STR("mcc", g_sim.mcc, "234");
+    CHECK_STR("mnc", g_sim.mnc, "30");
+    CHECK_STR("gid1", g_sim.gid1, "eeff");
+    CHECK_INT("sim id", g_sim.id, sim_id_from(UICC_OK));
+    CHECK_INT("sim id set", g_sim.id != 0, 1);
 
     /* A SIM without GID1 clears it, and one without an ICCID has hash 0. */
     g_uicc = "@status_private\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
     CHECK_INT("exit", run_ready_check(), 0);
-    CHECK_STR("gid1 cleared", g_gid1, "");
-    CHECK_INT("sim id 0", g_sim_id, 0);
+    CHECK_STR("gid1 cleared", g_sim.gid1, "");
+    CHECK_INT("sim id 0", g_sim.id, 0);
 }
 
 static void t_ready_fills_before_failing(void)
@@ -661,28 +663,28 @@ static void t_ready_fills_before_failing(void)
     known_sim("111", "222", "abc", 77);
     CHECK_INT("exit", run_ready_check(), 1);
     EXPECT_EVENTS("exit DATA_OFF 1");
-    CHECK_STR("mcc", g_mcc, "234");
-    CHECK_STR("mnc", g_mnc, "30");
-    CHECK_STR("gid1", g_gid1, "eeff");
-    CHECK_INT("sim id set", g_sim_id != 0, 1);
+    CHECK_STR("mcc", g_sim.mcc, "234");
+    CHECK_STR("mnc", g_sim.mnc, "30");
+    CHECK_STR("gid1", g_sim.gid1, "eeff");
+    CHECK_INT("sim id set", g_sim.id != 0, 1);
 
     /* SIM_UNSUPPORTED: gid1 and the hash were stored, mcc and mnc were not. */
     g_uicc = UICC_NO_HPLMN;
     known_sim("111", "222", "abc", 77);
     CHECK_INT("exit", run_ready_check(), 1);
     EXPECT_EVENTS("exit SIM_UNSUPPORTED 1");
-    CHECK_STR("mcc", g_mcc, "111");
-    CHECK_STR("mnc", g_mnc, "222");
-    CHECK_STR("gid1", g_gid1, "eeff");
-    CHECK_INT("sim id", g_sim_id, sim_id_from(UICC_NO_HPLMN));
+    CHECK_STR("mcc", g_sim.mcc, "111");
+    CHECK_STR("mnc", g_sim.mnc, "222");
+    CHECK_STR("gid1", g_sim.gid1, "eeff");
+    CHECK_INT("sim id", g_sim.id, sim_id_from(UICC_NO_HPLMN));
 
     /* A HPLMN with an MCC but no MNC: the MCC was already copied. */
     g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\"}\nuicc_state::READY\n";
     known_sim("111", "222", "abc", 77);
     CHECK_INT("exit", run_ready_check(), 1);
     EXPECT_EVENTS("exit SIM_UNSUPPORTED 1");
-    CHECK_STR("mcc", g_mcc, "310");
-    CHECK_STR("mnc", g_mnc, "222");
+    CHECK_STR("mcc", g_sim.mcc, "310");
+    CHECK_STR("mnc", g_sim.mnc, "222");
 }
 
 static void lte_after_two_sleeps(int n)
@@ -700,7 +702,7 @@ static void t_ready_waits_for_lte(void)
     EXPECT_EVENTS("verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
                   "exit_if_stopped", "sleep 3", "exit_if_stopped", "sleep 3",
                   "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
-    CHECK_STR("mcc", g_mcc, "234");
+    CHECK_STR("mcc", g_sim.mcc, "234");
 }
 
 static void lte_after_one_sleep(int n)
@@ -845,10 +847,10 @@ static void t_wait_carrier_filled(void)
     world();
     known_sim("111", "222", "abc", 77);
     wait_until_ready();
-    CHECK_STR("mcc", g_mcc, "234");
-    CHECK_STR("mnc", g_mnc, "30");
-    CHECK_STR("gid1", g_gid1, "eeff");
-    CHECK_INT("sim id", g_sim_id, sim_id_from(UICC_OK));
+    CHECK_STR("mcc", g_sim.mcc, "234");
+    CHECK_STR("mnc", g_sim.mnc, "30");
+    CHECK_STR("gid1", g_sim.gid1, "eeff");
+    CHECK_INT("sim id", g_sim.id, sim_id_from(UICC_OK));
 }
 
 /* ====================================================================================== */

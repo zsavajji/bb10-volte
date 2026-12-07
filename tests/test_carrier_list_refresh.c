@@ -126,9 +126,7 @@ static unsigned fake_sleep(unsigned seconds)
 #undef time
 #undef sleep
 
-char g_mcc[4] = "621";
-char g_mnc[4] = "50";
-char g_gid1[41] = "";
+sim_identity_t g_sim = {"621", "50", "", 0};
 char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
 system_state_t g_current_state;
@@ -621,7 +619,7 @@ static void t_flag_no_carrier_id(void)
 static void t_flag_looks_the_sim_up(void)
 {
     add_exist("/data/ims-ipv6-70");
-    snprintf(g_mnc, sizeof(g_mnc), "99");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "99");
     CHECK_INT("another SIM, unknown carrier", carrier_flag_set("ims-ipv6"), 0);
 }
 

@@ -21,6 +21,7 @@
 #include "daemon_monitor.h"
 #include "daemon_self_test.h"
 #include "radio_state.h"
+#include "sim_identity.h"
 #include "app_requests.h"
 
 /* Set by signal handlers, acted on by the main and monitor threads. */
@@ -332,7 +333,7 @@ int main(int argc, char *argv[])
 
     if (!apply_carrier_xml())
     {
-        log_msg("[BBE] CARRIER_XML_NOT_FOUND: mcc=%s mnc=%s", g_mcc, g_mnc);
+        log_msg("[BBE] CARRIER_XML_NOT_FOUND: mcc=%s mnc=%s", g_sim.mcc, g_sim.mnc);
     }
     append_file("/pps/services/escreens/config", "voice_domain_preference_EUTRAN_override::5\n");
 

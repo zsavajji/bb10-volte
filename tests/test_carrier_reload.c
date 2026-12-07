@@ -31,9 +31,7 @@ static int fake_unlink(void);
 #define XML "/data/carrier-70-volte.xml"
 #define STOCK_PATH "/etc/carrier/config/70.xml"
 
-char g_mcc[4] = "621";
-char g_mnc[4] = "50";
-char g_gid1[41] = "";
+sim_identity_t g_sim = {"621", "50", "", 0};
 char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
 

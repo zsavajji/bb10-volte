@@ -19,7 +19,8 @@ SRCS_BIN  := daemon_main.c daemon_stats.c radio_state.c carrier_publish.c ims_se
              carrier_ims_config.c carrier_lookup.c carrier_profile.c \
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
              platform_paths.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c \
-             app_requests.c volte_settings_parse.c platform_zip.c data_dns.c data_reattach.c
+             app_requests.c volte_settings_parse.c platform_zip.c data_dns.c data_reattach.c \
+             platform_pps.c sim_identity.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c
 

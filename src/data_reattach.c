@@ -3,6 +3,7 @@
 #include "ims_registration.h"
 #include "daemon_monitor.h"
 #include "radio_state.h"
+#include "platform_pps.h"
 #include "data_dns.h"
 
 #include <stdio.h>

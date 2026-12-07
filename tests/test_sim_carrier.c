@@ -10,6 +10,8 @@
 void log_msg(const char *fmt, ...);
 void bbe_exit_fail(const char *err_msg, int code);
 
+#include "platform_pps.c"
+#include "sim_identity.c"
 #include "radio_state.c"
 
 static const char *g_status = "";
@@ -122,7 +124,7 @@ int main(void)
     snprintf(status_a, sizeof(status_a), "%s%s", a, ready);
     snprintf(status_b, sizeof(status_b), "%s%s", b, ready);
     g_status = status_a;
-    assert(detect_sim_carrier() == 1 && g_sim_id == sim_id_from(a));
+    assert(detect_sim_carrier() == 1 && g_sim.id == sim_id_from(a));
     g_logged = 0;
     assert(!sim_carrier_changed() && g_logged == 0);
     g_status = status_b;

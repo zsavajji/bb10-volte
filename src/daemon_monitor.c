@@ -9,6 +9,8 @@
 #include "data_dns.h"
 #include "data_reattach.h"
 #include "radio_state.h"
+#include "platform_pps.h"
+#include "sim_identity.h"
 #include "radio_voice_flag.h"
 #include "app_requests.h"
 

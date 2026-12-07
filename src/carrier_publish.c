@@ -4,6 +4,8 @@
 #include "carrier_profile.h"
 #include "carrier_list.h"
 #include "radio_state.h"
+#include "platform_pps.h"
+#include "sim_identity.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -25,7 +27,7 @@ static int g_config_reloaded = 0;
 int carrier_flag_set(const char *name)
 {
     char path[600];
-    int carrier_id = ims_get_carrier_id(g_mcc, g_mnc, g_gid1);
+    int carrier_id = ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
     if (carrier_id <= 0)
         return 0;
 
@@ -39,7 +41,7 @@ int carrier_flag_set(const char *name)
  */
 static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
 {
-    *carrier_id = ims_get_carrier_id(g_mcc, g_mnc, g_gid1);
+    *carrier_id = ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
     if (*carrier_id > 0)
     {
         snprintf(out_path, max_len, "%s/carrier-%d-volte.xml", g_data_path, *carrier_id);
@@ -52,11 +54,11 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
 
         /* Build once per SIM and refresh. */
         char sim[sizeof(g_built_sim)];
-        snprintf(sim, sizeof(sim), "%s/%s/%s", g_mcc, g_mnc, g_gid1);
+        snprintf(sim, sizeof(sim), "%s/%s/%s", g_sim.mcc, g_sim.mnc, g_sim.gid1);
         if (*carrier_id == g_built_carrier_id && strcmp(sim, g_built_sim) == 0 && access(out_path, R_OK) == 0)
             return 1;
 
-        if (ims_build_carrier_xml(*carrier_id, g_mcc, g_mnc, g_gid1, CARRIER_CONFIG_DIR, apns_path, out_path,
+        if (ims_build_carrier_xml(*carrier_id, g_sim.mcc, g_sim.mnc, g_sim.gid1, CARRIER_CONFIG_DIR, apns_path, out_path,
                                   carrier_flag_set("ims-ipv6") ? "IPv6" : NULL,
                                   carrier_flag_set("ims-signalling"), ims_without_data()) == 0)
         {
@@ -72,7 +74,7 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
     if (access(out_path, R_OK) != 0)
         return 0;
 
-    log_msg("[BBE] CARRIER_XML_FALLBACK: mcc=%s mnc=%s", g_mcc, g_mnc);
+    log_msg("[BBE] CARRIER_XML_FALLBACK: mcc=%s mnc=%s", g_sim.mcc, g_sim.mnc);
     return 1;
 }
 
@@ -158,7 +160,7 @@ static int publish_home_carrier(int carrier_id)
     snprintf(cmd_buf, sizeof(cmd_buf),
              "true_home_carrier:json:{\"mcc\":%d,\"mnc\":%d,\"npc\":%.*s,\"id\":%d,"
              "\"preloadedConfigFile\":\"%s\",\"downloadedConfigFile\":\"\"}\n",
-             atoi(g_mcc), atoi(g_mnc), (int)strspn(npc, "-0123456789"), npc, carrier_id, config);
+             atoi(g_sim.mcc), atoi(g_sim.mnc), (int)strspn(npc, "-0123456789"), npc, carrier_id, config);
     append_file(PPS_CARRIER_MGR_PATH, cmd_buf);
     log_msg("[BBE] CARRIER_PUBLISHED: id=%d", carrier_id);
     return 1;

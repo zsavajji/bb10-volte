@@ -5,7 +5,7 @@
 #include "carrier_ims_config.h"
 #include "carrier_lookup.h"
 #include "app_requests.h"
-#include "radio_state.h"
+#include "sim_identity.h"
 #include "platform_proc.h"
 
 #include <stdio.h>
@@ -382,9 +382,9 @@ void apply_volte_provisioning(void)
 {
     if (g_ims_xml_path[0] == '\0')
     {
-        if (ims_resolve_config_path(g_mcc, g_mnc, g_gid1, g_ims_xml_path, sizeof(g_ims_xml_path)) != 0)
+        if (ims_resolve_config_path(g_sim.mcc, g_sim.mnc, g_sim.gid1, g_ims_xml_path, sizeof(g_ims_xml_path)) != 0)
         {
-            snprintf(g_ims_xml_path, sizeof(g_ims_xml_path), "/var/ims/carrier/imsconfig_0%s.xml", g_mnc);
+            snprintf(g_ims_xml_path, sizeof(g_ims_xml_path), "/var/ims/carrier/imsconfig_0%s.xml", g_sim.mnc);
         }
     }
 
@@ -402,7 +402,7 @@ void write_dca_configs(void)
 {
     mkdir_p("/var/dca/sources/ims/services/carrier_config/ims", 0755);
 
-    int carrier_id = ims_get_carrier_id(g_mcc, g_mnc, g_gid1);
+    int carrier_id = ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
 
     /* The phone's SDP answer copies these lists. Answering a network offer of
        0,2,4,7 (AMR-WB 0,1,2) with only 7 (AMR-WB 2), the stock values, left

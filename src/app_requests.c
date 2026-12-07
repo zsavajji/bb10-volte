@@ -10,6 +10,8 @@
 #include "carrier_publish.h"
 #include "daemon_monitor.h"
 #include "radio_state.h"
+#include "platform_pps.h"
+#include "sim_identity.h"
 #include "platform_paths.h"
 #include "platform_zip.h"
 #include "ims_patch.h"
@@ -349,7 +351,7 @@ static void write_status(const char *state, const char *message)
              pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON") ? "on" : "off",
              ims_connected_pps() ? "connected" : "disconnected",
              find_pid_by_name("ims_rrm", 0) > 0 ? "running" : "stopped",
-             g_mcc, g_mnc, ims_apn, internet_apn, (long)time(NULL));
+             g_sim.mcc, g_sim.mnc, ims_apn, internet_apn, (long)time(NULL));
     write_file_replace(STATUS_PATH, buf, 0644); /* the app only reads it */
 }
 
@@ -455,8 +457,8 @@ void volte_settings_init(void)
 {
     char tok[16];
 
-    g_carrier_id = ims_get_carrier_id(g_mcc, g_mnc, g_gid1);
-    snprintf(g_imsi, sizeof(g_imsi), "ims.mnc%03d.mcc%s.3gppnetwork.org", atoi(g_mnc), g_mcc);
+    g_carrier_id = ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
+    snprintf(g_imsi, sizeof(g_imsi), "ims.mnc%03d.mcc%s.3gppnetwork.org", atoi(g_sim.mnc), g_sim.mcc);
 
     g_mode[0] = '\0';
     g_learned[0] = '\0';
@@ -473,14 +475,14 @@ void volte_settings_init(void)
         load_auto(tok);
 
         /* Another SIM of the same carrier may be on a contract that allows VoLTE. */
-        if (g_sim_id && strcmp(g_selection, "auto") == 0 && strcmp(g_auto_state, "off") == 0)
+        if (g_sim.id && strcmp(g_selection, "auto") == 0 && strcmp(g_auto_state, "off") == 0)
         {
             if (g_off_sim == 0)
             {
-                g_off_sim = g_sim_id;
+                g_off_sim = g_sim.id;
                 save_auto();
             }
-            else if (g_off_sim != g_sim_id)
+            else if (g_off_sim != g_sim.id)
             {
                 g_failed[0] = '\0';
                 g_off_sim = 0;
@@ -647,7 +649,7 @@ static void auto_check_last_call(void)
         const char *first = volte_mode_from_letter(g_failed[0]);
 
         snprintf(g_auto_state, sizeof(g_auto_state), "off");
-        g_off_sim = g_sim_id;
+        g_off_sim = g_sim.id;
         snprintf(g_auto_note, sizeof(g_auto_note),
                  "Network refused every dial format; VoLTE is off on this network and calls use 3G or 2G");
         save_auto();

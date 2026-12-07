@@ -10,6 +10,7 @@
 #include "data_dns.h"
 #include "daemon_monitor.h"
 #include "radio_state.h"
+#include "platform_pps.h"
 #include "app_requests.h"
 
 #include <signal.h>

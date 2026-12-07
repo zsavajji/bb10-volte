@@ -251,8 +251,8 @@ static void mode_too_long_word_is_dropped(void)
 static void imsi_domain_two_digit_mnc(void)
 {
     env_default();
-    snprintf(g_mcc, sizeof(g_mcc), "222");
-    snprintf(g_mnc, sizeof(g_mnc), "53");
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "222");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "53");
     volte_settings_init();
     CHECK_ST("imsi_domain", "ims.mnc053.mcc222.3gppnetwork.org");
     CHECK_ST("learned_domain", "ims.mnc053.mcc222.3gppnetwork.org");
@@ -263,8 +263,8 @@ static void imsi_domain_two_digit_mnc(void)
 static void imsi_domain_three_digit_mnc(void)
 {
     env_default();
-    snprintf(g_mcc, sizeof(g_mcc), "310");
-    snprintf(g_mnc, sizeof(g_mnc), "410");
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "310");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "410");
     volte_settings_init();
     CHECK_ST("imsi_domain", "ims.mnc410.mcc310.3gppnetwork.org");
 }
@@ -272,7 +272,7 @@ static void imsi_domain_three_digit_mnc(void)
 static void imsi_domain_one_digit_and_leading_zero_mnc(void)
 {
     env_default();
-    snprintf(g_mnc, sizeof(g_mnc), "5");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "5");
     volte_settings_init();
     CHECK_ST("imsi_domain", "ims.mnc005.mcc262.3gppnetwork.org");
 }
@@ -280,7 +280,7 @@ static void imsi_domain_one_digit_and_leading_zero_mnc(void)
 static void imsi_domain_zero_mnc(void)
 {
     env_default();
-    snprintf(g_mnc, sizeof(g_mnc), "000");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "000");
     volte_settings_init();
     CHECK_ST("imsi_domain", "ims.mnc000.mcc262.3gppnetwork.org");
 }
@@ -289,8 +289,8 @@ static void imsi_domain_is_the_sip_imsi_comparison(void)
 {
     /* A call to the IMSI domain of a 3-digit MNC counts as sip-imsi. */
     env_default();
-    snprintf(g_mcc, sizeof(g_mcc), "310");
-    snprintf(g_mnc, sizeof(g_mnc), "410");
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "310");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "410");
     fs_put("/data/dial-modes", "42 sip-imsi\n");
     boot();
     g_slog = "10:00:01 createOutDialog(): R-URI: sip:+4910000@ims.mnc410.mcc310.3gppnetwork.org\n"
@@ -551,7 +551,7 @@ static void saved_off_without_sim(void)
 static void saved_off_with_sim_hash(void)
 {
     env_default();
-    g_sim_id = 0xdeadbeefUL;
+    g_sim.id = 0xdeadbeefUL;
     fs_put("/data/dial-auto", "42 auto-ti\n");
     boot();
     call_ends('t', 1, 503);
@@ -562,7 +562,7 @@ static void saved_off_with_sim_hash(void)
 static void saved_off_with_small_sim_hash_is_zero_padded(void)
 {
     env_default();
-    g_sim_id = 0xabcUL;
+    g_sim.id = 0xabcUL;
     fs_put("/data/dial-auto", "42 auto-ti\n");
     boot();
     call_ends('t', 1, 503);
@@ -603,7 +603,7 @@ static void saved_nothing_without_carrier_id(void)
 static void sim_off_without_hash_records_it(void)
 {
     env_default();
-    g_sim_id = 0x1234;
+    g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 off\n");
     volte_settings_init();
     CHECK_TRACE("write_file(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
@@ -615,7 +615,7 @@ static void sim_off_without_hash_records_it(void)
 static void sim_done_token_records_the_hash_too(void)
 {
     env_default();
-    g_sim_id = 0x1234;
+    g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 done\n");
     volte_settings_init();
     CHECK_TRACE("write_file(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
@@ -625,7 +625,7 @@ static void sim_done_token_records_the_hash_too(void)
 static void sim_changed_turns_voice_back_on(void)
 {
     env_default();
-    g_sim_id = 0x5678;
+    g_sim.id = 0x5678;
     fs_put("/data/dial-auto", "42 off-00001234\n");
     volte_settings_init();
     CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
@@ -640,7 +640,7 @@ static void sim_changed_forgets_the_failed_letters(void)
 {
     /* The old failures were of the old SIM: tel is tried again first. */
     env_default();
-    g_sim_id = 0x5678;
+    g_sim.id = 0x5678;
     fs_put("/data/dial-auto", "42 off-00001234\n");
     fs_put("/data/dial-modes", "42 sip-imsi\n");
     boot();
@@ -652,7 +652,7 @@ static void sim_changed_forgets_the_failed_letters(void)
 static void sim_same_stays_off(void)
 {
     env_default();
-    g_sim_id = 0x1234;
+    g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 off-00001234\n");
     volte_settings_init();
     CHECK_TRACE(INIT_TRACE);
@@ -664,7 +664,7 @@ static void sim_same_stays_off(void)
 static void sim_unknown_leaves_off_alone(void)
 {
     env_default();
-    g_sim_id = 0;
+    g_sim.id = 0;
     fs_put("/data/dial-auto", "42 off-00001234\n");
     volte_settings_init();
     CHECK_TRACE(INIT_TRACE);
@@ -697,7 +697,7 @@ static void sim_change_does_not_touch_manual_or_forced_or_testing(void)
             char line[64];
 
             env_default();
-            g_sim_id = 0x1234;
+            g_sim.id = 0x1234;
             snprintf(line, sizeof(line), "42 %s\n", tokens[i]);
             fs_put("/data/dial-auto", line);
             volte_settings_init();
@@ -714,7 +714,7 @@ static void sim_change_without_carrier_id_does_nothing(void)
 {
     env_default();
     g_fake_carrier = -1;
-    g_sim_id = 0x1234;
+    g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "-1 off-00000001\n");
     volte_settings_init();
     CHECK_TRACE(INIT_TRACE);
@@ -965,7 +965,7 @@ static void every_format_refused_turns_voice_off(void)
 static void every_format_refused_with_the_sim_hash(void)
 {
     env_default();
-    g_sim_id = 0xcafe;
+    g_sim.id = 0xcafe;
     boot();
     call_ends('t', 1, 503);
     call_ends('i', 2, 503);

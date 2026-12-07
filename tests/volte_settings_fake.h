@@ -68,11 +68,8 @@ static time_t fake_time(time_t *t);
 
 /* ---- globals the daemon defines elsewhere ---- */
 
-char g_mcc[4];
-char g_mnc[4];
-char g_gid1[41];
+sim_identity_t g_sim;
 char g_data_path[512];
-unsigned long g_sim_id;
 volatile int g_lte_monitor_running;
 int g_force_ims_voice;
 int g_ims_patch_home_domain;
@@ -570,11 +567,11 @@ int mobile_dns_set(const char *spec)
 /* Carrier 42 on 262/01 with everything healthy, nothing stored, no request, no call. */
 static void env_default(void)
 {
-    snprintf(g_mcc, sizeof(g_mcc), "262");
-    snprintf(g_mnc, sizeof(g_mnc), "01");
-    g_gid1[0] = '\0';
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "262");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "01");
+    g_sim.gid1[0] = '\0';
     snprintf(g_data_path, sizeof(g_data_path), T_DATA);
-    g_sim_id = 0;
+    g_sim.id = 0;
     g_fake_carrier = 42;
     g_db_present = 1;
     g_data_on = 1;

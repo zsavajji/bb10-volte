@@ -155,8 +155,7 @@ static int fake_spawn(pid_t *pid, const char *path, const void *fa, const void *
 int g_verbose;
 char g_init_path[512] = "/init";
 char g_data_path[512] = "/data";
-char g_mcc[4] = "262";
-char g_mnc[4] = "01";
+sim_identity_t g_sim = {"262", "01", "", 0};
 char g_ims_xml_path[256] = "/var/ims/carrier/imsconfig_70.xml";
 int g_wifi_calling;
 volatile int g_lte_monitor_running; /* unused: daemon_monitor.h only declares it */
@@ -941,8 +940,8 @@ static void t_apply_carrier_xml_zero(void)
 }
 static void t_apply_carrier_xml_zero_other_carrier(void)
 {
-    strcpy(g_mcc, "310");
-    strcpy(g_mnc, "260");
+    strcpy(g_sim.mcc, "310");
+    strcpy(g_sim.mnc, "260");
     g_axml_ret = 0;
     g_incoming[1] = g_incoming[2] = 1;
     go("ims_manager", "-a", "enable", END);

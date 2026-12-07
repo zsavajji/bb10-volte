@@ -23,6 +23,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -55,21 +56,11 @@ static void *detailed_pps_monitor_thread(void *arg)
     {
         pfds[i].fd = open(paths[i], O_RDONLY | O_NONBLOCK);
         pfds[i].events = POLLIN | POLLPRI;
-
+        /* The loop runs without it (poll() skips fd -1) and opens it again each pass. */
         if (pfds[i].fd < 0)
-        {
-            /* Only the automatic dial-mode check needs the phone status: run without it. */
-            if (i == FD_PHONE)
-            {
-                log_msg("[BBE] PPS_OPEN_FAILED: %s", paths[i]);
-                continue;
-            }
-            LOG_VERBOSE("Failed to open PPS: %s", paths[i]);
-            for (int j = 0; j < i; j++)
-                close(pfds[j].fd);
-            return NULL;
-        }
+            log_msg("[BBE] PPS_OPEN_FAILED: %s", paths[i]);
     }
+    int poll_failed = 0;
 
     g_radio_state = radio_state_read();
     int was_ready = radio_state_ready(&g_radio_state) && ims_status_registered();
@@ -92,13 +83,14 @@ static void *detailed_pps_monitor_thread(void *arg)
             ims_stats_export_to_file();
         }
 
-        /* Right after a reboot the phone service may not have published its status yet: keep trying,
-           a retry costs one open(). */
-        if (pfds[FD_PHONE].fd < 0)
+        /* Right after a reboot an object may not be published yet: keep trying, a retry costs one open(). */
+        for (int i = 0; i < FD_COUNT; i++)
         {
-            pfds[FD_PHONE].fd = open(paths[FD_PHONE], O_RDONLY | O_NONBLOCK);
-            if (pfds[FD_PHONE].fd >= 0)
-                log_msg("[BBE] PPS_OPENED: %s", paths[FD_PHONE]);
+            if (pfds[i].fd >= 0)
+                continue;
+            pfds[i].fd = open(paths[i], O_RDONLY | O_NONBLOCK);
+            if (pfds[i].fd >= 0)
+                log_msg("[BBE] PPS_OPENED: %s", paths[i]);
         }
 
         ims_routes_add_missing();
@@ -139,22 +131,37 @@ static void *detailed_pps_monitor_thread(void *arg)
 
         if (poll_res < 0)
         {
-            if (errno == EINTR)
-                continue;
-            break;
+            /* The thread keeps running: the periodic checks matter more than the PPS wake-ups. */
+            if (errno != EINTR)
+            {
+                if (!poll_failed)
+                    log_msg("[BBE] POLL_FAILED: %s", strerror(errno));
+                poll_failed = 1;
+                sleep(1);
+            }
+            continue;
         }
+        poll_failed = 0;
         if (poll_res == 0)
             continue;
 
         for (int i = 0; i < FD_COUNT; i++)
         {
-            if (pfds[i].fd >= 0 && (pfds[i].revents & (POLLIN | POLLPRI)))
+            if (pfds[i].fd < 0)
+                continue;
+            if (pfds[i].revents & (POLLIN | POLLPRI))
             {
                 char buf[1024];
                 ssize_t bytes = read(pfds[i].fd, buf, sizeof(buf) - 1);
                 (void)bytes;
                 if (i == FD_PHONE)
                     app_requests_phone_changed();
+            }
+            /* Closed here, opened again on the next pass. */
+            if (pfds[i].revents & (POLLHUP | POLLERR | POLLNVAL))
+            {
+                close(pfds[i].fd);
+                pfds[i].fd = -1;
             }
         }
 

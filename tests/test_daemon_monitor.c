@@ -386,6 +386,9 @@ static void a_now_1600_downloaded(void) { w.now = 1600, w.refresh_ret = 1; }
     "ims_routes_add_missing", "app_requests_poll", "ims_voice_flag_sync 1", "ims_registration_check_health was_ready=" #wr, \
     "ims_watchdog_check", "data_dns_check", "data_reattach_check"
 #define POLL(t) "poll timeout=" #t " fds=10,11,12,13"
+#define REOPENS                                                                                      \
+    "open " P_RADIO, "log [BBE] PPS_OPENED: " P_RADIO, "open " P_UICC, "log [BBE] PPS_OPENED: " P_UICC, \
+        "open " P_DATA, "log [BBE] PPS_OPENED: " P_DATA, "open " P_PHONE, "log [BBE] PPS_OPENED: " P_PHONE
 #define OPEN_FAILED_LOG "log [BBE] PPS_OPEN_FAILED: " P_PHONE
 
 static void run_monitor(void) { daemon_monitor_start(); }
@@ -403,28 +406,36 @@ static int g_case;
 /* ====================================================================================== */
 /* Start                                                                                   */
 /* ====================================================================================== */
-static void t_open_fails_radio(void)
+/* Any object that fails to open is logged, skipped by poll() and opened again on the next pass. */
+static void t_open_fails_radio_then_reopens(void)
 {
     begin();
     g_open_fails[0] = 1;
+    STEPS(STOP);
     run_monitor();
-    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO);
-    CHECK_INT("flag stays set: the thread ended itself", g_lte_monitor_running, 1);
+    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO, "log [BBE] PPS_OPEN_FAILED: " P_RADIO,
+                  "open " P_UICC, "open " P_DATA, "open " P_PHONE, "open " P_RADIO, "log [BBE] PPS_OPENED: " P_RADIO, PASS(1), POLL(5000), EXIT4);
 }
-static void t_open_fails_uicc(void)
+static void t_open_fails_uicc_then_reopens(void)
 {
     begin();
-    g_open_fails[1] = 1;
+    g_open_fails[1] = 2;
+    STEPS(TMO(NULL), STOP);
     run_monitor();
-    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "close 10");
+    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "log [BBE] PPS_OPEN_FAILED: " P_UICC,
+                  "open " P_DATA, "open " P_PHONE, "open " P_UICC, PASS(1), "poll timeout=5000 fds=10,-1,12,13",
+                  "open " P_UICC, "log [BBE] PPS_OPENED: " P_UICC, PASS(1), POLL(5000), EXIT4);
 }
-static void t_open_fails_data(void)
+static void t_open_fails_data_stays_closed(void)
 {
     begin();
-    g_open_fails[2] = 1;
+    g_open_fails[2] = 99;
+    STEPS(EVT_ALL(NULL), STOP);
     run_monitor();
-    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "open " P_DATA, "close 10", "close 11");
-    CHECK_INT("no state read: thread ended before it", g_radio_state.lte_ok, 0);
+    EXPECT_EVENTS("lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "open " P_DATA,
+                  "log [BBE] PPS_OPEN_FAILED: " P_DATA, "open " P_PHONE, "open " P_DATA, PASS(1), "poll timeout=5000 fds=10,11,-1,13", "read 10",
+                  "read 11", "read 13", "app_requests_phone_changed", "open " P_DATA, PASS(1),
+                  "poll timeout=5000 fds=10,11,-1,13", "ims_voice_flag_sync 0", "close 10", "close 11", "close 13");
 }
 static void t_open_fails_phone_then_reopens(void)
 {
@@ -470,7 +481,7 @@ static void t_start_is_noop_while_flag_set(void)
 static void t_flag_set_after_a_dead_thread_blocks_restart(void)
 {
     begin();
-    g_open_fails[0] = 1;
+    w.settings_restart = 1; /* the loop breaks, the flag stays set */
     run_monitor();
     g_nev = 0;
     run_monitor(); /* the flag is still 1: no new thread */
@@ -635,9 +646,20 @@ static void t_events_read_and_phone_notified(void)
                   PASS(1), POLL(5000), "read 13", "app_requests_phone_changed",
                   PASS(1), POLL(5000), "read 10", "read 13", "app_requests_phone_changed",
                   PASS(1), POLL(5000), "read 10", "read 11", "read 12", "read 13", "app_requests_phone_changed",
-                  PASS(1), POLL(5000),
+                  PASS(1), POLL(5000), "close 10", "close 11", "close 12", "close 13", REOPENS,
                   PASS(1), POLL(5000),
                   EXIT4);
+}
+/* Data and a hang-up together: read first, then closed. POLLNVAL closes too. */
+static void t_hangup_with_data_read_then_closed(void)
+{
+    begin();
+    STEPS(EVT(POLLIN | POLLHUP, POLLNVAL, 0, POLLPRI | POLLERR, NULL), STOP);
+    run_monitor();
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", "close 10", "close 11", "read 13",
+                  "app_requests_phone_changed", "close 13", "open " P_RADIO, "log [BBE] PPS_OPENED: " P_RADIO,
+                  "open " P_UICC, "log [BBE] PPS_OPENED: " P_UICC, "open " P_PHONE, "log [BBE] PPS_OPENED: " P_PHONE,
+                  PASS(1), POLL(5000), EXIT4);
 }
 static void t_poll_eintr_continues(void)
 {
@@ -646,20 +668,19 @@ static void t_poll_eintr_continues(void)
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), PASS(1), POLL(5000), EXIT4);
 }
-static void t_poll_other_error_ends(void)
+static void s_noop(void) {}
+/* A poll error is logged once per run of errors, waits 1 s, and the loop goes on. */
+static void t_poll_error_keeps_running(void)
 {
     begin();
-    STEPS(ERR(EIO));
+    g_sleep_hook[0] = g_sleep_hook[1] = g_sleep_hook[2] = s_noop;
+    STEPS(ERR(EIO), ERR(EBADF), TMO(NULL), ERR(EIO), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), EXIT4);
-    CHECK_INT("the flag is still set: the thread ended itself", g_lte_monitor_running, 1);
-}
-static void t_poll_error_badf_ends(void)
-{
-    begin();
-    STEPS(TMO(NULL), ERR(EBADF));
-    run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), PASS(1), POLL(5000), EXIT4);
+    char eio[80];
+    snprintf(eio, sizeof(eio), "log [BBE] POLL_FAILED: %s", strerror(EIO));
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), eio, "sleep 1", PASS(1), POLL(5000), "sleep 1", PASS(1), POLL(5000),
+                  PASS(1), POLL(5000), eio, "sleep 1", PASS(1), POLL(5000), EXIT4);
+    CHECK_INT("the scripted end cleared the flag", g_lte_monitor_running, 0);
 }
 static void t_exit_closes_open_descriptors_only(void)
 {
@@ -953,8 +974,9 @@ static void t_exit_if_stopped_stopped(void)
 static void t_exit_if_stopped_joins_running_monitor(void)
 {
     begin();
-    STEPS(ERR(EIO)); /* the thread ended by itself: flag still 1 */
+    w.settings_restart = 1; /* the thread ended by itself: flag still 1 */
     run_monitor();
+    g_restart_requested = 0;
     g_nev = 0;
     g_stop_requested = 1;
     CHECK_INT("exit reached", guarded_call(do_exit_if_stopped), 1);
@@ -1074,8 +1096,9 @@ static void t_rus_joins_monitor_before_stopping_berry(void)
 {
     begin();
     g_daemon_indicator_running = 1;
-    STEPS(ERR(EIO)); /* the thread ended by itself: flag still 1 */
+    w.settings_restart = 1; /* the thread ended by itself: flag still 1 */
     run_monitor();
+    g_restart_requested = 0;
     g_nev = 0;
     g_restart_requested = 1;
     guarded_call(rus1);
@@ -1114,9 +1137,9 @@ static void t_restart_from_monitor_through_run_until_stopped(void)
 
 int main(void)
 {
-    RUN(t_open_fails_radio);
-    RUN(t_open_fails_uicc);
-    RUN(t_open_fails_data);
+    RUN(t_open_fails_radio_then_reopens);
+    RUN(t_open_fails_uicc_then_reopens);
+    RUN(t_open_fails_data_stays_closed);
     RUN(t_open_fails_phone_then_reopens);
     RUN(t_phone_closed_events_not_read);
     RUN(t_start_again_after_the_flag_was_cleared);
@@ -1136,9 +1159,9 @@ int main(void)
     RUN(t_poll_timeout_follows_health_check);
     RUN(t_poll_timeout_back_to_1000_when_health_clears);
     RUN(t_events_read_and_phone_notified);
+    RUN(t_hangup_with_data_read_then_closed);
     RUN(t_poll_eintr_continues);
-    RUN(t_poll_other_error_ends);
-    RUN(t_poll_error_badf_ends);
+    RUN(t_poll_error_keeps_running);
     RUN(t_exit_closes_open_descriptors_only);
     for (g_case = 0; g_case < 6; g_case++)
         RUN(t_ready_to_lost);

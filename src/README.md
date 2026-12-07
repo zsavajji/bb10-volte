@@ -62,7 +62,7 @@
                                        ims_stats_on_success()  ims_stats_on_success()    ims_stats_on_failure()
 ```
 
-The fourth descriptor is `/pps/services/phone/public/status`. It doesn't change the system state: a call ending makes the daemon check how the call's dial format fared. The thread runs without it if the object isn't there yet, and keeps trying to open it.
+The fourth descriptor is `/pps/services/phone/public/status`. It doesn't change the system state: a call ending makes the daemon check how the call's dial format fared. An object that isn't there yet, or hangs up, is left out of `poll()` and opened again on each pass; a failing `poll()` is logged and retried after 1 s.
 
 Each pass of the loop also adds missing P-CSCF routes, answers the settings app, retries a missing carrier list every 5 minutes, syncs the forced voice bit, and runs the `ims_rrm` watchdog, the mobile DNS check and the data re-attach check. `poll()` times out after 1 s while IMS is being waited for, and after 5 s otherwise.
 

@@ -650,7 +650,7 @@ static const char *st(const char *key)
 
 #define CHECK_ST(key, expected) check_str(__FILE__, __LINE__, "status " key, st(key), (expected))
 
-/* ims_rrm's log of one outgoing call, in the lines volte_settings_parse.c reads. kind: 't' tel,
+/* ims_rrm's log of one outgoing call, in the lines dial_sip_log.c reads. kind: 't' tel,
    'i' IMSI domain, 'l' the operator's domain. outcome: 0 still ringing, 1 answered, else the SIP
    code it ended with. n makes the call (its hash) unique. */
 static void slog_call(char *out, size_t size, char kind, int n, int outcome)

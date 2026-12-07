@@ -19,7 +19,7 @@ SRCS_BIN  := daemon_main.c daemon_stats.c radio_state.c carrier_publish.c ims_se
              carrier_ims_config.c carrier_lookup.c carrier_profile.c \
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
              platform_paths.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c \
-             app_requests.c volte_settings_parse.c platform_zip.c data_dns.c data_reattach.c \
+             app_requests.c app_parse.c dial_sip_log.c dial_format.c platform_zip.c data_dns.c data_reattach.c \
              platform_pps.c sim_identity.c switches.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c
@@ -130,7 +130,7 @@ test:
 	./build/test_ims_patch
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_sim_carrier.c -o build/test_sim_carrier
 	./build/test_sim_carrier
-	cc -std=gnu99 -Isrc tests/test_volte_settings.c src/volte_settings_parse.c src/platform_zip.c src/platform_file.c -o build/test_volte_settings
+	cc -std=gnu99 -Isrc tests/test_volte_settings.c src/app_parse.c src/dial_sip_log.c src/dial_format.c src/platform_zip.c src/platform_file.c -o build/test_volte_settings
 	./build/test_volte_settings
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_mobile_dns.c -o build/test_mobile_dns
 	./build/test_mobile_dns
@@ -140,9 +140,9 @@ test:
 	./build/test_ims_dca
 	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_wifi_epdg_vpn.c -o build/test_wifi_epdg_vpn
 	./build/test_wifi_epdg_vpn
-	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_app_requests.c src/volte_settings_parse.c -o build/test_app_requests
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_app_requests.c src/app_parse.c src/dial_sip_log.c src/dial_format.c -o build/test_app_requests
 	./build/test_app_requests
-	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_dial_selection.c src/volte_settings_parse.c -o build/test_dial_selection
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_dial_selection.c src/app_parse.c src/dial_sip_log.c src/dial_format.c -o build/test_dial_selection
 	./build/test_dial_selection
 	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_daemon_startup.c -o build/test_daemon_startup
 	./build/test_daemon_startup

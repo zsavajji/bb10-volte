@@ -4,7 +4,7 @@
    public functions, the fake file system and the trace of calls into other modules: see
    tests/volte_settings_fake.h.
 
-   Build: see the compile commands in the commit that added it (cc ... tests/test_*.c src/volte_settings_parse.c). */
+   Build: see the compile commands in the commit that added it (cc ... tests/test_*.c src/app_parse.c src/dial_sip_log.c src/dial_format.c). */
 #include "volte_settings_fake.h"
 
 #define IMSI_DOMAIN "ims.mnc001.mcc262.3gppnetwork.org"

@@ -6,7 +6,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "volte_settings_parse.h"
+#include "app_parse.h"
+#include "dial_sip_log.h"
+#include "dial_format.h"
 #include "platform_zip.h"
 #include "platform_file.h"
 

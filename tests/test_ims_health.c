@@ -394,6 +394,17 @@ static void t_wait_connected_later(void)
     EXPECT_EVENTS(PASS_L(0), PASS_N, PASS_N, PASS_N, PASS_N, PASS_L(10), RT);
 }
 
+static void t_wait_without_idle_hook(void)
+{
+    /* Same passes as t_wait_connected_later, with nothing in place of the hook. */
+    ims_registration_set_idle_hook(NULL);
+    g_connect_at = T0 + 12;
+    CHECK_INT("ret", wait_connected(), 1);
+    EXPECT_EVENTS(RT, "log [BBE] WAITING:0", "sleep 2", RT, "sleep 2", RT, "sleep 2", RT, "sleep 2", RT, "sleep 2", RT,
+                  "log [BBE] WAITING:10", "sleep 2", RT);
+    CHECK_INT("polls", g_polls, 0);
+}
+
 static void t_wait_timeout(void)
 {
     CHECK_INT("ret", wait_connected(), 0);
@@ -1126,6 +1137,7 @@ static void run(const char *name, void (*fn)(void))
         g_pps_lte = 1;
         g_pps_phone_idle = 1;
         g_pps_ims_idle = 0; /* registering: no radio reset unless a scenario asks for it */
+        ims_registration_set_idle_hook(volte_settings_poll_busy);
         fn();
         _exit(0);
     }
@@ -1144,6 +1156,7 @@ int main(void)
     RUN(t_wait_connected_at_once);
     RUN(t_wait_connected_later);
     RUN(t_wait_timeout);
+    RUN(t_wait_without_idle_hook);
     RUN(t_wait_connected_beats_stop);
     RUN(t_wait_stop_pending);
     RUN(t_wait_stop_during_poll);

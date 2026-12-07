@@ -147,6 +147,8 @@ static void arm_reset(void)
 
 int main(void)
 {
+    ims_registration_set_idle_hook(volte_settings_poll_busy);
+
     /* A refused IMS bearer: one cycle (off, on), then none however long it fails. */
     assert(reset_later() == 2);
     assert(reset_later() == 0);

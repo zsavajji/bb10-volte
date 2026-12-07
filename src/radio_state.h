@@ -21,7 +21,5 @@ extern system_state_t g_current_state;
 system_state_t get_current_system_state(void);
 int is_state_ready(const system_state_t *st);
 void log_state_transition(system_state_t old_st, system_state_t new_st);
-void ready_check(void);
-void wait_until_ready(void);
 
 #endif /* RADIO_STATE_H */

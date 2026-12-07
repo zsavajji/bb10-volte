@@ -1,4 +1,4 @@
-/* Run with `make test`. Builds radio_state.c against a fake SIM status file. */
+/* Run with `make test`. Builds radio_state.c and daemon_ready.c against a fake SIM status file. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -13,6 +13,7 @@ void bbe_exit_fail(const char *err_msg, int code);
 #include "platform_pps.c"
 #include "sim_identity.c"
 #include "radio_state.c"
+#include "daemon_ready.c"
 #include "switches.c"
 
 static const char *g_status = "";

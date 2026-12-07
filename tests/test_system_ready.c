@@ -1,4 +1,4 @@
-/* Characterization test for src/radio_state.c: pps_check_attribute_contains(),
+/* Characterization test for src/radio_state.c and src/daemon_ready.c: pps_check_attribute_contains(),
  * get_current_system_state(), is_state_ready(), the ims-without-data switch, log_state_transition(),
  * incoming_ready_pps(), sim_carrier_changed(), ready_check() and wait_until_ready().
  * (parse_sim_carrier() and sim_id_from() are pinned by test_sim_carrier.c.)
@@ -147,6 +147,7 @@ static int fake_access(const char *path, int mode)
 #include "platform_pps.c"
 #include "sim_identity.c"
 #include "radio_state.c"
+#include "daemon_ready.c"
 #include "status/sys/pps.h"
 #include "ims_status.c"
 #include "switches.c"

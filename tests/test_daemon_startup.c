@@ -134,6 +134,7 @@ static int fake_spawn(pid_t *pid, const char *path, const void *fa, const void *
 #define main daemon_main
 #include "../src/daemon_main.c"
 #undef main
+#include "../src/daemon_startup.c"
 #include "../src/platform_lifecycle.c"
 
 #undef sysconf
@@ -239,6 +240,16 @@ int run_berry_check(void)
     ev("run_berry_check");
     return g_berry_check_ret;
 }
+/* Changes nothing outside the process, so no event: it only keeps the pointer and how many events
+   had happened by then. */
+static void (*g_idle_hook)(void);
+static int g_idle_hook_at = -1;
+void ims_registration_set_idle_hook(void (*hook)(void))
+{
+    g_idle_hook = hook;
+    g_idle_hook_at = g_nev;
+}
+void volte_settings_poll_busy(void) {}
 void ready_check(void)
 {
     ev("ready_check");
@@ -958,6 +969,16 @@ static void t_enable_environment(void)
     CHECK_STR("mkdir", g_ev[3], "mkdir /var/tmp/bb10-volte 0755");
 }
 
+/* The enable action first registers the settings poll as the registration wait's idle hook,
+   before any startup step */
+static void t_enable_registers_idle_hook(void)
+{
+    go("ims_manager", "-a", "enable", END);
+    CHECK_INT("registered", g_idle_hook == volte_settings_poll_busy, 1);
+    CHECK_INT("registered before the first step", g_idle_hook_at >= 0 && g_idle_hook_at < g_nev, 1);
+    CHECK_STR("first step after it", g_ev[g_idle_hook_at], "link_carrier_db");
+}
+
 /* Becoming its own application (enable only) */
 static void t_appid_boot(void)
 {
@@ -1129,6 +1150,7 @@ int main(void)
     RUN(t_apply_carrier_xml_zero);
     RUN(t_apply_carrier_xml_zero_other_carrier);
     RUN(t_enable_environment);
+    RUN(t_enable_registers_idle_hook);
     RUN(t_appid_boot);
     RUN(t_appid_own_pid);
     RUN(t_appid_other_spawn_ok);

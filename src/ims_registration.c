@@ -14,7 +14,6 @@
 #include "platform_lifecycle.h"
 #include "radio_state.h"
 #include "platform_pps.h"
-#include "app_requests.h"
 #include "dial_state.h"
 
 #include <stdio.h>
@@ -34,6 +33,19 @@
 
 static int g_radio_reset_spent = 0;
 
+static void (*g_idle_hook)(void);
+
+void ims_registration_set_idle_hook(void (*hook)(void))
+{
+    g_idle_hook = hook;
+}
+
+static void idle(void)
+{
+    if (g_idle_hook)
+        g_idle_hook();
+}
+
 int wait_connected(void)
 {
     for (int i = 0; i < REGISTER_WAIT_SEC / 2; i++)
@@ -47,7 +59,7 @@ int wait_connected(void)
             return 1;
         if (g_stop_requested)
             return 0;
-        volte_settings_poll_busy();
+        idle();
         /* The app asked for a restart, or VoLTE off: this wait is moot. */
         if (volte_settings_voice_off() || g_restart_requested)
             return 0;
@@ -172,7 +184,7 @@ int reconnect_ims_with_backoff(void)
 
         for (int elapsed = 0; elapsed < backoff && g_lte_monitor_running && !g_restart_requested; elapsed++)
         {
-            volte_settings_poll_busy();
+            idle();
             sleep(1);
         }
 

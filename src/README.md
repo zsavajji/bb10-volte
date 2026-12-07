@@ -117,7 +117,7 @@ Where a new feature goes:
 | Attribute Identifier | Monitored PPS Object Path | Valid Condition |
 | :--- | :--- | :--- |
 | **Radio Technology** | `/pps/services/cellular/radioctrl/status_public` | `network_technology` contains `"lte"` |
-| **SIM Card Status** | `/pps/services/cellular/uicc/card0/status_private` | `uicc_state` contains `"READY"` |
+| **SIM Card Status** | `/pps/services/cellular/uicc/card0/status_private` | `uicc_state` contains `"state":"READY"` |
 | **Data Service Mode** | `/pps/services/cds/cnice/status_persistent` | `data_service_mode` contains `"ON"`, unless the `ims-without-data` knob is on (default) |
 | **Voice Call State** | `/pps/services/phone/public/status` | `phone_state` contains `"idle"` |
 

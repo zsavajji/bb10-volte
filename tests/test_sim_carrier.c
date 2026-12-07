@@ -116,6 +116,8 @@ int main(void)
     assert(!sim_identity_changed());
     g_status = "uicc_state:json:{\"state\":\"READY\"}\n";
     assert(!sim_identity_changed());
+    g_status = "gid1::eeff\nhplmn:json:{\"mcc\":\"234\",\"mnc\":\"15\"}\nuicc_state:json:{\"state\":\"NOT_READY\"}\n";
+    assert(!sim_identity_changed());
 
     /* The ICCID is only ever kept as a hash. */
     const char *a = "gid1::eeff\niccid::8949000000000000001\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\n";

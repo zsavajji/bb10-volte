@@ -40,7 +40,7 @@ static const char *ready_failure(void)
     if (!pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
         return "CALL_ACTIVE";
 
-    if (!pps_attr_contains(PPS_UICC_PATH, "uicc_state", "READY"))
+    if (!pps_attr_contains(PPS_UICC_PATH, "uicc_state", UICC_READY))
         return "SIM_NOT_READY";
 
     if (!sim_identity_detect())

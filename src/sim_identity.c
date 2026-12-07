@@ -102,7 +102,7 @@ int sim_identity_changed(void)
     char mcc[sizeof(g_sim.mcc)], mnc[sizeof(g_sim.mnc)], gid1[sizeof(g_sim.gid1)];
 
     if (read_file(PPS_UICC_PATH, buf, sizeof(buf)) < 0 ||
-        !pps_attr_contains(PPS_UICC_PATH, "uicc_state", "READY") ||
+        !pps_attr_contains(PPS_UICC_PATH, "uicc_state", UICC_READY) ||
         !sim_identity_parse(buf, mcc, sizeof(mcc), mnc, sizeof(mnc), gid1, sizeof(gid1)))
         return 0;
 

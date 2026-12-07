@@ -253,9 +253,9 @@ int ppsparse(char **pbuf, const char *objnames[], const char *attrnames[], pps_a
 /* ---- The fake phone ---- */
 #define SIM_GID "gid1::eeff\niccid::8949000000000000001\n"
 #define SIM_HPLMN_234_30 "imsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\n"
-#define UICC_OK "@status_private\n" SIM_GID SIM_HPLMN_234_30 "uicc_state::READY\n"
-#define UICC_PIN "@status_private\n" SIM_GID SIM_HPLMN_234_30 "uicc_state::PIN_REQUIRED\n"
-#define UICC_NO_HPLMN "@status_private\n" SIM_GID "uicc_state::READY\n"
+#define UICC_OK "@status_private\n" SIM_GID SIM_HPLMN_234_30 "uicc_state:json:{\"state\":\"READY\"}\n"
+#define UICC_PIN "@status_private\n" SIM_GID SIM_HPLMN_234_30 "uicc_state:json:{\"state\":\"PIN_REQUIRED\"}\n"
+#define UICC_NO_HPLMN "@status_private\n" SIM_GID "uicc_state:json:{\"state\":\"READY\"}\n"
 #define RADIO_LTE "@status_public\nnetwork_technology::lte\n"
 #define RADIO_3G "@status_public\nnetwork_technology::umts\n"
 #define DATA_ON "@status_persistent\ndata_service_mode::ON\n"
@@ -320,9 +320,9 @@ static void t_pps_check(void)
     CHECK_INT("repeat, first matches", pps_has("network_technology::lte\nnetwork_technology::umts\n", na, "lte"), 1);
     /* Reads the path it is given. */
     g_radio = "x::y\n";
-    g_uicc = "uicc_state::READY\n";
-    CHECK_INT("path", pps_attr_contains(PPS_UICC_PATH, "uicc_state", "READY"), 1);
-    CHECK_INT("path", pps_attr_contains(PPS_RADIO_PATH, "uicc_state", "READY"), 0);
+    g_uicc = "uicc_state:json:{\"state\":\"READY\"}\n";
+    CHECK_INT("path", pps_attr_contains(PPS_UICC_PATH, "uicc_state", UICC_READY), 1);
+    CHECK_INT("path", pps_attr_contains(PPS_RADIO_PATH, "uicc_state", UICC_READY), 0);
     EXPECT_NONE();
 }
 
@@ -354,8 +354,10 @@ static void t_get_state(void)
     state_is(1, 0, 1);
     g_uicc = NULL;
     state_is(1, 0, 1);
-    /* Substring match: "NOT_READY" contains "READY", so it counts as ready. */
-    g_uicc = "uicc_state::NOT_READY\n";
+    /* The state field is matched, so NOT_READY is not ready. */
+    g_uicc = "uicc_state:json:{\"state\":\"NOT_READY\",\"add_info\":0,\"presence\":\"YES\"}\n";
+    state_is(1, 0, 1);
+    g_uicc = "uicc_state:json:{\"state\":\"READY\",\"add_info\":0,\"presence\":\"YES\"}\n";
     state_is(1, 1, 1);
     g_uicc = UICC_OK;
 
@@ -532,22 +534,22 @@ static void t_sim_changed(void)
     EXPECT_NONE();
 
     /* Another carrier. */
-    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"15\"}\nuicc_state::READY\n";
+    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"15\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("mnc", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=234 mnc=15 (was 234 30)");
-    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state::READY\n";
+    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("mcc", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=310 mnc=260 (was 234 30)");
     /* A different GID1 is another carrier too; the line shows the same numbers on both sides. */
-    g_uicc = "@status_private\ngid1::aa00\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state::READY\n";
+    g_uicc = "@status_private\ngid1::aa00\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("gid1", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=234 mnc=30 (was 234 30)");
-    g_uicc = "@status_private\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state::READY\n";
+    g_uicc = "@status_private\nimsi_hplmn:json:{\"mcc\":\"234\",\"mnc\":\"30\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("gid1 gone", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: mcc=234 mnc=30 (was 234 30)");
 
     /* No GID1 on both sides is the same carrier; the hashes then decide. */
-    const char *no_gid1 = "@status_private\niccid::8949000000000000001\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
+    const char *no_gid1 = "@status_private\niccid::8949000000000000001\n" SIM_HPLMN_234_30 "uicc_state:json:{\"state\":\"READY\"}\n";
     g_uicc = no_gid1;
     known_sim("234", "30", "", sim_identity_hash(no_gid1));
     CHECK_INT("both without gid1", sim_identity_changed(), 0);
@@ -558,7 +560,7 @@ static void t_sim_changed(void)
 
     /* Same carrier, another SIM. */
     known_sim("234", "30", "eeff", id);
-    g_uicc = "@status_private\ngid1::eeff\niccid::8949000000000000002\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
+    g_uicc = "@status_private\ngid1::eeff\niccid::8949000000000000002\n" SIM_HPLMN_234_30 "uicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("new SIM", sim_identity_changed(), 1);
     EXPECT_EVENTS("log [BBE] SIM_CHANGED: new SIM, same carrier");
 
@@ -566,7 +568,7 @@ static void t_sim_changed(void)
     known_sim("234", "30", "eeff", 0);
     CHECK_INT("old hash unknown", sim_identity_changed(), 0);
     known_sim("234", "30", "eeff", id);
-    g_uicc = "@status_private\ngid1::eeff\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
+    g_uicc = "@status_private\ngid1::eeff\n" SIM_HPLMN_234_30 "uicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("new hash unknown", sim_identity_changed(), 0);
     known_sim("234", "30", "eeff", 0);
     CHECK_INT("both unknown", sim_identity_changed(), 0);
@@ -574,16 +576,16 @@ static void t_sim_changed(void)
 
     /* SIM not ready, whatever it says. */
     known_sim("234", "30", "eeff", id);
-    g_uicc = "@status_private\ngid1::aa00\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state::PIN_REQUIRED\n";
+    g_uicc = "@status_private\ngid1::aa00\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state:json:{\"state\":\"PIN_REQUIRED\"}\n";
     CHECK_INT("not ready", sim_identity_changed(), 0);
-    g_uicc = "@status_private\ngid1::eeff\niccid::8949000000000000002\n" SIM_HPLMN_234_30 "uicc_state::PIN_REQUIRED\n";
+    g_uicc = "@status_private\ngid1::eeff\niccid::8949000000000000002\n" SIM_HPLMN_234_30 "uicc_state:json:{\"state\":\"PIN_REQUIRED\"}\n";
     CHECK_INT("not ready, other SIM", sim_identity_changed(), 0);
     /* Unreadable object, or no usable HPLMN. */
     g_uicc = NULL;
     CHECK_INT("unreadable", sim_identity_changed(), 0);
     g_uicc = UICC_NO_HPLMN;
     CHECK_INT("no hplmn", sim_identity_changed(), 0);
-    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"234\"}\nuicc_state::READY\n";
+    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"234\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("no mnc", sim_identity_changed(), 0);
     EXPECT_NONE();
 
@@ -662,7 +664,7 @@ static void t_ready_fills_carrier(void)
     CHECK_INT("sim id set", g_sim.id != 0, 1);
 
     /* A SIM without GID1 clears it, and one without an ICCID has hash 0. */
-    g_uicc = "@status_private\n" SIM_HPLMN_234_30 "uicc_state::READY\n";
+    g_uicc = "@status_private\n" SIM_HPLMN_234_30 "uicc_state:json:{\"state\":\"READY\"}\n";
     CHECK_INT("exit", run_ready_check(), 0);
     CHECK_STR("gid1 cleared", g_sim.gid1, "");
     CHECK_INT("sim id 0", g_sim.id, 0);
@@ -692,7 +694,7 @@ static void t_ready_fills_before_failing(void)
     CHECK_INT("sim id", g_sim.id, sim_identity_hash(UICC_NO_HPLMN));
 
     /* A HPLMN with an MCC but no MNC: the MCC was already copied. */
-    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\"}\nuicc_state::READY\n";
+    g_uicc = "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\"}\nuicc_state:json:{\"state\":\"READY\"}\n";
     known_sim("111", "222", "abc", 77);
     CHECK_INT("exit", run_ready_check(), 1);
     EXPECT_EVENTS("exit SIM_UNSUPPORTED 1");

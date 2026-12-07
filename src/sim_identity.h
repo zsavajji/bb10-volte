@@ -4,6 +4,8 @@
 #include <stddef.h>
 
 #define PPS_UICC_PATH "/pps/services/cellular/uicc/card0/status_private"
+/* uicc_state is JSON, and a bare "READY" also matches NOT_READY. */
+#define UICC_READY "\"state\":\"READY\""
 
 typedef struct
 {

@@ -1,12 +1,12 @@
-/* Characterization test for the status decoders of the daemon: src/self_test.c (self_test() and
+/* Characterization test for the status decoders of the daemon: src/daemon_self_test.c (self_test() and
  * voice_flag_self_test(), which only ran on the phone through --self-test), the PPS decoders of
- * src/berry_monitor.c (parse_ims_pps_buffer, ims_connected_pps, icon_state, berry_daemon_pid) and
- * src/voice_flag.c (next_network_service, sync_voice_flag).
+ * src/daemon_indicator.c (parse_ims_pps_buffer, ims_connected_pps, icon_state, berry_daemon_pid) and
+ * src/radio_voice_flag.c (next_network_service, sync_voice_flag).
  *
  * It pins today's behaviour so the files can be restructured without changing it. The PPS decoder
  * of libpps is replaced by tests/qnx/status/sys/pps.h, a small model of PPS text; PPS objects the
  * code reads are scripted per path, and every write (append_file) and log line is an event.
- * Each scenario runs in a forked child, since voice_flag.c keeps state in a static.
+ * Each scenario runs in a forked child, since radio_voice_flag.c keeps state in a static.
  *
  * Build and run (from the repo root):
  *   cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx/status -Itests/qnx tests/test_ims_status.c -o build/test_ims_status && ./build/test_ims_status
@@ -91,10 +91,10 @@ static int fake_close(int fd)
 #define open fake_open
 #define fcntl fake_fcntl
 #define close fake_close
-#include "../src/berry_monitor.c"
-#include "../src/voice_flag.c"
+#include "../src/daemon_indicator.c"
+#include "../src/radio_voice_flag.c"
 #include "../src/ims_routes.c"
-#include "../src/self_test.c"
+#include "../src/daemon_self_test.c"
 #undef open
 #undef fcntl
 #undef close
@@ -126,7 +126,7 @@ int run_cmd_spawn(char *const argv[], const char *log_path)
 }
 
 /* ====================================================================================== */
-/* self_test.c                                                                             */
+/* daemon_self_test.c                                                                             */
 /* ====================================================================================== */
 static void t_self_test(void)
 {

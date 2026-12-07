@@ -7,7 +7,7 @@
 #include <sys/stat.h>
 
 /* The real header needs QNX's slog2. */
-#define SYS_UTILS_H
+#define PLATFORM_PATHS_H
 #define RUN_PATH "/tmp/route-test"
 int run_cmd_spawn(char *const argv[], const char *log_path);
 void log_msg(const char *fmt, ...);

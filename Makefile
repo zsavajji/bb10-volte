@@ -14,12 +14,12 @@ TARGET_BIN := $(PKG_DIR)/ims_manager
 TARGET_SO  := $(PKG_DIR)/devnp-volte-swcrypto.so
 
 # Source files
-SRCS_BIN  := ims_manager.c daemon_stats.c system_state.c carrier_apply.c ims_control.c ims_routes.c alias_repair.c \
-             ims_reconnect.c voice_flag.c pps_monitor.c self_test.c ims_patch.c \
-             ims_carrier_config.c carrier_lookup.c carrier_profile.c \
-             ims_carrier_db.c carrier_rows.c carrier_apns.c carrier_fetch.c \
-             sys_utils.c log_utils.c file_utils.c proc_utils.c berry_monitor.c \
-             volte_settings.c volte_settings_parse.c zip_writer.c mobile_dns.c data_reattach.c
+SRCS_BIN  := daemon_main.c daemon_stats.c radio_state.c carrier_publish.c ims_service.c ims_routes.c wifi_alias.c \
+             ims_registration.c radio_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c \
+             carrier_ims_config.c carrier_lookup.c carrier_profile.c \
+             carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
+             platform_paths.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c \
+             app_requests.c volte_settings_parse.c platform_zip.c data_dns.c data_reattach.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c
 
@@ -105,12 +105,12 @@ package: $(TARGET_BIN) $(TARGET_SO)
 test:
 	@mkdir -p build
 	cc -std=gnu99 -Isrc $$(xml2-config --cflags) tests/test_carrier_config.c \
-		src/ims_carrier_config.c src/carrier_lookup.c \
+		src/carrier_ims_config.c src/carrier_lookup.c \
 		$$(xml2-config --libs) -o build/test_carrier_config
 	./build/test_carrier_config
 	cc -std=gnu99 -Isrc $$(xml2-config --cflags) tests/test_carrier.c \
-		src/ims_carrier_config.c src/carrier_lookup.c src/carrier_profile.c \
-		src/ims_carrier_db.c src/carrier_rows.c src/carrier_apns.c src/carrier_fetch.c \
+		src/carrier_ims_config.c src/carrier_lookup.c src/carrier_profile.c \
+		src/carrier_list.c src/carrier_list_rows.c src/carrier_list_apns.c src/carrier_list_fetch.c \
 		$$(xml2-config --libs) -lcurl -o build/test_carrier
 	./build/test_carrier
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_carrier_reload.c -o build/test_carrier_reload
@@ -129,7 +129,7 @@ test:
 	./build/test_ims_patch
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_sim_carrier.c -o build/test_sim_carrier
 	./build/test_sim_carrier
-	cc -std=gnu99 -Isrc tests/test_volte_settings.c src/volte_settings_parse.c src/zip_writer.c src/file_utils.c -o build/test_volte_settings
+	cc -std=gnu99 -Isrc tests/test_volte_settings.c src/volte_settings_parse.c src/platform_zip.c src/platform_file.c -o build/test_volte_settings
 	./build/test_volte_settings
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_mobile_dns.c -o build/test_mobile_dns
 	./build/test_mobile_dns

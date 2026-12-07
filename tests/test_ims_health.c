@@ -1,4 +1,4 @@
-/* Characterization test for src/ims_reconnect.c: wait_connected(), reconnect_ims_with_backoff(),
+/* Characterization test for src/ims_registration.c: wait_connected(), reconnect_ims_with_backoff(),
  * check_ims_health(), run_berry_check(), set_radio_power() and check_ims_rrm_stuck().
  * (The radio reset itself is pinned by test_radio_reset.c; here only its place in the reconnect
  * sequence.)
@@ -8,7 +8,7 @@
  * one event line each; a scenario's event list is compared whole. Only EFFECTS are recorded: commands
  * to other modules, sleeps, signals, stdout, appended bytes and log lines. Queries (ims_connected_pps,
  * find_pid_by_name, PPS reads, voice_off, ...) are not recorded: their answers are scripted by state or
- * by the fake clock. Each scenario runs in a forked child, since ims_reconnect.c keeps state in statics
+ * by the fake clock. Each scenario runs in a forked child, since ims_registration.c keeps state in statics
  * the test never touches.
  *
  * check_ims_rrm_stuck() needs main_thread_joining(), which is QNX-only. By default the test fakes the
@@ -39,7 +39,7 @@
 #endif
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 void log_msg(const char *fmt, ...);
 static void ev_verbose(const char *fmt, ...);
 #define LOG_VERBOSE(...) ev_verbose(__VA_ARGS__)
@@ -188,7 +188,7 @@ static int fake_close(int fd)
 #define kill(pid, sig) fake_kill(pid, sig)
 #define printf fake_printf
 
-#include "../src/ims_reconnect.c"
+#include "../src/ims_registration.c"
 
 #undef printf
 #undef kill
@@ -1123,7 +1123,7 @@ static void t_stuck_host(void)
 #endif
 
 /* ====================================================================================== */
-/* Harness: each scenario in a forked child, so the statics of ims_reconnect.c start fresh. */
+/* Harness: each scenario in a forked child, so the statics of ims_registration.c start fresh. */
 /* ====================================================================================== */
 static int g_failed;
 

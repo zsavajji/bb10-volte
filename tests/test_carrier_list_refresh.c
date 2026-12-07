@@ -1,4 +1,4 @@
-/* Characterization test for the carrier list code of src/carrier_apply.c that test_carrier_reload.c
+/* Characterization test for the carrier list code of src/carrier_publish.c that test_carrier_reload.c
  * leaves uncovered: refresh_carrier_db(), link_carrier_db(), carrier_db_present(),
  * carrier_flag_set() and fix_published_carrier_xml().
  *
@@ -6,7 +6,7 @@
  * when, the links made and removed, the files written, the PPS text appended, the arguments handed
  * to the list code, and the exact log lines. The file system (access, stat, readlink, unlink,
  * chmod), the path manager, the clock and the neighbour modules are fakes that record one event
- * line per effect; queries are scripted. Each scenario runs in a forked child, since carrier_apply.c
+ * line per effect; queries are scripted. Each scenario runs in a forked child, since carrier_publish.c
  * keeps state in statics.
  *
  * Build and run (from the repo root):
@@ -117,7 +117,7 @@ static unsigned fake_sleep(unsigned seconds)
 #define chmod fake_chmod
 #define time fake_time
 #define sleep fake_sleep
-#include "../src/carrier_apply.c"
+#include "../src/carrier_publish.c"
 #undef access
 #undef stat
 #undef readlink

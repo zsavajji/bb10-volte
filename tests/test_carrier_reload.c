@@ -1,4 +1,4 @@
-/* Run with `make test`. Builds carrier_apply.c against a fake PPS, since it needs no phone for this. */
+/* Run with `make test`. Builds carrier_publish.c against a fake PPS, since it needs no phone for this. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 void log_msg(const char *fmt, ...);
 
@@ -21,7 +21,7 @@ static int fake_unlink(void);
 #define access(path, mode) 0
 #define sleep(seconds) (g_sleeps++, 0)
 
-#include "../src/carrier_apply.c"
+#include "../src/carrier_publish.c"
 
 #undef readlink
 #undef unlink

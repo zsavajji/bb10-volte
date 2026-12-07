@@ -1,4 +1,4 @@
-/* Run with `make test`. Builds mobile_dns.c against fake PPS files in a temp dir and a fake clock. */
+/* Run with `make test`. Builds data_dns.c against fake PPS files in a temp dir and a fake clock. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 void log_msg(const char *fmt, ...);
 
@@ -26,11 +26,11 @@ static int fake_clock(struct timespec *ts)
 }
 #define clock_gettime(id, ts) fake_clock(ts)
 
-#include "../src/mobile_dns.c"
+#include "../src/data_dns.c"
 
 #undef clock_gettime
 
-#include "../src/file_utils.c"
+#include "../src/platform_file.c"
 
 char g_data_path[512];
 static char g_last_log[160];

@@ -1,9 +1,9 @@
 #include "data_reattach.h"
-#include "sys_utils.h"
-#include "ims_reconnect.h"
-#include "pps_monitor.h"
-#include "system_state.h"
-#include "mobile_dns.h"
+#include "platform_paths.h"
+#include "ims_registration.h"
+#include "daemon_monitor.h"
+#include "radio_state.h"
+#include "data_dns.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +18,7 @@
  *
  * The signal is msm0 without an IP while the modem still reports LTE data service: DATA_LTE
  * stayed set through the whole outage (network_service 0x0020040a). Bit 0x2000000 is not a data
- * bit: it is the IMS voice bit, which voice_flag.c clears whenever IMS is down, so it is missing
+ * bit: it is the IMS voice bit, which radio_voice_flag.c clears whenever IMS is down, so it is missing
  * on every phone where IMS is not registered.
  * msm0 must have been up since the daemon started, so a SIM with no data plan or a wrong APN
  * never gets a cycle, and neither does any phone where mobile_inet_iface() finds nothing.
@@ -30,7 +30,7 @@
 #define NET_STATUS_PATH "/pps/services/networking/status_public"
 #define PHONE_STATUS_PATH "/pps/services/phone/public/status"
 
-#define NET_SERVICE_DATA_LTE 0x200000UL /* as in voice_flag.c */
+#define NET_SERVICE_DATA_LTE 0x200000UL /* as in radio_voice_flag.c */
 
 #define HOLD_SEC 30          /* every condition held this long before a cycle */
 #define BOOT_GRACE_SEC 300   /* no cycle this soon after the daemon starts */

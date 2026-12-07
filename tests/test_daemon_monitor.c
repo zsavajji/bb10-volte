@@ -1,8 +1,8 @@
-/* Characterization test for src/pps_monitor.c: the monitor thread's loop (reached through
+/* Characterization test for src/daemon_monitor.c: the monitor thread's loop (reached through
  * start_lte_monitor()), run_until_stopped(), exit_if_stopped() and request_daemon_restart().
  *
  * It pins today's behaviour so the file can be split without changing it. It only calls the
- * functions of pps_monitor.h. The libc calls and every neighbour module are replaced by fakes
+ * functions of daemon_monitor.h. The libc calls and every neighbour module are replaced by fakes
  * that record one event line each; a scenario's trace is compared whole. Queries are scripted,
  * never traced.
  *
@@ -10,7 +10,7 @@
  * poll returns and what changes in the world meanwhile (a callback). The fake start_worker runs
  * the monitor in a real thread but waits for it to finish, so a scenario is deterministic and
  * never sleeps; a scripted step ends the loop. Each scenario runs in a forked child, since
- * pps_monitor.c keeps state in statics.
+ * daemon_monitor.c keeps state in statics.
  *
  * Build and run (from the repo root):
  *   cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_daemon_monitor.c -lpthread -o build/test_daemon_monitor && ./build/test_daemon_monitor
@@ -39,11 +39,11 @@ static struct
 static int g_open_fails[4]; /* the first N opens of each path fail */
 static int g_open_n[4];
 
-/* Declared by pps_monitor.h, which comes after the fakes */
+/* Declared by daemon_monitor.h, which comes after the fakes */
 extern volatile int g_lte_monitor_running;
 extern volatile sig_atomic_t g_stop_requested;
 
-/* ---- The libc calls pps_monitor.c makes ---- */
+/* ---- The libc calls daemon_monitor.c makes ---- */
 static int path_index(const char *p)
 {
     const char *all[4] = {P_RADIO, P_UICC, P_DATA, P_PHONE};
@@ -192,7 +192,7 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
 #define execv(p, a) fake_execv(p, a)
 #define pthread_join(t, r) fake_join(t, r)
 
-#include "../src/pps_monitor.c"
+#include "../src/daemon_monitor.c"
 
 #undef open
 #undef read

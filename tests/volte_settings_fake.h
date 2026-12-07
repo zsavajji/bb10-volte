@@ -1,12 +1,12 @@
-/* Shared harness for the characterization tests of src/volte_settings.c:
+/* Shared harness for the characterization tests of src/app_requests.c:
    tests/test_app_requests.c and tests/test_dial_selection.c.
 
-   volte_settings.c is #included into the test, so every libc call it makes that touches the
+   app_requests.c is #included into the test, so every libc call it makes that touches the
    outside world is redefined to a fake first, and every neighbour module it calls is replaced
    by a stub that writes into one trace. A test then compares the trace (calls, log lines, data
    files written, every status file write) and the in-memory file system with string literals.
 
-   One scenario per fork()ed child: volte_settings.c keeps its state in statics, and a fresh
+   One scenario per fork()ed child: app_requests.c keeps its state in statics, and a fresh
    copy of the process is the only way to start from zero without naming them.
 
    Single translation unit: include once, after the standard headers, in a test's .c file. */
@@ -26,7 +26,7 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 void log_msg(const char *fmt, ...);
 
@@ -45,7 +45,7 @@ static time_t fake_time(time_t *t);
 #define sleep(s) fake_sleep(s)
 #define time(t) fake_time(t)
 
-#include "../src/volte_settings.c"
+#include "../src/app_requests.c"
 
 #undef glob
 #undef globfree

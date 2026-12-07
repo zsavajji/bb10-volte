@@ -19,13 +19,13 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 void log_msg(const char *fmt, ...);
 void bbe_exit_fail(const char *err_msg, int code);
 static void ev_verbose(const char *fmt, ...);
 #define LOG_VERBOSE(...) ev_verbose(__VA_ARGS__)
 
-#include "../src/file_utils.h"
+#include "../src/platform_file.h"
 
 /* ---- Event log: every effect on the outside world, in order ---- */
 #define MAX_EV 700
@@ -173,7 +173,7 @@ static const char *fs_get(const char *path)
     return e ? e->data : NULL;
 }
 
-/* ---- file_utils.h as the daemon sees it: in memory, every effect recorded ---- */
+/* ---- platform_file.h as the daemon sees it: in memory, every effect recorded ---- */
 int read_file(const char *path, char *buf, size_t max_len)
 {
     fsent *e = fs_find(path);
@@ -222,20 +222,20 @@ int mkdir_p(const char *path, mode_t mode)
     return 0;
 }
 
-/* The real drop_lines_with(): file_utils.c with its file-touching functions renamed away. */
+/* The real drop_lines_with(): platform_file.c with its file-touching functions renamed away. */
 #define read_file real_read_file
 #define write_file real_write_file
 #define write_file_replace real_write_file_replace
 #define append_file real_append_file
 #define mkdir_p real_mkdir_p
-#include "../src/file_utils.c"
+#include "../src/platform_file.c"
 #undef read_file
 #undef write_file
 #undef write_file_replace
 #undef append_file
 #undef mkdir_p
 
-/* ---- The libc calls ims_control.c makes ---- */
+/* ---- The libc calls ims_service.c makes ---- */
 static jmp_buf g_exit_jmp;
 static int g_status_gone_after = -1; /* usleep calls until /pps/services/vpn/status vanishes */
 static const char *g_open_fail; /* path whose open() fails */
@@ -462,7 +462,7 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #define posix_spawnattr_setflags(a, flags) fake_setflags(flags)
 #define posix_spawnattr_setsigdefault(a, set) fake_setsigdefault(set)
 
-#include "../src/ims_control.c"
+#include "../src/ims_service.c"
 
 #undef access
 #undef unlink
@@ -641,7 +641,7 @@ static const char *repeat(const char *s, int n)
     return b;
 }
 
-/* Every scenario runs in its own process: the statics of ims_control.c start fresh each time. */
+/* Every scenario runs in its own process: the statics of ims_service.c start fresh each time. */
 static int g_failed, g_run;
 static void run(const char *name, void (*fn)(void))
 {

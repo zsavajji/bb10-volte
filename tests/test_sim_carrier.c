@@ -1,16 +1,16 @@
-/* Run with `make test`. Builds system_state.c against a fake SIM status file. */
+/* Run with `make test`. Builds radio_state.c against a fake SIM status file. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 void log_msg(const char *fmt, ...);
 void bbe_exit_fail(const char *err_msg, int code);
 
-#include "system_state.c"
+#include "radio_state.c"
 
 static const char *g_status = "";
 char g_data_path[512] = "/nonexistent";

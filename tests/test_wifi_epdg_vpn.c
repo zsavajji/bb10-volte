@@ -1,13 +1,13 @@
-/* Characterization test for src/ims_control.c: everything start_ims() does, which is the vpn_pps and
+/* Characterization test for src/ims_service.c: everything start_ims() does, which is the vpn_pps and
  * iked handling for Wi-Fi calling and the ims_rrm spawn.
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
  * written, the log lines, the argv of every spawn, the arguments handed to other modules, and the
- * order of all of it. It only calls the public functions of ims_control.h. The daemon's libc calls and
+ * order of all of it. It only calls the public functions of ims_service.h. The daemon's libc calls and
  * neighbour modules are replaced by fakes that record one event line each; a scenario's event list is
  * compared whole. find_pid_by_name() answers from a script, one value per call. The real
- * drop_lines_with() of file_utils.c is used. Each scenario runs in a forked child, since
- * ims_control.c keeps state in statics.
+ * drop_lines_with() of platform_file.c is used. Each scenario runs in a forked child, since
+ * ims_service.c keeps state in statics.
  *
  * Build and run (from the repo root):
  *   cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_wifi_epdg_vpn.c -o build/test_wifi_epdg_vpn && ./build/test_wifi_epdg_vpn

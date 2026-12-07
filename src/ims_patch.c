@@ -1,5 +1,5 @@
 #include "ims_patch.h"
-#include "sys_utils.h"
+#include "platform_paths.h"
 
 #include <errno.h>
 #include <fcntl.h>

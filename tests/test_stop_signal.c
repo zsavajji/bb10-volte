@@ -6,10 +6,10 @@
 #include <stdio.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 
-#include "sys_utils.c"
+#include "platform_paths.c"
 
 int read_file(const char *path, char *buf, size_t max_len)
 {

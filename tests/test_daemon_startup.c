@@ -1,8 +1,8 @@
-/* Characterization test for main() in src/ims_manager.c: the command line, the actions and the
+/* Characterization test for main() in src/daemon_main.c: the command line, the actions and the
  * order of the startup steps.
  *
  * It pins today's behaviour so the file can be split without changing it. It only calls main()
- * (renamed daemon_main) and the public globals of pps_monitor.h. Every neighbour module and the
+ * (renamed daemon_main) and the public globals of daemon_monitor.h. Every neighbour module and the
  * libc calls main() makes are replaced by fakes that record one event line each; the trace of a
  * scenario is compared whole. Queries (is it connected, is VoLTE off, ...) are scripted, never
  * traced. Each scenario runs in a forked child: getopt's state and the signal handlers start fresh.
@@ -132,7 +132,7 @@ static int fake_spawn(pid_t *pid, const char *path, const void *fa, const void *
 #define posix_spawn(pid, path, fa, attr, argv, envp) fake_spawn(pid, path, fa, attr, argv, envp)
 
 #define main daemon_main
-#include "../src/ims_manager.c"
+#include "../src/daemon_main.c"
 #undef main
 
 #undef sysconf
@@ -159,7 +159,7 @@ char g_mcc[4] = "262";
 char g_mnc[4] = "01";
 char g_ims_xml_path[256] = "/var/ims/carrier/imsconfig_70.xml";
 int g_wifi_calling;
-volatile int g_lte_monitor_running; /* unused: pps_monitor.h only declares it */
+volatile int g_lte_monitor_running; /* unused: daemon_monitor.h only declares it */
 
 static int g_connected, g_incoming[3] = {0, 0, 0}, g_voice_off, g_daemon_pid;
 static const char *g_selection = "auto";

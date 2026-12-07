@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 void log_msg(const char *fmt, ...);
 

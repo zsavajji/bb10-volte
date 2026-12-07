@@ -1,4 +1,4 @@
-/* Run with `make test`. Builds proc_utils.c without QNX's slog2. */
+/* Run with `make test`. Builds platform_proc.c without QNX's slog2. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -7,11 +7,11 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 #define LOG_VERBOSE(...) ((void)0)
 void log_msg(const char *fmt, ...);
 
-#include "proc_utils.c"
+#include "platform_proc.c"
 
 void log_msg(const char *fmt, ...)
 {

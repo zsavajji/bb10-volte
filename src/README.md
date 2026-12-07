@@ -83,34 +83,34 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 * **libcurl:** HTTPS download of the Android carrier and APN lists (`libcurl.so`)
 
 ### Module Internal Headers
-* `sys_utils.h`: Addon install paths and the run directory; includes `log_utils.h`, `file_utils.h`, and `proc_utils.h`.
-* `log_utils.h`: Logging to slog2, stdout, and the installer log, and the verbose-output macro.
-* `file_utils.h`: File read, write, and append helpers and recursive directory creation.
-* `proc_utils.h`: POSIX spawn execution, process lookup by name, and graceful process termination.
-* `berry_monitor.h`: Visual indicator and UI status bar integration utilities.
-* `ims_carrier_config.h`: Resolves a SIM's `imsconfig` file and turns on its VoLTE provisioning flag.
+* `platform_paths.h`: Addon install paths and the run directory; includes `platform_log.h`, `platform_file.h`, and `platform_proc.h`.
+* `platform_log.h`: Logging to slog2, stdout, and the installer log, and the verbose-output macro.
+* `platform_file.h`: File read, write, and append helpers and recursive directory creation.
+* `platform_proc.h`: POSIX spawn execution, process lookup by name, and graceful process termination.
+* `daemon_indicator.h`: Visual indicator and UI status bar integration utilities.
+* `carrier_ims_config.h`: Resolves a SIM's `imsconfig` file and turns on its VoLTE provisioning flag.
 * `carrier_lookup.h`: Finds a SIM's carrier ID in `carrierIds.xml`.
 * `carrier_profile.h`: Builds a carrier's VoLTE profile XML from its stock config and Android APNs.
-* `ims_carrier_db.h`: Downloads Android's carrier and APN lists and generates the addon's carrier list.
-* `carrier_fetch.h`: Downloads the Android carrier and APN lists over verified HTTPS.
-* `carrier_rows.h`: Carrier list rows, read from the stock list and appended from the Android list.
-* `carrier_apns.h`: Picks each carrier's Android APNs and writes the APN table.
+* `carrier_list.h`: Downloads Android's carrier and APN lists and generates the addon's carrier list.
+* `carrier_list_fetch.h`: Downloads the Android carrier and APN lists over verified HTTPS.
+* `carrier_list_rows.h`: Carrier list rows, read from the stock list and appended from the Android list.
+* `carrier_list_apns.h`: Picks each carrier's Android APNs and writes the APN table.
 * `daemon_stats.h`: Connection statistics counters and the statistics file.
-* `system_state.h`: PPS paths, LTE/SIM/data readiness checks, and SIM carrier detection.
-* `carrier_apply.h`: Publishes the carrier profile to the data service and links the carrier list.
-* `ims_control.h`: Mounts the crypto provider, starts and stops `ims_rrm`, and writes its provisioning.
+* `radio_state.h`: PPS paths, LTE/SIM/data readiness checks, and SIM carrier detection.
+* `carrier_publish.h`: Publishes the carrier profile to the data service and links the carrier list.
+* `ims_service.h`: Mounts the crypto provider, starts and stops `ims_rrm`, and writes its provisioning.
 * `ims_patch.h`: The `ims_rrm` byte patches; checks, rebuilds, trusts and links the patched copy before each start.
 * `ims_routes.h`: Adds and clears the P-CSCF routes that `ims_rrm` cannot add itself.
-* `alias_repair.h`: Creates the Wi-Fi calling alias interfaces and clears an alias left with an input and no output.
-* `ims_reconnect.h`: Waits for IMS registration, reconnects with backoff, resets a stalled radio, checks IMS health, and kills an `ims_rrm` stuck in a call teardown.
-* `voice_flag.h`: Optional forced IMS voice bit in the radio's `network_service`.
-* `pps_monitor.h`: Background PPS monitor thread and the stop flags set by the signal handlers.
-* `mobile_dns.h`: Mobile DNS override (carrier, Google, Cloudflare, manual) sent to net_pps as `net_dyn` for `msm0`; the app sets it with `knob=dns:<value>`.
+* `wifi_alias.h`: Creates the Wi-Fi calling alias interfaces and clears an alias left with an input and no output.
+* `ims_registration.h`: Waits for IMS registration, reconnects with backoff, resets a stalled radio, checks IMS health, and kills an `ims_rrm` stuck in a call teardown.
+* `radio_voice_flag.h`: Optional forced IMS voice bit in the radio's `network_service`.
+* `daemon_monitor.h`: Background PPS monitor thread and the stop flags set by the signal handlers.
+* `data_dns.h`: Mobile DNS override (carrier, Google, Cloudflare, manual) sent to net_pps as `net_dyn` for `msm0`; the app sets it with `knob=dns:<value>`.
 * `data_reattach.h`: Power-cycles the radio when the network detached mobile data (msm0 has no IP while the modem still reports LTE data service), with back-off; the `data-reattach` knob turns it off.
-* `volte_settings.h`: Root side of the settings app: dial format (automatic or manual), VoLTE off, switches, carrier list download, IMS restart, debug report.
+* `app_requests.h`: Root side of the settings app: dial format (automatic or manual), VoLTE off, switches, carrier list download, IMS restart, debug report.
 * `volte_settings_parse.h`: Parsers for the app's request file, `ims_rrm`'s SIP log (learned domain, last call) and a profile's APNs. No QNX dependencies.
-* `zip_writer.h`: Store-only zip writer for the debug report.
-* `self_test.h`: Built-in tests behind `--self-test`.
+* `platform_zip.h`: Store-only zip writer for the debug report.
+* `daemon_self_test.h`: Built-in tests behind `--self-test`.
 
 ### Monitored PPS Paths
 

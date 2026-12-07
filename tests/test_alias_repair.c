@@ -1,4 +1,4 @@
-/* Run with `make test`. Builds alias_repair.c against a fake ifconfig. */
+/* Run with `make test`. Builds wifi_alias.c against a fake ifconfig. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -6,13 +6,13 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define SYS_UTILS_H
+#define PLATFORM_PATHS_H
 int run_cmd_spawn(char *const argv[], const char *log_path);
 int run_cmd_capture(const char *cmd, char *out, size_t max_len);
 void log_msg(const char *fmt, ...);
 #define sleep(seconds) 0
 
-#include "../src/alias_repair.c"
+#include "../src/wifi_alias.c"
 
 #undef sleep
 

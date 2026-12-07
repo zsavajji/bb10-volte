@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 void log_msg(const char *fmt, ...);
 static void ev_verbose(const char *fmt, ...);
 #define LOG_VERBOSE(...) ev_verbose(__VA_ARGS__)

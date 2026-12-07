@@ -1,4 +1,4 @@
-/* Stand-in for QNX's <sys/pathmgr.h>, only what carrier_apply.c uses. */
+/* Stand-in for QNX's <sys/pathmgr.h>, only what carrier_publish.c uses. */
 #ifndef FAKE_SYS_PATHMGR_H
 #define FAKE_SYS_PATHMGR_H
 

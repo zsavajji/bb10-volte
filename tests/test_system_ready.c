@@ -1,4 +1,4 @@
-/* Characterization test for src/system_state.c: pps_check_attribute_contains(),
+/* Characterization test for src/radio_state.c: pps_check_attribute_contains(),
  * get_current_system_state(), is_state_ready(), ims_without_data(), log_state_transition(),
  * incoming_ready_pps(), sim_carrier_changed(), ready_check() and wait_until_ready().
  * (parse_sim_carrier() and sim_id_from() are pinned by test_sim_carrier.c.)
@@ -8,7 +8,7 @@
  * event list is compared whole. Only EFFECTS are recorded: commands to other modules, sleeps, exits
  * and log lines. Queries (PPS reads, the flag file, carrier_mgr's slog marker) are not recorded: they
  * are served from fake PPS objects per path, and change over time through the fake clock or after the
- * Nth sleep. Each scenario runs in a forked child, since system_state.c keeps state in statics the
+ * Nth sleep. Each scenario runs in a forked child, since radio_state.c keeps state in statics the
  * test never touches.
  *
  * Build and run (from the repo root):
@@ -24,7 +24,7 @@
 #include <unistd.h>
 
 /* The real header needs QNX's slog2. */
-#define LOG_UTILS_H
+#define PLATFORM_LOG_H
 void log_msg(const char *fmt, ...);
 void bbe_exit_fail(const char *err_msg, int code);
 static void ev_verbose(const char *fmt, ...);
@@ -144,7 +144,7 @@ static int fake_access(const char *path, int mode)
 #define sleep(seconds) fake_sleep(seconds)
 #define access(path, mode) fake_access(path, mode)
 
-#include "system_state.c"
+#include "radio_state.c"
 
 #undef sleep
 #undef access
@@ -852,7 +852,7 @@ static void t_wait_carrier_filled(void)
 }
 
 /* ====================================================================================== */
-/* Harness: each scenario in a forked child, so the statics of system_state.c start fresh. */
+/* Harness: each scenario in a forked child, so the statics of radio_state.c start fresh. */
 /* ====================================================================================== */
 static int g_failed;
 

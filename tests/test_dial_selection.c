@@ -1,4 +1,4 @@
-/* Characterization test of src/volte_settings.c: the dial mode resolved at init, the persisted
+/* Characterization test of src/app_requests.c: the dial mode resolved at init, the persisted
    automatic selection tokens, and the automatic selection after a call. It pins what the code
    does today, so a split of the file can be shown to keep it. Everything is checked through the
    public functions, the fake file system and the trace of calls into other modules: see

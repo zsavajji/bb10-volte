@@ -1,4 +1,4 @@
-/* Stand-in for QNX's <sys/pps.h> decoder API, just what berry_monitor.c uses, over a small model
+/* Stand-in for QNX's <sys/pps.h> decoder API, just what daemon_indicator.c uses, over a small model
    of PPS text: "[flags]name:encoding:value" lines, where an empty encoding is a string and "json"
    a JSON value. It stands in for libpps, so its answers on odd input (an empty buffer, a bad JSON
    attribute) are this fake's, not the library's: tests only use input where a missing or

@@ -1,4 +1,4 @@
-/* Host-side tests for the portable helpers in src/ims_carrier_config.c.
+/* Host-side tests for the portable helpers in src/carrier_ims_config.c.
  * Build and run with: make test
  */
 #include <stdio.h>
@@ -7,7 +7,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
-#include "ims_carrier_config.h"
+#include "carrier_ims_config.h"
 
 static int g_failures = 0;
 static int g_checks = 0;

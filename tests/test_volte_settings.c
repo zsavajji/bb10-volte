@@ -7,8 +7,8 @@
 #include <unistd.h>
 
 #include "volte_settings_parse.h"
-#include "zip_writer.h"
-#include "file_utils.h"
+#include "platform_zip.h"
+#include "platform_file.h"
 
 static void test_request(void)
 {

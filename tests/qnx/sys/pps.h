@@ -1,4 +1,4 @@
-/* Stand-in for QNX's <sys/pps.h>, only what system_state.c uses. */
+/* Stand-in for QNX's <sys/pps.h>, only what radio_state.c uses. */
 #ifndef FAKE_SYS_PPS_H
 #define FAKE_SYS_PPS_H
 

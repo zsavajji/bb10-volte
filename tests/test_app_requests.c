@@ -1,4 +1,4 @@
-/* Characterization test of src/volte_settings.c: the settings app's requests (poll and
+/* Characterization test of src/app_requests.c: the settings app's requests (poll and
    poll_busy), the knobs and the status file. It pins what the code does today, so a split of the
    file can be shown to keep it. Everything is checked through the public functions, the fake
    file system and the trace of calls into other modules: see tests/volte_settings_fake.h.

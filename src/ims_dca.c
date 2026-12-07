@@ -2,7 +2,7 @@
 #include "wifi_calling.h"
 #include "carrier_ims_config.h"
 #include "carrier_lookup.h"
-#include "app_requests.h"
+#include "dial_state.h"
 #include "sim_identity.h"
 #include "switches.h"
 #include "platform_paths.h"

@@ -45,6 +45,10 @@ static time_t fake_time(time_t *t);
 #define sleep(s) fake_sleep(s)
 #define time(t) fake_time(t)
 
+#include "../src/dial_state.c"
+#include "../src/app_status.c"
+#include "../src/dial_selection.c"
+#include "../src/app_debug_report.c"
 #include "../src/app_requests.c"
 #include "../src/wifi_calling.c"
 #include "../src/switches.c"

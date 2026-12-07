@@ -15,6 +15,7 @@
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "app_requests.h"
+#include "dial_state.h"
 
 #include <stdio.h>
 #include <time.h>

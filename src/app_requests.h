@@ -16,15 +16,4 @@ void volte_settings_poll_busy(void);
 /* The phone status PPS changed: after the next call ends, check how its dial format fared. */
 void volte_settings_phone_changed(void);
 
-/* For write_dca_configs(): "tel", "sip-imsi" or "sip-learned", and the learned domain. */
-const char *volte_settings_mode(void);
-const char *volte_settings_domain(void);
-
-/* 1 while VoLTE is off, either turned off by the user or because automatic selection found every
-   dial format refused: IMS stays stopped, calls use 3G. */
-int volte_settings_voice_off(void);
-
-/* "auto", "manual" or "off" (turned off by the user). */
-const char *volte_settings_selection(void);
-
 #endif /* APP_REQUESTS_H */

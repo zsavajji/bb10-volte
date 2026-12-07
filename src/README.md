@@ -108,6 +108,10 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 * `data_dns.h`: Mobile DNS override (carrier, Google, Cloudflare, manual) sent to net_pps as `net_dyn` for `msm0`; the app sets it with `knob=dns:<value>`.
 * `data_reattach.h`: Power-cycles the radio when the network detached mobile data (msm0 has no IP while the modem still reports LTE data service), with back-off; the `data-reattach` knob turns it off.
 * `app_requests.h`: Root side of the settings app: dial format (automatic or manual), VoLTE off, switches, carrier list download, IMS restart, debug report.
+* `dial_state.h`: The dial format, learned domain, automatic selection and last call, with their files; the getters `volte_settings_mode()`, `volte_settings_domain()`, `volte_settings_voice_off()` and `volte_settings_selection()`.
+* `app_status.h`: The status file the settings app reads.
+* `dial_selection.h`: What happens to the dial format on a request from the app, after a call, and when VoLTE is turned off.
+* `app_debug_report.h`: Runs the debug script and zips its output.
 * `app_parse.h`: Parsers for the app's request file and a profile's APNs. No QNX dependencies.
 * `dial_sip_log.h`: Parsers for `ims_rrm`'s SIP log (learned domain, last call) and what the last call says about its dial mode. No QNX dependencies.
 * `dial_format.h`: The dial-format letters and the automatic order of modes to try. No QNX dependencies.

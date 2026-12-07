@@ -431,10 +431,10 @@ static void t_wait_stop_pending(void)
 
 static void t_wait_stop_during_poll(void)
 {
-    /* The poll that sets it does not end the pass: WAITING and the sleep still happen. */
+    /* Seen right after the poll that sets it: no WAITING, no sleep. */
     g_stop_at_poll = 1;
     CHECK_INT("ret", ims_registration_wait(), 0);
-    EXPECT_EVENTS(PASS_L(0), RT);
+    EXPECT_EVENTS(RT, "app_requests_poll_busy");
 }
 
 static void t_wait_voice_off_pending(void)
@@ -563,19 +563,18 @@ static void t_rec_restart_cuts_backoff(void)
     EXPECT_EVENTS(TRY(1, 2, B2), TRY(2, 4, B4), ATT(3), WAIT_FAIL, FAILW(3, 8), S1, S1, S1);
 }
 
-static void t_rec_stop_does_not_cut_backoff(void)
+static void t_rec_stop_cuts_backoff(void)
 {
-    /* The backoff loop only looks at the restart flag and the monitor flag. */
     g_stop_at_poll = 31;
     CHECK_INT("ret", ims_registration_reconnect(), 0);
-    EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), B2);
+    EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), S1);
 }
 
-static void t_rec_voice_off_does_not_cut_backoff(void)
+static void t_rec_voice_off_cuts_backoff(void)
 {
     g_off_at_poll = 31;
     CHECK_INT("ret", ims_registration_reconnect(), 0);
-    EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), B2);
+    EXPECT_EVENTS(ATT(1), WAIT_FAIL, FAILW(1, 2), S1);
 }
 
 static void t_rec_monitor_stops_in_backoff(void)
@@ -597,7 +596,7 @@ static void t_rec_stop_in_wait_no_reset(void)
     stalled_ims();
     g_stop_at_poll = 3;
     CHECK_INT("ret", ims_registration_reconnect(), 0);
-    EXPECT_EVENTS(ATT(1), PASS_L(0), PASS_N, PASS_N, RT);
+    EXPECT_EVENTS(ATT(1), PASS_L(0), PASS_N, RT, "app_requests_poll_busy");
 }
 
 static void t_rec_restart_in_wait_no_reset(void)
@@ -618,11 +617,11 @@ static void t_rec_voice_off_in_wait_no_reset(void)
 
 static void t_rec_stop_on_last_poll_no_reset(void)
 {
-    /* The wait runs to its end, so ims_registration_reconnect() itself must notice. */
     stalled_ims();
     g_stop_at_poll = 30;
     CHECK_INT("ret", ims_registration_reconnect(), 0);
-    EXPECT_EVENTS(ATT(1), WAIT_FAIL);
+    EXPECT_EVENTS(ATT(1), PASS5(0), PASS5(10), PASS5(20), PASS5(30), PASS5(40), PASS_L(50), PASS_N, PASS_N,
+                  PASS_N, RT, "app_requests_poll_busy");
 }
 
 static void t_rec_restart_on_last_poll_no_reset(void)
@@ -1177,8 +1176,8 @@ int main(void)
     RUN(t_rec_state_lost_on_second_attempt);
     RUN(t_rec_six_attempts);
     RUN(t_rec_restart_cuts_backoff);
-    RUN(t_rec_stop_does_not_cut_backoff);
-    RUN(t_rec_voice_off_does_not_cut_backoff);
+    RUN(t_rec_stop_cuts_backoff);
+    RUN(t_rec_voice_off_cuts_backoff);
     RUN(t_rec_monitor_stops_in_backoff);
     RUN(t_rec_stop_in_wait_no_reset);
     RUN(t_rec_restart_in_wait_no_reset);

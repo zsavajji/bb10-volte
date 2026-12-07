@@ -60,8 +60,8 @@ int ims_registration_wait(void)
         if (g_stop_requested)
             return 0;
         idle();
-        /* The app asked for a restart or VoLTE off: the wait is moot. */
-        if (dial_state_voice_off() || g_restart_requested)
+        /* The app asked for a restart or VoLTE off, or a stop came in: the wait is moot. */
+        if (dial_state_voice_off() || g_restart_requested || g_stop_requested)
             return 0;
         if (i % 5 == 0)
         {
@@ -171,7 +171,9 @@ int ims_registration_reconnect(void)
         log_msg("[BBE] RECONNECT_FAILED_WAITING:%ds", backoff);
         LOG_VERBOSE("Reconnect attempt %d failed. Retrying in %d seconds...", attempt, backoff);
 
-        for (int elapsed = 0; elapsed < backoff && g_lte_monitor_running && !g_restart_requested; elapsed++)
+        for (int elapsed = 0; elapsed < backoff && g_lte_monitor_running && !g_restart_requested &&
+                              !g_stop_requested && !dial_state_voice_off();
+             elapsed++)
         {
             idle();
             sleep(1);

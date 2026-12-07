@@ -399,18 +399,17 @@ static void learned_domain_makes_sip_learned_selectable(void)
                 "status[idle] <Applied>\n");
 }
 
-static void learned_domain_imsi_only_log_replaces_an_operator_domain(void)
+static void learned_domain_imsi_only_log_keeps_an_operator_domain(void)
 {
-    /* A log with only the IMSI-derived domain still counts as a find, and replaces the one
-       learned before. */
+    /* A log with only the IMSI-derived domain does not replace the one learned before. */
     env_default();
     fs_put("/data/learned-domains", "42 ims.telekom.de\n");
     boot();
     g_slog = IMSI_LEARNED_LINE;
     do_request("");
-    CHECK_TRACE("write_file(/data/learned-domains,42 " IMSI_DOMAIN "\\n)\n"
-                "status[idle] <>\n");
-    CHECK_ST("learned_domain", IMSI_DOMAIN);
+    CHECK_TRACE("status[idle] <>\n");
+    CHECK_ST("learned_domain", "ims.telekom.de");
+    CHECK_FILE("/data/learned-domains", "42 ims.telekom.de\n");
 }
 
 static void learned_domain_log_without_one_keeps_it(void)
@@ -1380,7 +1379,7 @@ int main(void)
     RUN(learned_domain_with_unknown_carrier_is_not_stored);
     RUN(learned_domain_found_on_a_request);
     RUN(learned_domain_makes_sip_learned_selectable);
-    RUN(learned_domain_imsi_only_log_replaces_an_operator_domain);
+    RUN(learned_domain_imsi_only_log_keeps_an_operator_domain);
     RUN(learned_domain_log_without_one_keeps_it);
 
     RUN_ROWS(token_loads, TOKEN_ROWS);

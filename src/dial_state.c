@@ -243,7 +243,10 @@ void dial_state_scan_log(void)
 
         if (dial_sip_log_learned_domain(buf, domain, sizeof(domain)))
         {
-            if (strcmp(domain, g_dial.learned) != 0)
+            /* A log with only the IMSI domain must not replace an operator domain learned before. */
+            int imsi_over_learned = strcmp(domain, g_dial.imsi) == 0 && g_dial.learned[0] &&
+                                    strcmp(g_dial.learned, g_dial.imsi) != 0;
+            if (!imsi_over_learned && strcmp(domain, g_dial.learned) != 0)
             {
                 snprintf(g_dial.learned, sizeof(g_dial.learned), "%s", domain);
                 if (g_dial.carrier_id > 0)

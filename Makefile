@@ -135,7 +135,33 @@ test:
 	./build/test_mobile_dns
 	cc -std=gnu99 -Isrc tests/test_data_reattach.c -o build/test_data_reattach
 	./build/test_data_reattach
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_ims_dca.c -o build/test_ims_dca
+	./build/test_ims_dca
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_wifi_epdg_vpn.c -o build/test_wifi_epdg_vpn
+	./build/test_wifi_epdg_vpn
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_app_requests.c src/volte_settings_parse.c -o build/test_app_requests
+	./build/test_app_requests
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_dial_selection.c src/volte_settings_parse.c -o build/test_dial_selection
+	./build/test_dial_selection
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_daemon_startup.c -o build/test_daemon_startup
+	./build/test_daemon_startup
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_daemon_monitor.c -lpthread -o build/test_daemon_monitor
+	./build/test_daemon_monitor
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_ims_health.c -o build/test_ims_health
+	./build/test_ims_health
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_system_ready.c -o build/test_system_ready
+	./build/test_system_ready
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_patched_binaries.c -o build/test_patched_binaries
+	./build/test_patched_binaries
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx/status -Itests/qnx tests/test_ims_status.c -o build/test_ims_status
+	./build/test_ims_status
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx/status -Itests/qnx tests/test_daemon_stats.c -o build/test_daemon_stats
+	./build/test_daemon_stats
+	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_carrier_list_refresh.c -o build/test_carrier_list_refresh
+	./build/test_carrier_list_refresh
 	sh tests/test_start.sh
+	sh tests/test_update.sh
+	sh tests/test_cleanup.sh
 
 # Clean object files, dependency files, binaries, and archive
 clean:

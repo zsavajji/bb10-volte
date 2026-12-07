@@ -3,7 +3,7 @@
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
  * written, the log lines, the argv of every spawn, the arguments handed to other modules, and the
- * order of all of it. It only calls the public functions of ims_service.h. The daemon's libc calls and
+ * order of all of it. It only calls the public functions of the files under test. The daemon's libc calls and
  * neighbour modules are replaced by fakes that record one event line each; a scenario's event list is
  * compared whole. find_pid_by_name() answers from a script, one value per call. The real
  * drop_lines_with() of platform_file.c is used. Each scenario runs in a forked child, since

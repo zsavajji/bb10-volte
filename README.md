@@ -99,7 +99,7 @@ call result and **Debug report**) and advanced. It is a separate project:
 
 **`../volte-manager`** (package `com.zsavajji.voltedomain`).
 
-This repository keeps only the root daemon side (`src/app_requests.c`). The daemon reads the
+This repository keeps only the root daemon side (`src/app_*.c`). The daemon reads the
 app's request file from the app's own data folder and writes `volte-domain.status` in Documents.
 Build and install the bar from that project. Automatic selection needs addon 2.39 or newer.
 

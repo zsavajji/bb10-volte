@@ -3,7 +3,7 @@
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
  * written, the log lines, the arguments handed to other modules, and the order of all of it. It only
- * calls the public functions of ims_service.h. The daemon's libc calls and neighbour modules are
+ * calls the public functions of the files under test. The daemon's libc calls and neighbour modules are
  * replaced by fakes that record one event line each; a scenario's event list is compared whole.
  * Each scenario runs in a forked child, since ims_service.c keeps state in statics.
  *

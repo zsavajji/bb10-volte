@@ -82,41 +82,35 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 * **libxml2:** Carrier list, carrier profile, and imsconfig parsing (`libxml2.so`)
 * **libcurl:** HTTPS download of the Android carrier and APN lists (`libcurl.so`)
 
-### Module Internal Headers
-* `platform_paths.h`: Addon install paths and the run directory; includes `platform_log.h`, `platform_file.h`, and `platform_proc.h`.
-* `platform_log.h`: Logging to slog2, stdout, and the installer log, and the verbose-output macro.
-* `platform_file.h`: File read, write, and append helpers and recursive directory creation.
-* `platform_proc.h`: POSIX spawn execution, process lookup by name, and graceful process termination.
-* `daemon_indicator.h`: Visual indicator and UI status bar integration utilities.
-* `carrier_ims_config.h`: Resolves a SIM's `imsconfig` file and turns on its VoLTE provisioning flag.
-* `carrier_lookup.h`: Finds a SIM's carrier ID in `carrierIds.xml`.
-* `carrier_profile.h`: Builds a carrier's VoLTE profile XML from its stock config and Android APNs.
-* `carrier_list.h`: Downloads Android's carrier and APN lists and generates the addon's carrier list.
-* `carrier_list_fetch.h`: Downloads the Android carrier and APN lists over verified HTTPS.
-* `carrier_list_rows.h`: Carrier list rows, read from the stock list and appended from the Android list.
-* `carrier_list_apns.h`: Picks each carrier's Android APNs and writes the APN table.
-* `ims_stats.h`: Connection statistics counters and the statistics file.
-* `radio_state.h`: PPS paths, LTE/SIM/data readiness checks, and SIM carrier detection.
-* `carrier_publish.h`: Publishes the carrier profile to the data service and links the carrier list.
-* `ims_service.h`: Mounts the crypto provider, starts and stops `ims_rrm`, and writes its provisioning.
-* `ims_patch.h`: The `ims_rrm` byte patches; checks, rebuilds, trusts and links the patched copy before each start.
-* `ims_routes.h`: Adds and clears the P-CSCF routes that `ims_rrm` cannot add itself.
-* `wifi_alias.h`: Creates the Wi-Fi calling alias interfaces and clears an alias left with an input and no output.
-* `ims_registration.h`: Waits for IMS registration, reconnects with backoff, resets a stalled radio, checks IMS health, and kills an `ims_rrm` stuck in a call teardown.
-* `ims_voice_flag.h`: Optional forced IMS voice bit in the radio's `network_service`.
-* `daemon_monitor.h`: Background PPS monitor thread and the stop flags set by the signal handlers.
-* `data_dns.h`: Mobile DNS override (carrier, Google, Cloudflare, manual) sent to net_pps as `net_dyn` for `msm0`; the app sets it with `knob=dns:<value>`.
-* `data_reattach.h`: Power-cycles the radio when the network detached mobile data (msm0 has no IP while the modem still reports LTE data service), with back-off; the `data-reattach` knob turns it off.
-* `app_requests.h`: Root side of the settings app: dial format (automatic or manual), VoLTE off, switches, carrier list download, IMS restart, debug report.
-* `dial_state.h`: The dial format, learned domain, automatic selection and last call, with their files; the getters `dial_state_format()`, `dial_state_home_domain()`, `dial_state_voice_off()` and `dial_state_selection()`.
-* `app_status.h`: The status file the settings app reads.
-* `app_dial.h`: What happens to the dial format on a request from the app, after a call, and when VoLTE is turned off.
-* `app_debug_report.h`: Runs the debug script and zips its output.
-* `app_parse.h`: Parsers for the app's request file and a profile's APNs. No QNX dependencies.
-* `dial_sip_log.h`: Parsers for `ims_rrm`'s SIP log (learned domain, last call) and what the last call says about its dial mode. No QNX dependencies.
-* `dial_format.h`: The dial-format letters and the automatic order of modes to try. No QNX dependencies.
-* `platform_zip.h`: Store-only zip writer for the debug report.
-* `daemon_self_test.h`: Built-in tests behind `--self-test`.
+### Source Layout
+
+Each file name starts with its area. An area includes only the areas listed before it, and
+`make test` fails if two files, or two areas, include each other in a circle.
+
+| Area | Files | What it holds |
+| :--- | :--- | :--- |
+| `platform_` | `log`, `file`, `proc`, `paths`, `pps`, `pps_decoder`, `clock`, `lifecycle`, `patch`, `zip` | Logging, file and process helpers, the addon paths, PPS reading, the stop and restart flags, the byte-patch engine, the zip writer. |
+| `sim_` | `identity` | The SIM's MCC, MNC, GID1 and ICCID hash (`g_sim`), and the SIM change check. |
+| `switches` | `switches` | Every on/off switch: its name, whether it is per carrier, and its flag file. |
+| `radio_` | `state`, `power` | Whether LTE, the SIM and data are up; the radio power command. |
+| `carrier_` | `lookup`, `ims_config`, `list`, `list_rows`, `list_apns`, `list_fetch`, `profile`, `publish` | The carrier ID of a SIM, the carrier's IMS files, the downloaded carrier and APN lists, the VoLTE profile and its publishing to the data service. |
+| `wifi_` | `calling`, `alias`, `patches`, `epdg_vpn` | Wi-Fi calling: whether it is offered and on, its DCA objects, the alias interfaces, the patched epdg adapter and `vpn_pps`, and the VPN processes. |
+| `dial_` | `format`, `sip_log`, `state` | The dial formats and the automatic order, the SIP log parsers, and the stored state (`g_dial`). |
+| `data_` | `dns`, `reattach` | The mobile DNS override and the radio cycle after a data detach. |
+| `ims_` | `status`, `stats`, `voice_flag`, `patch`, `dca`, `service`, `routes`, `registration`, `watchdog` | IMS: registration status and statistics, the forced voice bit, the `ims_rrm` patches, the DCA objects, starting and stopping `ims_rrm`, the P-CSCF routes, reconnects and the health check, the hung-teardown watchdog. |
+| `app_` | `parse`, `status`, `dial`, `debug_report`, `requests` | The settings app's side: its request file, the status file, dial format requests and the check after a call, the debug report, and the request dispatch. |
+| `daemon_` | `indicator`, `self_test`, `monitor`, `ready`, `startup`, `main` | The process: the status-bar indicator, `--self-test`, the monitor loop, the readiness waits, the `enable` sequence and the command line. |
+
+`dial_format`, `dial_sip_log`, `app_parse` and the carrier files other than `carrier_publish` have no
+QNX dependencies, so the host tests link them directly.
+
+Where a new feature goes:
+
+* A switch: one line in `switches.h` and `switches.c`. Listing it before `SWITCH_APP_COUNT` offers it to the settings app, and `apply_knob()` in `app_requests.c` decides what flipping it restarts.
+* A DCA key: `ims_dca.c`, or the feature's own `*_write_dca()` called from it, as `wifi_calling.c` does.
+* An `ims_rrm` byte patch: one entry in `ims_patch.c`. Patches of another binary go next to their feature, on `platform_patch`.
+* A periodic check: a `*_check()` in the feature's file, called from the loop in `daemon_monitor.c`.
+* A startup step: `daemon_startup.c`.
 
 ### Monitored PPS Paths
 

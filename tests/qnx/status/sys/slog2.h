@@ -1,4 +1,4 @@
-/* Stand-in for QNX's <sys/slog2.h>: just what daemon_stats.c uses. slog2f() is defined by the test. */
+/* Stand-in for QNX's <sys/slog2.h>: just what ims_stats.c uses. slog2f() is defined by the test. */
 #ifndef FAKE_STATUS_SYS_SLOG2_H
 #define FAKE_STATUS_SYS_SLOG2_H
 

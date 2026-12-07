@@ -222,9 +222,9 @@ int append_file(const char *path, const char *text)
     return 0;
 }
 int daemon_indicator_pid(void) { return g_daemon_pid; }
-void stats_reset(void) { ev("stats_reset"); }
-void stats_export_to_file(void) { ev("stats_export_to_file"); }
-void stats_print_cli(void) { ev("stats_print_cli"); }
+void ims_stats_reset(void) { ev("ims_stats_reset"); }
+void ims_stats_export_to_file(void) { ev("ims_stats_export_to_file"); }
+void ims_stats_print_cli(void) { ev("ims_stats_print_cli"); }
 int daemon_self_test_ims_status(void)
 {
     ev("daemon_self_test_ims_status");
@@ -459,7 +459,7 @@ static void t_berry_check(void)
 static void t_stats(void)
 {
     go("ims_manager", "--stats", END);
-    EXPECT_EVENTS(OPEN_FD, "stats_print_cli", "return 0");
+    EXPECT_EVENTS(OPEN_FD, "ims_stats_print_cli", "return 0");
 }
 static void t_reset_stats_daemon_running(void)
 {
@@ -471,21 +471,21 @@ static void t_reset_stats_daemon_not_running(void)
 {
     g_daemon_pid = 0;
     go("ims_manager", "--reset-stats", END);
-    EXPECT_EVENTS(OPEN_FD, "stats_reset", "stats_export_to_file", "stdout [BBE] Statistics reset successfully.\\n", "return 0");
+    EXPECT_EVENTS(OPEN_FD, "ims_stats_reset", "ims_stats_export_to_file", "stdout [BBE] Statistics reset successfully.\\n", "return 0");
 }
 static void t_reset_stats_kill_fails(void)
 {
     g_daemon_pid = 4321;
     g_kill_ret = -1;
     go("ims_manager", "--reset-stats", END);
-    EXPECT_EVENTS(OPEN_FD, "kill 4321 USR1", "stats_reset", "stats_export_to_file",
+    EXPECT_EVENTS(OPEN_FD, "kill 4321 USR1", "ims_stats_reset", "ims_stats_export_to_file",
                   "stdout [BBE] Statistics reset successfully.\\n", "return 0");
 }
 static void t_reset_stats_negative_pid(void)
 {
     g_daemon_pid = -1; /* only a pid above 0 counts: no kill */
     go("ims_manager", "--reset-stats", END);
-    EXPECT_EVENTS(OPEN_FD, "stats_reset", "stats_export_to_file", "stdout [BBE] Statistics reset successfully.\\n", "return 0");
+    EXPECT_EVENTS(OPEN_FD, "ims_stats_reset", "ims_stats_export_to_file", "stdout [BBE] Statistics reset successfully.\\n", "return 0");
 }
 static void t_invalid_action(void)
 {

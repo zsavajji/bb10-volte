@@ -1,7 +1,7 @@
 #include "daemon_self_test.h"
 #include "ims_status.h"
 #include "ims_routes.h"
-#include "radio_voice_flag.h"
+#include "ims_voice_flag.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -54,7 +54,7 @@ int daemon_self_test_voice_flag_and_routes(void)
 
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
     {
-        if (radio_voice_flag_next(cases[i].service, cases[i].ims_up) != cases[i].want)
+        if (ims_voice_flag_next(cases[i].service, cases[i].ims_up) != cases[i].want)
         {
             fprintf(stderr, "[BBE] voice flag self-test %zu failed\n", i);
             return 1;

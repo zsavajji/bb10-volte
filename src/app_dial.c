@@ -1,4 +1,4 @@
-#include "dial_selection.h"
+#include "app_dial.h"
 #include "dial_state.h"
 #include "app_status.h"
 #include "dial_format.h"
@@ -28,7 +28,7 @@ static int store_mode(dial_format_t mode)
 }
 
 /* Stores the mode and restarts IMS through the daemon's own path. */
-void dial_selection_apply(dial_format_t mode, const char *done_message)
+void app_dial_apply(dial_format_t mode, const char *done_message)
 {
     if (store_mode(mode) != 0)
     {
@@ -48,7 +48,7 @@ void dial_selection_apply(dial_format_t mode, const char *done_message)
 
 /* After a call ends: in automatic mode, a refused address moves on to the next dial format
    and a connected call confirms the current one. */
-void dial_selection_after_call(void)
+void app_dial_after_call(void)
 {
     dial_format_t used, next;
     const char *old;
@@ -123,11 +123,11 @@ void dial_selection_after_call(void)
              dial_format_name(next));
     dial_state_save_auto();
     log_msg("[BBE] DIAL_AUTO: %s", g_dial.auto_note);
-    dial_selection_apply(next, "Switched automatically");
+    app_dial_apply(next, "Switched automatically");
 }
 
 /* The dial format (g_dial.mode) stays, so turning VoLTE back on returns to it. */
-void dial_selection_turn_off(void)
+void app_dial_turn_off(void)
 {
     if (dial_call_active())
     {
@@ -141,21 +141,21 @@ void dial_selection_turn_off(void)
     app_status_write("idle", "VoLTE is off; calls use 3G or 2G");
 }
 
-void dial_selection_skip_past_calls(void)
+void app_dial_skip_past_calls(void)
 {
     /* Calls from before this start are never evaluated: remember the last one in the log. */
     dial_state_scan_log();
     g_last_call_id = g_dial.call.id;
 }
 
-void dial_selection_request(const char *word)
+void app_dial_request(const char *word)
 {
     dial_format_t mode;
 
     /* Apply always reapplies, even the current mode, to bring the live config back in line with the stored one. */
     if (strcmp(word, "off") == 0)
     {
-        dial_selection_turn_off();
+        app_dial_turn_off();
         return;
     }
     if (strcmp(word, "auto") == 0)
@@ -206,6 +206,6 @@ void dial_selection_request(const char *word)
     g_dial.selection = DIAL_SELECT_MANUAL;
     g_dial.auto_state = DIAL_AUTO_TESTING;
     dial_state_save_auto();
-    dial_selection_apply(mode, "Applied");
+    app_dial_apply(mode, "Applied");
     return;
 }

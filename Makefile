@@ -14,12 +14,12 @@ TARGET_BIN := $(PKG_DIR)/ims_manager
 TARGET_SO  := $(PKG_DIR)/devnp-volte-swcrypto.so
 
 # Source files
-SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c daemon_stats.c radio_state.c carrier_publish.c ims_service.c ims_dca.c wifi_calling.c wifi_epdg_vpn.c ims_routes.c wifi_alias.c \
-             ims_registration.c ims_watchdog.c radio_power.c radio_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c platform_patch.c wifi_patches.c \
+SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_state.c carrier_publish.c ims_service.c ims_dca.c wifi_calling.c wifi_epdg_vpn.c ims_routes.c wifi_alias.c \
+             ims_registration.c ims_watchdog.c radio_power.c ims_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c platform_patch.c wifi_patches.c \
              carrier_ims_config.c carrier_lookup.c carrier_profile.c \
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
              platform_paths.c platform_lifecycle.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c ims_status.c \
-             app_requests.c dial_state.c app_status.c dial_selection.c app_debug_report.c app_parse.c dial_sip_log.c dial_format.c platform_zip.c data_dns.c data_reattach.c \
+             app_requests.c dial_state.c app_status.c app_dial.c app_debug_report.c app_parse.c dial_sip_log.c dial_format.c platform_zip.c data_dns.c data_reattach.c \
              platform_pps.c sim_identity.c switches.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c

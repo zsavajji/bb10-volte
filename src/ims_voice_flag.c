@@ -1,4 +1,4 @@
-#include "radio_voice_flag.h"
+#include "ims_voice_flag.h"
 #include "ims_status.h"
 #include "radio_state.h"
 #include "platform_log.h"
@@ -15,7 +15,7 @@
 int g_force_ims_voice = 0;
 
 /* ims_rrm refuses IMS calls without this bit. Some networks serve them anyway. */
-unsigned long radio_voice_flag_next(unsigned long service, int ims_up)
+unsigned long ims_voice_flag_next(unsigned long service, int ims_up)
 {
     if (ims_up && (service & NET_SERVICE_DATA_LTE))
         return service | NET_SERVICE_IMS_VOICE;
@@ -26,7 +26,7 @@ unsigned long radio_voice_flag_next(unsigned long service, int ims_up)
 /* cellular-control overwrites the bit on every republish, so it is reapplied here.
  * Clearing it while IMS is down lets calls fall back to CS. */
 /* ponytail: read then write can briefly publish a stale mask; cellular-control's next update corrects it. */
-void radio_voice_flag_sync(int allowed)
+void ims_voice_flag_sync(int allowed)
 {
     static int logged = -1;
     char buf[2048];
@@ -40,7 +40,7 @@ void radio_voice_flag_sync(int allowed)
         return;
 
     unsigned long service = strtoul(pos + strlen(key), NULL, 10);
-    unsigned long next = radio_voice_flag_next(service, allowed && g_radio_state.lte_ok && ims_status_registered());
+    unsigned long next = ims_voice_flag_next(service, allowed && g_radio_state.lte_ok && ims_status_registered());
     if (next != service)
     {
         char cmd[64];

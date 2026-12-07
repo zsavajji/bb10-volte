@@ -4,7 +4,7 @@
 #include "wifi_alias.h"
 #include "ims_status.h"
 #include "carrier_publish.h"
-#include "daemon_stats.h"
+#include "ims_stats.h"
 #include "ims_service.h"
 #include "wifi_calling.h"
 #include "ims_routes.h"
@@ -231,7 +231,7 @@ void ims_registration_check_health(int *was_ready)
         if (!*was_ready && g_drop_pending)
         {
             log_msg("[BBE] CONNECTED");
-            stats_on_success();
+            ims_stats_on_success();
         }
         *was_ready = 1;
         down_since = 0;
@@ -267,19 +267,19 @@ void ims_registration_check_health(int *was_ready)
         if (*was_ready)
         {
             log_msg("[BBE] DROPPED: IMS_LOST");
-            stats_on_drop();
+            ims_stats_on_drop();
         }
 
         if (ims_registration_reconnect())
         {
-            stats_on_success();
+            ims_stats_on_success();
             *was_ready = 1;
             down_since = 0;
             retry_wait = IMS_DOWN_GRACE_SEC;
         }
         else
         {
-            stats_on_failure();
+            ims_stats_on_failure();
             *was_ready = 0;
             down_since = monotonic_sec();
             retry_wait = IMS_RETRY_INTERVAL_SEC;

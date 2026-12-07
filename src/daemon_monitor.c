@@ -4,7 +4,7 @@
 #include "ims_status.h"
 #include "platform_lifecycle.h"
 #include "carrier_publish.h"
-#include "daemon_stats.h"
+#include "ims_stats.h"
 #include "ims_service.h"
 #include "ims_registration.h"
 #include "ims_watchdog.h"
@@ -14,7 +14,7 @@
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "sim_identity.h"
-#include "radio_voice_flag.h"
+#include "ims_voice_flag.h"
 #include "switches.h"
 #include "app_requests.h"
 #include "dial_state.h"
@@ -88,8 +88,8 @@ static void *detailed_pps_monitor_thread(void *arg)
         if (g_reset_stats_requested)
         {
             g_reset_stats_requested = 0;
-            stats_reset();
-            stats_export_to_file();
+            ims_stats_reset();
+            ims_stats_export_to_file();
         }
 
         /* Right after a reboot the phone service may not have published its status yet: keep trying,
@@ -124,7 +124,7 @@ static void *detailed_pps_monitor_thread(void *arg)
             }
         }
 
-        radio_voice_flag_sync(1);
+        ims_voice_flag_sync(1);
         ims_registration_check_health(&was_ready);
         ims_watchdog_check();
         data_dns_check();
@@ -177,7 +177,7 @@ static void *detailed_pps_monitor_thread(void *arg)
 
             if (was_ready && !is_ready)
             {
-                stats_on_drop();
+                ims_stats_on_drop();
                 /* A network drop leaves ims_rrm running: it registers again by itself, and
                    ims_registration_check_health() restarts it if needed. Stopping it drops its IPsec keys
                    first, so its FIN goes out in cleartext and unanswered, and that socket blocks the next
@@ -193,12 +193,12 @@ static void *detailed_pps_monitor_thread(void *arg)
 
                 if (ims_registration_reconnect())
                 {
-                    stats_on_success();
+                    ims_stats_on_success();
                     was_ready = 1;
                 }
                 else
                 {
-                    stats_on_failure();
+                    ims_stats_on_failure();
                     was_ready = 0;
                 }
             }
@@ -207,7 +207,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         }
     }
 
-    radio_voice_flag_sync(0);
+    ims_voice_flag_sync(0);
 
     for (int i = 0; i < FD_COUNT; i++)
     {

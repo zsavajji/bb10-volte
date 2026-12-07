@@ -16,7 +16,7 @@
 #include "ims_status.h"
 #include "platform_lifecycle.h"
 #include "carrier_publish.h"
-#include "daemon_stats.h"
+#include "ims_stats.h"
 #include "daemon_self_test.h"
 #include "daemon_ready.h"
 #include "daemon_startup.h"
@@ -87,8 +87,8 @@ static void reset_stats_cli(void)
         return;
     }
 
-    stats_reset();
-    stats_export_to_file();
+    ims_stats_reset();
+    ims_stats_export_to_file();
     printf("[BBE] Statistics reset successfully.\n");
 }
 
@@ -192,7 +192,7 @@ int main(int argc, char *argv[])
             case 1002:
                 return daemon_indicator_check();
             case 1003:
-                stats_print_cli();
+                ims_stats_print_cli();
                 return 0;
             case 1004:
                 reset_stats_cli();

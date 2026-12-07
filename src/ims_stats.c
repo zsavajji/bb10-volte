@@ -1,4 +1,4 @@
-#include "daemon_stats.h"
+#include "ims_stats.h"
 #include "platform_log.h"
 
 #include <stdio.h>
@@ -10,7 +10,7 @@
 
 connection_stats_t g_stats = {0};
 
-void stats_reset(void)
+void ims_stats_reset(void)
 {
     memset(&g_stats, 0, sizeof(g_stats));
     g_stats.last_reset_time = time(NULL);
@@ -19,7 +19,7 @@ void stats_reset(void)
     log_msg("[BBE] STATS_RESET");
 }
 
-void stats_export_to_file(void)
+void ims_stats_export_to_file(void)
 {
     FILE *f = fopen(STATS_FILE_PATH, "w");
     if (!f)
@@ -54,7 +54,7 @@ void stats_export_to_file(void)
     fclose(f);
 }
 
-void stats_print_cli(void)
+void ims_stats_print_cli(void)
 {
     FILE *f = fopen(STATS_FILE_PATH, "r");
     if (f)
@@ -79,15 +79,15 @@ static double timespec_diff_sec(const struct timespec *start, const struct times
 
 int g_drop_pending = 0;
 
-void stats_on_drop(void)
+void ims_stats_on_drop(void)
 {
     g_drop_pending = 1;
     g_stats.total_drops++;
     clock_gettime(CLOCK_MONOTONIC, &g_stats.drop_time);
-    stats_export_to_file();
+    ims_stats_export_to_file();
 }
 
-void stats_on_success(void)
+void ims_stats_on_success(void)
 {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -110,10 +110,10 @@ void stats_on_success(void)
     log_msg("[BBE] STATS_OK: last=%.2fs avg=%.2fs drops=%u",
             recovery_duration, avg_recovery_time, g_stats.total_drops);
 
-    stats_export_to_file();
+    ims_stats_export_to_file();
 }
 
-void stats_on_failure(void)
+void ims_stats_on_failure(void)
 {
     g_stats.failed_reconnects++;
 
@@ -123,5 +123,5 @@ void stats_on_failure(void)
            g_stats.successful_reconnects,
            g_stats.failed_reconnects);
 
-    stats_export_to_file();
+    ims_stats_export_to_file();
 }

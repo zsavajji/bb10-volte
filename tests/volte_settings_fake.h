@@ -47,7 +47,7 @@ static time_t fake_time(time_t *t);
 
 #include "../src/dial_state.c"
 #include "../src/app_status.c"
-#include "../src/dial_selection.c"
+#include "../src/app_dial.c"
 #include "../src/app_debug_report.c"
 #include "../src/app_requests.c"
 #include "../src/wifi_calling.c"

@@ -41,7 +41,7 @@
              [State: Lost]                             [State: Restored]
                      |                                         |
                      v                                         v
-              stats_on_drop()                    ims_rrm still running?
+              ims_stats_on_drop()                    ims_rrm still running?
                      |                                         |
           ims_service_stop() only if SIM or            +---------------+---------------+
              data was lost                     | yes                           | no
@@ -59,7 +59,7 @@
                                                |                [Success]              [Failed]
                                                |                    |                     |
                                                v                    v                     v
-                                       stats_on_success()  stats_on_success()    stats_on_failure()
+                                       ims_stats_on_success()  ims_stats_on_success()    ims_stats_on_failure()
 ```
 
 The fourth descriptor is `/pps/services/phone/public/status`. It doesn't change the system state: a call ending makes the daemon check how the call's dial format fared. The thread runs without it if the object isn't there yet, and keeps trying to open it.
@@ -95,7 +95,7 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 * `carrier_list_fetch.h`: Downloads the Android carrier and APN lists over verified HTTPS.
 * `carrier_list_rows.h`: Carrier list rows, read from the stock list and appended from the Android list.
 * `carrier_list_apns.h`: Picks each carrier's Android APNs and writes the APN table.
-* `daemon_stats.h`: Connection statistics counters and the statistics file.
+* `ims_stats.h`: Connection statistics counters and the statistics file.
 * `radio_state.h`: PPS paths, LTE/SIM/data readiness checks, and SIM carrier detection.
 * `carrier_publish.h`: Publishes the carrier profile to the data service and links the carrier list.
 * `ims_service.h`: Mounts the crypto provider, starts and stops `ims_rrm`, and writes its provisioning.
@@ -103,14 +103,14 @@ A network drop leaves `ims_rrm` running, because it registers again by itself wh
 * `ims_routes.h`: Adds and clears the P-CSCF routes that `ims_rrm` cannot add itself.
 * `wifi_alias.h`: Creates the Wi-Fi calling alias interfaces and clears an alias left with an input and no output.
 * `ims_registration.h`: Waits for IMS registration, reconnects with backoff, resets a stalled radio, checks IMS health, and kills an `ims_rrm` stuck in a call teardown.
-* `radio_voice_flag.h`: Optional forced IMS voice bit in the radio's `network_service`.
+* `ims_voice_flag.h`: Optional forced IMS voice bit in the radio's `network_service`.
 * `daemon_monitor.h`: Background PPS monitor thread and the stop flags set by the signal handlers.
 * `data_dns.h`: Mobile DNS override (carrier, Google, Cloudflare, manual) sent to net_pps as `net_dyn` for `msm0`; the app sets it with `knob=dns:<value>`.
 * `data_reattach.h`: Power-cycles the radio when the network detached mobile data (msm0 has no IP while the modem still reports LTE data service), with back-off; the `data-reattach` knob turns it off.
 * `app_requests.h`: Root side of the settings app: dial format (automatic or manual), VoLTE off, switches, carrier list download, IMS restart, debug report.
 * `dial_state.h`: The dial format, learned domain, automatic selection and last call, with their files; the getters `dial_state_format()`, `dial_state_home_domain()`, `dial_state_voice_off()` and `dial_state_selection()`.
 * `app_status.h`: The status file the settings app reads.
-* `dial_selection.h`: What happens to the dial format on a request from the app, after a call, and when VoLTE is turned off.
+* `app_dial.h`: What happens to the dial format on a request from the app, after a call, and when VoLTE is turned off.
 * `app_debug_report.h`: Runs the debug script and zips its output.
 * `app_parse.h`: Parsers for the app's request file and a profile's APNs. No QNX dependencies.
 * `dial_sip_log.h`: Parsers for `ims_rrm`'s SIP log (learned domain, last call) and what the last call says about its dial mode. No QNX dependencies.

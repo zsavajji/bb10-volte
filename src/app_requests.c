@@ -1,7 +1,7 @@
 #include "app_requests.h"
 #include "app_status.h"
 #include "dial_state.h"
-#include "dial_selection.h"
+#include "app_dial.h"
 #include "app_debug_report.h"
 #include "app_parse.h"
 #include "ims_dca.h"
@@ -13,7 +13,7 @@
 #include "platform_file.h"
 #include "switches.h"
 #include "ims_patch.h"
-#include "radio_voice_flag.h"
+#include "ims_voice_flag.h"
 #include "platform_log.h"
 #include "data_dns.h"
 
@@ -86,7 +86,7 @@ void app_requests_init(void)
     }
 
     /* Calls from before this start are never evaluated: remember the last one in the log. */
-    dial_selection_skip_past_calls();
+    app_dial_skip_past_calls();
 
     mkdir_p(DOCS_DIR, 0777);
     unlink(OLD_REQUEST_PATH); /* no longer read; unlink never follows a link */
@@ -151,7 +151,7 @@ static void apply_knob(char *spec)
 
     if (id == SWITCH_FORCE_IMS_VOICE)
     {
-        /* radio_voice_flag_sync() runs every monitor loop and reads this. */
+        /* ims_voice_flag_sync() runs every monitor loop and reads this. */
         g_force_ims_voice = on;
         app_status_write("idle", on ? "Saved" : "Saved; the phone drops the flag at its next network update");
         return;
@@ -243,7 +243,7 @@ static void restart_ims(void)
         fetch_carrier_list();
         return;
     }
-    dial_selection_apply(g_dial.mode, "IMS restarted");
+    app_dial_apply(g_dial.mode, "IMS restarted");
 }
 
 /* For the loops that keep the monitor from polling: the boot wait for mobile data and IMS reconnects,
@@ -268,7 +268,7 @@ void app_requests_poll_busy(void)
     snprintf(g_app_request_id, sizeof(g_app_request_id), "%s", request);
 
     if (strcmp(mode, "off") == 0)
-        dial_selection_turn_off();
+        app_dial_turn_off();
     else if (debug)
         app_debug_report_run();
     else if (strcmp(action, "fetch") == 0)
@@ -315,7 +315,7 @@ void app_requests_poll(void)
     {
         g_phone_changed = 0;
         sleep(1);
-        dial_selection_after_call();
+        app_dial_after_call();
     }
 
     if (read_request(text, sizeof(text)) < 0)
@@ -343,7 +343,7 @@ void app_requests_poll(void)
 
     if (mode[0])
     {
-        dial_selection_request(mode);
+        app_dial_request(mode);
         return;
     }
 

@@ -329,9 +329,9 @@ void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
 void ims_routes_log_pdn_prefixes(void) { ev("ims_routes_log_pdn_prefixes"); }
 void data_dns_check(void) { ev("data_dns_check"); }
 void data_reattach_check(void) { ev("data_reattach_check"); }
-void stats_on_drop(void) { ev("stats_on_drop"); }
-void stats_on_success(void) { ev("stats_on_success"); }
-void stats_on_failure(void) { ev("stats_on_failure"); }
+void ims_stats_on_drop(void) { ev("ims_stats_on_drop"); }
+void ims_stats_on_success(void) { ev("ims_stats_on_success"); }
+void ims_stats_on_failure(void) { ev("ims_stats_on_failure"); }
 int wifi_alias_repair(void)
 {
     ev("wifi_alias_repair");
@@ -691,7 +691,7 @@ static void t_health_not_ready_resets_timers(void)
     g_lte_monitor_running = 0;
     g_now = T0 + 121; /* 60 s: drop, reconnect fails at once */
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "ims_stats_on_drop", GAVE_UP, "ims_stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 
     /* After that failure the wait is 300 s, but losing the state restores 60 s. */
@@ -705,7 +705,7 @@ static void t_health_not_ready_resets_timers(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 183;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure"); /* was_ready was 0: no DROPPED line */
+    EXPECT_EVENTS(PDN, GAVE_UP, "ims_stats_on_failure"); /* was_ready was 0: no DROPPED line */
 }
 
 static void t_health_interval_and_retry_waits(void)
@@ -734,7 +734,7 @@ static void t_health_interval_and_retry_waits(void)
     g_lte_monitor_running = 0;
     g_now = T0 + 75;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "ims_stats_on_drop", GAVE_UP, "ims_stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 
     /* Recovering: every pass checks, and the wait is 300 s from the end of the failed reconnect. */
@@ -746,10 +746,10 @@ static void t_health_interval_and_retry_waits(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 375;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, GAVE_UP, "ims_stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 
-    /* Next try 300 s later succeeds: stats_on_success, was_ready set, and the wait is 60 s again. */
+    /* Next try 300 s later succeeds: ims_stats_on_success, was_ready set, and the wait is 60 s again. */
     g_lte_monitor_running = 1;
     g_connect_on_start = 1;
     g_now = T0 + 674;
@@ -757,7 +757,7 @@ static void t_health_interval_and_retry_waits(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 675;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, ATT(1), RT, CONNECTED_1, "stats_on_success");
+    EXPECT_EVENTS(PDN, ATT(1), RT, CONNECTED_1, "ims_stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 
     g_connected = 0;
@@ -771,7 +771,7 @@ static void t_health_interval_and_retry_waits(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 750;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "ims_stats_on_drop", GAVE_UP, "ims_stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 }
 
@@ -784,7 +784,7 @@ static void t_health_healthy(void)
     /* Back after a drop: CONNECTED and a success. */
     g_drop_pending = 1;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] CONNECTED", "stats_on_success");
+    EXPECT_EVENTS(PDN, "log [BBE] CONNECTED", "ims_stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 
     /* Already ready: nothing, even with a drop pending. */
@@ -816,7 +816,7 @@ static void t_health_rrm_crashed(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 60;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "ims_stats_on_drop", GAVE_UP, "ims_stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);
 }
 
@@ -829,7 +829,7 @@ static void t_health_reconnect_success(void)
     g_connect_on_start = 1;
     g_now = T0 + 60;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", ATT(1), RT, CONNECTED_1, "stats_on_success");
+    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "ims_stats_on_drop", ATT(1), RT, CONNECTED_1, "ims_stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 
     /* The timers restarted: the next outage again needs 60 s. */
@@ -844,7 +844,7 @@ static void t_health_reconnect_success(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 130;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "stats_on_drop", GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "ims_stats_on_drop", GAVE_UP, "ims_stats_on_failure");
 }
 
 /* ---- Wi-Fi calling ---- */
@@ -917,7 +917,7 @@ static void t_health_wifi_healthy_skips_alias(void)
     g_alias_result = 5;
     g_drop_pending = 1;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "log [BBE] CONNECTED", "stats_on_success");
+    EXPECT_EVENTS(PDN, "log [BBE] CONNECTED", "ims_stats_on_success");
     CHECK_INT("was_ready", was_ready, 1);
 }
 
@@ -934,7 +934,7 @@ static void t_health_wifi_rrm_not_running(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 60;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, GAVE_UP, "ims_stats_on_failure");
 }
 
 static void t_health_wifi_clears_down_timer(void)
@@ -960,7 +960,7 @@ static void t_health_wifi_clears_down_timer(void)
     EXPECT_EVENTS(PDN);
     g_now = T0 + 130;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, GAVE_UP, "stats_on_failure");
+    EXPECT_EVENTS(PDN, GAVE_UP, "ims_stats_on_failure");
 }
 
 /* ====================================================================================== */

@@ -292,11 +292,11 @@ void radio_state_log_transition(radio_state_t o, radio_state_t n)
 {
     ev("radio_state_log_transition %d%d%d -> %d%d%d", o.lte_ok, o.sim_ok, o.data_ok, n.lte_ok, n.sim_ok, n.data_ok);
 }
-void stats_reset(void) { ev("stats_reset"); }
-void stats_export_to_file(void) { ev("stats_export_to_file"); }
-void stats_on_drop(void) { ev("stats_on_drop"); }
-void stats_on_success(void) { ev("stats_on_success"); }
-void stats_on_failure(void) { ev("stats_on_failure"); }
+void ims_stats_reset(void) { ev("ims_stats_reset"); }
+void ims_stats_export_to_file(void) { ev("ims_stats_export_to_file"); }
+void ims_stats_on_drop(void) { ev("ims_stats_on_drop"); }
+void ims_stats_on_success(void) { ev("ims_stats_on_success"); }
+void ims_stats_on_failure(void) { ev("ims_stats_on_failure"); }
 void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
 void app_requests_poll(void)
 {
@@ -313,7 +313,7 @@ int carrier_publish_refresh_list(int force)
     ev("carrier_publish_refresh_list %d", force);
     return w.refresh_ret;
 }
-void radio_voice_flag_sync(int allowed) { ev("radio_voice_flag_sync %d", allowed); }
+void ims_voice_flag_sync(int allowed) { ev("ims_voice_flag_sync %d", allowed); }
 void ims_registration_check_health(int *was_ready)
 {
     ev("ims_registration_check_health was_ready=%d", *was_ready);
@@ -379,11 +379,11 @@ static void a_now_1600_downloaded(void) { w.now = 1600, w.refresh_ret = 1; }
     g_nsteps = (int)(sizeof(s_) / sizeof(s_[0]))
 
 #define OPENS "lifecycle_start_worker", "open " P_RADIO, "open " P_UICC, "open " P_DATA, "open " P_PHONE
-#define EXIT4 "radio_voice_flag_sync 0", "close 10", "close 11", "close 12", "close 13"
-#define EXIT3 "radio_voice_flag_sync 0", "close 10", "close 11", "close 12"
+#define EXIT4 "ims_voice_flag_sync 0", "close 10", "close 11", "close 12", "close 13"
+#define EXIT3 "ims_voice_flag_sync 0", "close 10", "close 11", "close 12"
 /* One pass without a state change: the checks in their order */
 #define PASS(wr)                                                                                     \
-    "ims_routes_add_missing", "app_requests_poll", "radio_voice_flag_sync 1", "ims_registration_check_health was_ready=" #wr, \
+    "ims_routes_add_missing", "app_requests_poll", "ims_voice_flag_sync 1", "ims_registration_check_health was_ready=" #wr, \
     "ims_watchdog_check", "data_dns_check", "data_reattach_check"
 #define POLL(t) "poll timeout=" #t " fds=10,11,12,13"
 #define OPEN_FAILED_LOG "log [BBE] PPS_OPEN_FAILED: " P_PHONE
@@ -542,8 +542,8 @@ static void t_pass_order(void)
     STEPS(STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, OPEN_FAILED_LOG,
-                  "stats_reset", "stats_export_to_file", "open " P_PHONE, "log [BBE] PPS_OPENED: " P_PHONE,
-                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_stats_reset", "ims_stats_export_to_file", "open " P_PHONE, "log [BBE] PPS_OPENED: " P_PHONE,
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
                   "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
     CHECK_INT("reset request consumed", g_reset_stats_requested, 0);
@@ -553,7 +553,7 @@ static void t_stats_reset_arrives_while_polling(void)
     begin();
     STEPS(TMO(a_reset_request), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "stats_reset", "stats_export_to_file", PASS(1), POLL(5000), EXIT4);
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "ims_stats_reset", "ims_stats_export_to_file", PASS(1), POLL(5000), EXIT4);
     CHECK_INT("reset request consumed", g_reset_stats_requested, 0);
 }
 static void t_stop_flag_does_not_end_the_loop(void)
@@ -596,7 +596,7 @@ static void t_poll_timeout_choice(void)
     w.state = t[g_case].state;
     STEPS(STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "radio_voice_flag_sync 1", t[g_case].pass,
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "ims_voice_flag_sync 1", t[g_case].pass,
                   "ims_watchdog_check", "data_dns_check", "data_reattach_check", t[g_case].poll, EXIT4);
 }
 static void t_poll_timeout_follows_health_check(void)
@@ -692,9 +692,9 @@ static void t_ready_to_lost(void)
     g_nsteps = 2;
     run_monitor();
     if (t[g_case].stops)
-        EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", t[g_case].transition, "stats_on_drop", "ims_service_stop", PASS(0), POLL(5000), EXIT4);
+        EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", t[g_case].transition, "ims_stats_on_drop", "ims_service_stop", PASS(0), POLL(5000), EXIT4);
     else
-        EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", t[g_case].transition, "stats_on_drop", PASS(0), POLL(5000), EXIT4);
+        EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", t[g_case].transition, "ims_stats_on_drop", PASS(0), POLL(5000), EXIT4);
     CHECK_INT("g_radio_state replaced", g_radio_state.lte_ok, w.state.lte_ok);
     CHECK_INT("g_radio_state replaced (sim)", g_radio_state.sim_ok, w.state.sim_ok);
     CHECK_INT("g_radio_state replaced (data)", g_radio_state.data_ok, w.state.data_ok);
@@ -723,7 +723,7 @@ static void t_restored_reconnect_succeeds(void)
     STEPS(EVT(POLLIN, 0, 0, 0, st_111), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111",
-                  "log [BBE] RESTORED: STARTING_RECONNECT", "ims_registration_reconnect", "stats_on_success",
+                  "log [BBE] RESTORED: STARTING_RECONNECT", "ims_registration_reconnect", "ims_stats_on_success",
                   PASS(1), POLL(5000), EXIT4);
 }
 static void t_restored_reconnect_fails(void)
@@ -735,7 +735,7 @@ static void t_restored_reconnect_fails(void)
     STEPS(EVT(POLLIN, 0, 0, 0, st_111), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111",
-                  "log [BBE] RESTORED: STARTING_RECONNECT", "ims_registration_reconnect", "stats_on_failure",
+                  "log [BBE] RESTORED: STARTING_RECONNECT", "ims_registration_reconnect", "ims_stats_on_failure",
                   PASS(0), POLL(1000), EXIT4);
 }
 static void t_restored_rrm_running_no_reconnect(void)
@@ -774,10 +774,10 @@ static void t_drop_then_restore_full_cycle(void)
     STEPS(EVT(POLLIN, 0, 0, 0, st_101), EVT(0, POLLIN, 0, 0, a_rrm_gone), EVT(0, POLLIN, 0, 0, st_111), STOP);
     run_monitor();
     /* The third event is the restore: the state change was applied by the second step's world */
-    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", "radio_state_log_transition 111 -> 101", "stats_on_drop", "ims_service_stop",
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 10", "radio_state_log_transition 111 -> 101", "ims_stats_on_drop", "ims_service_stop",
                   PASS(0), POLL(5000), "read 11",
                   PASS(0), POLL(5000), "read 11", "radio_state_log_transition 101 -> 111", "log [BBE] RESTORED: STARTING_RECONNECT",
-                  "ims_registration_reconnect", "stats_on_success", PASS(1), POLL(5000), EXIT4);
+                  "ims_registration_reconnect", "ims_stats_on_success", PASS(1), POLL(5000), EXIT4);
 }
 
 /* ====================================================================================== */
@@ -805,7 +805,7 @@ static void t_other_carrier_ignored_when_sim_lost(void)
     begin();
     STEPS(EVT(0, POLLIN, 0, 0, a_sim_changed_and_sim_lost), STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 11", "radio_state_log_transition 111 -> 101", "stats_on_drop", "ims_service_stop",
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), "read 11", "radio_state_log_transition 111 -> 101", "ims_stats_on_drop", "ims_service_stop",
                   PASS(0), POLL(5000), EXIT4);
     CHECK_INT("no restart", g_restart_requested, 0);
 }
@@ -834,7 +834,7 @@ static void t_stats_reset_before_restart_check(void)
     g_reset_stats_requested = 1;
     g_restart_requested = 1;
     run_monitor();
-    EXPECT_EVENTS(OPENS, "stats_reset", "stats_export_to_file", "ims_routes_add_missing", "app_requests_poll", EXIT4);
+    EXPECT_EVENTS(OPENS, "ims_stats_reset", "ims_stats_export_to_file", "ims_routes_add_missing", "app_requests_poll", EXIT4);
 }
 
 /* ====================================================================================== */
@@ -850,12 +850,12 @@ static void t_db_retry_timeline(void)
     run_monitor();
     EXPECT_EVENTS(OPENS,
                   /* 1000: first try */
-                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
                   "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   /* 1299: 299 s later, not yet */
                   PASS(1), POLL(5000),
                   /* 1300: 300 s later, again */
-                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
                   "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   /* 1600: 300 s later, downloaded: restart, nothing else this pass */
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0",
@@ -871,7 +871,7 @@ static void t_db_retry_negative_result_is_not_a_download(void)
     w.refresh_ret = -1;
     STEPS(STOP);
     run_monitor();
-    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
                   "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000), EXIT4);
     CHECK_INT("no restart", g_restart_requested, 0);
 }
@@ -891,7 +891,7 @@ static void t_db_not_retried_when_present(void)
     STEPS(TMO(a_db_missing), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000),
-                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
                   "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
 }
@@ -903,7 +903,7 @@ static void t_db_not_retried_when_data_off(void)
     STEPS(TMO(a_data_on), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000),
-                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
                   "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
 }
@@ -915,7 +915,7 @@ static void t_db_not_retried_when_state_not_ready(void)
     STEPS(EVT(POLLIN, 0, 0, 0, a_ready_and_rrm_running), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111",
-                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "radio_voice_flag_sync 1",
+                  "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
                   "ims_registration_check_health was_ready=0", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(1000),
                   EXIT4);
 }

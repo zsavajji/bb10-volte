@@ -1,12 +1,12 @@
 /* Characterization test for the status decoders of the daemon: src/daemon_self_test.c (daemon_self_test_ims_status() and
  * daemon_self_test_voice_flag_and_routes(), which only ran on the phone through --self-test), the PPS decoders of
  * src/daemon_indicator.c (ims_status_parse, ims_status_registered, daemon_indicator_icon_state, daemon_indicator_pid) and
- * src/radio_voice_flag.c (radio_voice_flag_next, radio_voice_flag_sync).
+ * src/ims_voice_flag.c (ims_voice_flag_next, ims_voice_flag_sync).
  *
  * It pins today's behaviour so the files can be restructured without changing it. The PPS decoder
  * of libpps is replaced by tests/qnx/status/sys/pps.h, a small model of PPS text; PPS objects the
  * code reads are scripted per path, and every write (append_file) and log line is an event.
- * Each scenario runs in a forked child, since radio_voice_flag.c keeps state in a static.
+ * Each scenario runs in a forked child, since ims_voice_flag.c keeps state in a static.
  *
  * Build and run (from the repo root):
  *   cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx/status -Itests/qnx tests/test_ims_status.c -o build/test_ims_status && ./build/test_ims_status
@@ -93,7 +93,7 @@ static int fake_close(int fd)
 #define close fake_close
 #include "../src/daemon_indicator.c"
 #include "../src/ims_status.c"
-#include "../src/radio_voice_flag.c"
+#include "../src/ims_voice_flag.c"
 #include "../src/ims_routes.c"
 #include "../src/daemon_self_test.c"
 #undef open
@@ -376,7 +376,7 @@ static void t_pid_getlk_fails(void)
 }
 
 /* ====================================================================================== */
-/* radio_voice_flag_next                                                                    */
+/* ims_voice_flag_next                                                                    */
 /* ====================================================================================== */
 #define LTE 0x200000UL
 #define VOICE 0x2000000UL
@@ -412,10 +412,10 @@ static void t_next_table(void)
 {
     for (size_t i = 0; i < sizeof(k_next) / sizeof(k_next[0]); i++)
     {
-        unsigned long got = radio_voice_flag_next(k_next[i].service, k_next[i].ims_up);
+        unsigned long got = ims_voice_flag_next(k_next[i].service, k_next[i].ims_up);
         if (got != k_next[i].want)
         {
-            fprintf(stderr, "FAIL radio_voice_flag_next case %zu: 0x%lx,%d -> 0x%lx, expected 0x%lx\n", i,
+            fprintf(stderr, "FAIL ims_voice_flag_next case %zu: 0x%lx,%d -> 0x%lx, expected 0x%lx\n", i,
                     k_next[i].service, k_next[i].ims_up, got, k_next[i].want);
             _exit(1);
         }
@@ -423,7 +423,7 @@ static void t_next_table(void)
 }
 
 /* ====================================================================================== */
-/* radio_voice_flag_sync                                                                         */
+/* ims_voice_flag_sync                                                                         */
 /* ====================================================================================== */
 #define RADIO "/pps/services/cellular/radioctrl/status_public"
 #define IMS "/pps/services/ims/status_public"
@@ -452,14 +452,14 @@ static void t_sync_forced_off(void)
 {
     ready(SVC_LTE, 1, 1);
     g_force_ims_voice = 0;
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
 }
 
 static void t_sync_radio_unreadable(void)
 {
     g_force_ims_voice = 1;
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
 }
 
@@ -467,84 +467,84 @@ static void t_sync_no_key(void)
 {
     script_object(RADIO, "@status_public\nnetwork_technology::lte\n");
     g_force_ims_voice = 1;
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
 }
 
 static void t_sync_sets(void)
 {
     ready(SVC_LTE, 1, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
 }
 
 static void t_sync_already_set(void)
 {
     ready(SVC_LTE_VOICE, 1, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_ON);
 }
 
 static void t_sync_ims_down_clears(void)
 {
     ready(SVC_LTE_VOICE, 0, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
 }
 
 static void t_sync_ims_down_nothing_to_clear(void)
 {
     ready(SVC_LTE, 0, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_not_allowed_clears(void)
 {
     ready(SVC_LTE_VOICE, 1, 1);
-    radio_voice_flag_sync(0);
+    ims_voice_flag_sync(0);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
 }
 
 static void t_sync_not_allowed_no_set(void)
 {
     ready(SVC_LTE, 1, 1);
-    radio_voice_flag_sync(0);
+    ims_voice_flag_sync(0);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_lte_not_ok_clears(void)
 {
     ready(SVC_LTE_VOICE, 1, 0);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
 }
 
 static void t_sync_lte_not_ok_no_set(void)
 {
     ready(SVC_LTE, 1, 0);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_no_lte_bit_never_sets(void)
 {
     ready(SVC_GSM, 1, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_no_lte_bit_clears(void)
 {
     ready(SVC_GSM_VOICE, 1, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS("append " RADIO " [n]network_service:n:" SVC_GSM "\n", LOG_OFF);
 }
 
 static void t_sync_allowed_any_nonzero(void)
 {
     ready(SVC_LTE, 1, 5);
-    radio_voice_flag_sync(7);
+    ims_voice_flag_sync(7);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
 }
 
@@ -554,47 +554,47 @@ static void t_sync_not_a_number(void)
     script_object(IMS, HEAD OK_STATUS OK_RAN OK_CFG);
     g_radio_state.lte_ok = 1;
     g_force_ims_voice = 1;
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_OFF);
 }
 
 static void t_sync_logs_on_change_only(void)
 {
     ready(SVC_LTE, 1, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
     ready(SVC_LTE_VOICE, 1, 1);
-    radio_voice_flag_sync(1); /* still on: no log */
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1); /* still on: no log */
+    ims_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
     ready(SVC_LTE_VOICE, 0, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_CLEAR, LOG_OFF);
     ready(SVC_LTE, 0, 1);
-    radio_voice_flag_sync(1); /* still off: no log */
+    ims_voice_flag_sync(1); /* still off: no log */
     EXPECT_NO_EVENTS();
     ready(SVC_LTE, 1, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(APPEND_SET, LOG_ON);
 }
 
 static void t_sync_forced_off_keeps_logged_state(void)
 {
     ready(SVC_LTE_VOICE, 1, 1);
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_EVENTS(LOG_ON);
     g_force_ims_voice = 0;
-    radio_voice_flag_sync(1);
+    ims_voice_flag_sync(1);
     EXPECT_NO_EVENTS();
     g_force_ims_voice = 1;
-    radio_voice_flag_sync(1); /* the state did not change meanwhile: no second log */
+    ims_voice_flag_sync(1); /* the state did not change meanwhile: no second log */
     EXPECT_NO_EVENTS();
 }
 
 static void t_sync_first_call_logs_off(void)
 {
     ready(SVC_LTE, 0, 0);
-    radio_voice_flag_sync(0);
+    ims_voice_flag_sync(0);
     EXPECT_EVENTS(LOG_OFF);
 }
 

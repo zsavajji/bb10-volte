@@ -110,9 +110,9 @@ void ims_service_allow_provisioning(void) {}
 void ims_routes_delete_stale(void) {}
 void ims_routes_add_missing(void) {}
 void ims_routes_log_pdn_prefixes(void) {}
-void stats_on_drop(void) {}
-void stats_on_success(void) {}
-void stats_on_failure(void) {}
+void ims_stats_on_drop(void) {}
+void ims_stats_on_success(void) {}
+void ims_stats_on_failure(void) {}
 static int g_alias_result, g_alias_checks, g_reloads;
 int wifi_alias_repair(void) { g_alias_checks++; return g_alias_result; }
 int carrier_publish_reload(void) { g_reloads++; return 1; }

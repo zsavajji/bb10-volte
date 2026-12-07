@@ -1,4 +1,4 @@
-/* Characterization test for src/daemon_stats.c: the counters, the average recovery time, the exact
+/* Characterization test for src/ims_stats.c: the counters, the average recovery time, the exact
  * text of the stats file and of --stats on the command line.
  *
  * It pins today's behaviour so the file can be restructured without changing it. The clock
@@ -69,7 +69,7 @@ int slog2f(slog2_buffer_t buffer, uint16_t code, uint8_t severity, const char *f
 #define time fake_time
 #define localtime fake_localtime
 #define fopen fake_fopen
-#include "../src/daemon_stats.c"
+#include "../src/ims_stats.c"
 #undef clock_gettime
 #undef time
 #undef localtime
@@ -119,7 +119,7 @@ static void t_reset(void)
     g_stats.drop_time.tv_nsec = 9;
     g_drop_pending = 1;
     g_now = 86400 + 3661; /* 1970-01-02 01:01:01 UTC */
-    stats_reset();
+    ims_stats_reset();
     EXPECT_EVENTS("slog2 INFO [STATS] Connection statistics counters reset.", "log [BBE] STATS_RESET");
     CHECK_INT("drops", g_stats.total_drops, 0);
     CHECK_INT("ok", g_stats.successful_reconnects, 0);
@@ -139,7 +139,7 @@ static void t_initial_state(void)
     CHECK_INT("reset time", g_stats.last_reset_time, 0);
 }
 
-/* ---- stats_export_to_file ---- */
+/* ---- ims_stats_export_to_file ---- */
 static void t_export_text(void)
 {
     g_stats.last_reset_time = 86400 + 3661;
@@ -147,14 +147,14 @@ static void t_export_text(void)
     g_stats.successful_reconnects = 2;
     g_stats.failed_reconnects = 1;
     g_stats.total_recovery_time_sec = 5.0;
-    stats_export_to_file();
+    ims_stats_export_to_file();
     CHECK_STR("file", stats_file(), STATS_TEXT("1970-01-02 01:01:01", "3", "2", "1", "2.50"));
     EXPECT_NO_EVENTS();
 }
 
 static void t_export_zeros(void)
 {
-    stats_export_to_file();
+    ims_stats_export_to_file();
     CHECK_STR("file", stats_file(), STATS_TEXT("1970-01-01 00:00:00", "0", "0", "0", "0.00"));
 }
 
@@ -162,7 +162,7 @@ static void t_export_no_reconnects_ignores_total(void)
 {
     g_stats.total_drops = 4;
     g_stats.total_recovery_time_sec = 99.0;
-    stats_export_to_file();
+    ims_stats_export_to_file();
     CHECK_STR("file", stats_file(), STATS_TEXT("1970-01-01 00:00:00", "4", "0", "0", "0.00"));
 }
 
@@ -170,7 +170,7 @@ static void t_export_rounding(void)
 {
     g_stats.successful_reconnects = 3;
     g_stats.total_recovery_time_sec = 10.0;
-    stats_export_to_file();
+    ims_stats_export_to_file();
     CHECK_STR("file", stats_file(), STATS_TEXT("1970-01-01 00:00:00", "0", "3", "0", "3.33"));
 }
 
@@ -181,7 +181,7 @@ static void t_export_large_counters(void)
     g_stats.failed_reconnects = 123456;
     g_stats.total_recovery_time_sec = 1234.5;
     g_stats.last_reset_time = 951782399; /* 2000-02-28 23:59:59 UTC */
-    stats_export_to_file();
+    ims_stats_export_to_file();
     CHECK_STR("file", stats_file(), STATS_TEXT("2000-02-28 23:59:59", "4294967295", "1", "123456", "1234.50"));
 }
 
@@ -189,7 +189,7 @@ static void t_export_no_local_time(void)
 {
     g_localtime_null = 1;
     g_stats.total_drops = 1;
-    stats_export_to_file();
+    ims_stats_export_to_file();
     CHECK_STR("file", stats_file(), STATS_TEXT("N/A", "1", "0", "0", "0.00"));
 }
 
@@ -199,26 +199,26 @@ static void t_export_replaces_old_file(void)
     memset(old, 'x', sizeof(old) - 1);
     old[sizeof(old) - 1] = '\0';
     put_stats_file(old);
-    stats_export_to_file();
+    ims_stats_export_to_file();
     CHECK_STR("file", stats_file(), STATS_TEXT("1970-01-01 00:00:00", "0", "0", "0", "0.00"));
 }
 
 static void t_export_cannot_open(void)
 {
     g_open_write_fails = 1;
-    stats_export_to_file();
+    ims_stats_export_to_file();
     EXPECT_EVENTS("verbose Failed to open stats file for writing: /var/run/bb10_volte_stats.txt");
     CHECK_STR("no file", stats_file(), NULL);
 }
 
-/* ---- stats_on_drop ---- */
+/* ---- ims_stats_on_drop ---- */
 static void t_drop(void)
 {
     at(100, 500000000);
     g_now = 7200;
-    stats_reset();
+    ims_stats_reset();
     g_nev = 0;
-    stats_on_drop();
+    ims_stats_on_drop();
     CHECK_INT("pending", g_drop_pending, 1);
     CHECK_INT("drops", g_stats.total_drops, 1);
     CHECK_INT("drop sec", g_stats.drop_time.tv_sec, 100);
@@ -230,9 +230,9 @@ static void t_drop(void)
 static void t_drop_twice(void)
 {
     at(100, 500000000);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(250, 1);
-    stats_on_drop();
+    ims_stats_on_drop();
     CHECK_INT("drops", g_stats.total_drops, 2);
     CHECK_INT("drop sec", g_stats.drop_time.tv_sec, 250);
     CHECK_INT("drop nsec", g_stats.drop_time.tv_nsec, 1);
@@ -243,19 +243,19 @@ static void t_drop_unwritable_file(void)
 {
     g_open_write_fails = 1;
     at(5, 0);
-    stats_on_drop();
+    ims_stats_on_drop();
     CHECK_INT("pending", g_drop_pending, 1);
     CHECK_INT("drops", g_stats.total_drops, 1);
     EXPECT_EVENTS("verbose Failed to open stats file for writing: /var/run/bb10_volte_stats.txt");
 }
 
-/* ---- stats_on_success ---- */
+/* ---- ims_stats_on_success ---- */
 static void t_success(void)
 {
     at(100, 500000000);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(103, 250000000);
-    stats_on_success();
+    ims_stats_on_success();
     EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 2.75s | Drops: 1 | Reconnects: 1 | Failed: 0 | Avg Recovery: 2.75s",
                   "log [BBE] STATS_OK: last=2.75s avg=2.75s drops=1");
     CHECK_INT("pending", g_drop_pending, 0);
@@ -267,15 +267,15 @@ static void t_success(void)
 static void t_success_average(void)
 {
     at(100, 500000000);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(103, 250000000);
-    stats_on_success();
+    ims_stats_on_success();
     EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 2.75s | Drops: 1 | Reconnects: 1 | Failed: 0 | Avg Recovery: 2.75s",
                   "log [BBE] STATS_OK: last=2.75s avg=2.75s drops=1");
     at(200, 0);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(201, 250000000);
-    stats_on_success();
+    ims_stats_on_success();
     EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 1.25s | Drops: 2 | Reconnects: 2 | Failed: 0 | Avg Recovery: 2.00s",
                   "log [BBE] STATS_OK: last=1.25s avg=2.00s drops=2");
     CHECK_STR("file", stats_file(), STATS_TEXT("1970-01-01 00:00:00", "2", "2", "0", "2.00"));
@@ -284,9 +284,9 @@ static void t_success_average(void)
 static void t_success_nanosecond_borrow(void)
 {
     at(100, 900000000);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(101, 100000000);
-    stats_on_success();
+    ims_stats_on_success();
     EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 0.20s | Drops: 1 | Reconnects: 1 | Failed: 0 | Avg Recovery: 0.20s",
                   "log [BBE] STATS_OK: last=0.20s avg=0.20s drops=1");
 }
@@ -294,11 +294,11 @@ static void t_success_nanosecond_borrow(void)
 static void t_success_after_failure(void)
 {
     at(10, 0);
-    stats_on_drop();
-    stats_on_failure();
-    stats_on_failure();
+    ims_stats_on_drop();
+    ims_stats_on_failure();
+    ims_stats_on_failure();
     at(14, 0);
-    stats_on_success();
+    ims_stats_on_success();
     EXPECT_EVENTS("slog2 WARNING [STATS] IMS Reconnect Failed | Drops: 1 | Reconnects: 0 | Failed: 1",
                   "slog2 WARNING [STATS] IMS Reconnect Failed | Drops: 1 | Reconnects: 0 | Failed: 2",
                   "slog2 INFO [STATS] IMS Restored in 4.00s | Drops: 1 | Reconnects: 1 | Failed: 2 | Avg Recovery: 4.00s",
@@ -311,7 +311,7 @@ static void t_success_without_drop(void)
     /* No drop was recorded: the recovery is measured from the zero timestamp. */
     at(5000, 0);
     g_drop_pending = 1;
-    stats_on_success();
+    ims_stats_on_success();
     EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 5000.00s | Drops: 0 | Reconnects: 1 | Failed: 0 | Avg Recovery: 5000.00s",
                   "log [BBE] STATS_OK: last=5000.00s avg=5000.00s drops=0");
     CHECK_INT("pending", g_drop_pending, 0);
@@ -320,21 +320,21 @@ static void t_success_without_drop(void)
 static void t_success_unwritable_file(void)
 {
     at(1, 0);
-    stats_on_drop();
+    ims_stats_on_drop();
     g_open_write_fails = 1;
     at(2, 0);
-    stats_on_success();
+    ims_stats_on_success();
     EXPECT_EVENTS("slog2 INFO [STATS] IMS Restored in 1.00s | Drops: 1 | Reconnects: 1 | Failed: 0 | Avg Recovery: 1.00s",
                   "log [BBE] STATS_OK: last=1.00s avg=1.00s drops=1",
                   "verbose Failed to open stats file for writing: /var/run/bb10_volte_stats.txt");
 }
 
-/* ---- stats_on_failure ---- */
+/* ---- ims_stats_on_failure ---- */
 static void t_failure(void)
 {
     g_drop_pending = 1;
     g_stats.total_drops = 1;
-    stats_on_failure();
+    ims_stats_on_failure();
     EXPECT_EVENTS("slog2 WARNING [STATS] IMS Reconnect Failed | Drops: 1 | Reconnects: 0 | Failed: 1");
     CHECK_INT("failed", g_stats.failed_reconnects, 1);
     CHECK_INT("pending stays", g_drop_pending, 1);
@@ -343,27 +343,27 @@ static void t_failure(void)
 
 static void t_failure_alone(void)
 {
-    stats_on_failure();
-    stats_on_failure();
-    stats_on_failure();
+    ims_stats_on_failure();
+    ims_stats_on_failure();
+    ims_stats_on_failure();
     CHECK_INT("failed", g_stats.failed_reconnects, 3);
     CHECK_INT("drops", g_stats.total_drops, 0);
     CHECK_INT("pending", g_drop_pending, 0);
     CHECK_STR("file", stats_file(), STATS_TEXT("1970-01-01 00:00:00", "0", "0", "3", "0.00"));
 }
 
-/* ---- stats_print_cli ---- */
+/* ---- ims_stats_print_cli ---- */
 static void t_print_cli_file(void)
 {
     g_now = 86400 + 3661;
-    stats_reset();
+    ims_stats_reset();
     at(10, 0);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(12, 500000000);
-    stats_on_success();
+    ims_stats_on_success();
     g_nev = 0;
     cap_begin();
-    stats_print_cli();
+    ims_stats_print_cli();
     CHECK_STR("stdout", cap_end(), STATS_TEXT("1970-01-02 01:01:01", "1", "1", "0", "2.50"));
     EXPECT_NO_EVENTS();
 }
@@ -371,7 +371,7 @@ static void t_print_cli_file(void)
 static void t_print_cli_no_file(void)
 {
     cap_begin();
-    stats_print_cli();
+    ims_stats_print_cli();
     CHECK_STR("stdout", cap_end(), "No active statistics file found at /var/run/bb10_volte_stats.txt\n");
 }
 
@@ -379,7 +379,7 @@ static void t_print_cli_prints_file_as_is(void)
 {
     put_stats_file("anything\nat all\n");
     cap_begin();
-    stats_print_cli();
+    ims_stats_print_cli();
     CHECK_STR("stdout", cap_end(), "anything\nat all\n");
 }
 
@@ -387,7 +387,7 @@ static void t_print_cli_empty_file(void)
 {
     put_stats_file("");
     cap_begin();
-    stats_print_cli();
+    ims_stats_print_cli();
     CHECK_STR("stdout", cap_end(), "");
 }
 
@@ -395,7 +395,7 @@ static void t_print_cli_does_not_write(void)
 {
     g_stats.total_drops = 9;
     cap_begin();
-    stats_print_cli();
+    ims_stats_print_cli();
     cap_end();
     CHECK_STR("file stays absent", stats_file(), NULL);
 }
@@ -404,18 +404,18 @@ static void t_print_cli_does_not_write(void)
 static void t_sequence(void)
 {
     g_now = 3600;
-    stats_reset();
+    ims_stats_reset();
     at(100, 0);
-    stats_on_drop();
-    stats_on_failure();
+    ims_stats_on_drop();
+    ims_stats_on_failure();
     at(160, 0);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(161, 500000000);
-    stats_on_success();
+    ims_stats_on_success();
     at(300, 0);
-    stats_on_drop();
+    ims_stats_on_drop();
     at(303, 0);
-    stats_on_success();
+    ims_stats_on_success();
     CHECK_INT("drops", g_stats.total_drops, 3);
     CHECK_INT("ok", g_stats.successful_reconnects, 2);
     CHECK_INT("failed", g_stats.failed_reconnects, 1);

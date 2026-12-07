@@ -13,6 +13,7 @@
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "platform_paths.h"
+#include "switches.h"
 #include "platform_zip.h"
 #include "ims_patch.h"
 #include "radio_voice_flag.h"
@@ -57,72 +58,23 @@ static volatile int g_phone_changed;
 static int g_carrier_id = -1;
 static int g_inited = 0;
 
-/* On/off knobs the settings app can flip. Each is a flag file in the data folder: present = on.
-   A per-carrier knob's file is <name>-<carrier id>. A file shipped in pkg/data comes back
-   on a reinstall. */
-typedef struct
-{
-    const char *name;
-    int per_carrier;
-} knob_t;
+/* The settings app flips the first SWITCH_APP_COUNT switches (switches.c). A file shipped in
+   pkg/data comes back on a reinstall. */
 
-static const knob_t g_knobs[] = {
-    {"force-ims-voice", 0}, /* keep the VoPS bit set while IMS is registered (radio_voice_flag.c) */
-    {"rtcp-bw", 1},         /* non-zero SDP b=RS/b=RR, ims_patch.c PATCH_RTCP */
-    {"no-cs", 1},           /* no 2G or 3G here: no CS redial of a VoLTE call (ims_service.c) */
-    {"data-reattach", 0},   /* power-cycle the radio when the network detaches mobile data (data_reattach.c) */
-    {"ims-without-data", 0}, /* IMS stays up with Mobile Data off (radio_state.c, carrier_profile.c) */
-    {"sms-over-ims", 0},    /* outgoing SMS over IMS instead of the CS network (ims_service.c) */
-    {"wifi-calling", 0},    /* calls over Wi-Fi through the carrier's ePDG, experimental; needs data/epdg-<id> (ims_service.c) */
-};
-#define KNOB_COUNT (sizeof(g_knobs) / sizeof(g_knobs[0]))
-
-static int knob_path(const knob_t *k, char *out, size_t n)
-{
-    int len;
-
-    if (k->per_carrier && g_carrier_id <= 0)
-        return -1;
-    if (k->per_carrier)
-        len = snprintf(out, n, "%s/%s-%d", g_data_path, k->name, g_carrier_id);
-    else
-        len = snprintf(out, n, "%s/%s", g_data_path, k->name);
-    return len < 0 || (size_t)len >= n ? -1 : 0;
-}
-
-/* Whether the app may see and flip this knob now. Wi-Fi calling also needs the carrier to have
+/* Whether the app may see and flip this switch now. Wi-Fi calling also needs the carrier to have
    an ePDG file, so it is hidden on one that has none. */
-static int knob_available(const knob_t *k)
+static int knob_available(switch_id_t id)
 {
     char path[512];
 
-    if (knob_path(k, path, sizeof(path)) != 0)
+    if (switch_path(id, g_carrier_id, path, sizeof(path)) != 0)
         return 0;
-    if (strcmp(k->name, "wifi-calling") == 0)
+    if (id == SWITCH_WIFI_CALLING)
     {
         snprintf(path, sizeof(path), "%s/epdg-%d", g_data_path, g_carrier_id);
         return g_carrier_id > 0 && access(path, F_OK) == 0;
     }
     return 1;
-}
-
-static int knob_on(const knob_t *k)
-{
-    char path[512];
-
-    return knob_path(k, path, sizeof(path)) == 0 && access(path, F_OK) == 0;
-}
-
-static const knob_t *knob_find(const char *name)
-{
-    size_t i;
-
-    for (i = 0; i < KNOB_COUNT; i++)
-    {
-        if (strcmp(g_knobs[i].name, name) == 0)
-            return &g_knobs[i];
-    }
-    return NULL;
 }
 
 /* --- per-carrier data files (dial-modes / learned-domains) --- */
@@ -298,14 +250,14 @@ static void write_status(const char *state, const char *message)
 
     /* name:0|1 for every knob that can be flipped now; a per-carrier one waits for the carrier. */
     knobs[0] = '\0';
-    for (i = 0; i < KNOB_COUNT; i++)
+    for (i = 0; i < SWITCH_APP_COUNT; i++)
     {
         int n;
 
-        if (!knob_available(&g_knobs[i]))
+        if (!knob_available((switch_id_t)i))
             continue;
         n = snprintf(knobs + used, sizeof(knobs) - used, "%s%s:%d", used ? "," : "",
-                     g_knobs[i].name, knob_on(&g_knobs[i]));
+                     switch_name((switch_id_t)i), switch_on((switch_id_t)i, g_carrier_id));
         if (n < 0 || (size_t)n >= sizeof(knobs) - used)
         {
             knobs[used] = '\0';
@@ -527,7 +479,7 @@ void volte_settings_init(void)
     /* Test for Telekom DE's 503 (1:223): data/rtcp-bw-<id> turns on the ims_patch.c site that
        gives our SDP non-zero b=RS/b=RR, as Telekom's own offers have. Set here, not with the DCA
        configs, because every start path runs this before ims_rrm starts. */
-    g_ims_patch_rtcp_bw = knob_on(knob_find("rtcp-bw"));
+    g_ims_patch_rtcp_bw = switch_on(SWITCH_RTCP_BW, g_carrier_id);
     if (g_ims_patch_rtcp_bw)
         log_msg("[BBE] RTCP_BW: patch on for carrier %d", g_carrier_id);
 
@@ -673,9 +625,8 @@ static void auto_check_last_call(void)
    the mobile DNS override (data_dns.c), which never touches IMS. */
 static void apply_knob(char *spec)
 {
-    char path[512];
     char *colon = strchr(spec, ':');
-    const knob_t *k;
+    switch_id_t id;
     int on;
 
     if (strncmp(spec, "dns:", 4) == 0)
@@ -693,41 +644,40 @@ static void apply_knob(char *spec)
         return;
     }
     *colon = '\0';
-    k = knob_find(spec);
-    if (!k || (strcmp(colon + 1, "1") != 0 && strcmp(colon + 1, "0") != 0))
+    if (!switch_from_name(spec, &id) || id >= SWITCH_APP_COUNT ||
+        (strcmp(colon + 1, "1") != 0 && strcmp(colon + 1, "0") != 0))
     {
         write_status("error", "Unknown setting");
         return;
     }
     on = colon[1] == '1';
 
-    if (!knob_available(k) || knob_path(k, path, sizeof(path)) != 0)
+    if (!knob_available(id))
     {
         write_status("error", "Carrier not known yet");
         return;
     }
-    if (knob_on(k) == on)
+    if (switch_on(id, g_carrier_id) == on)
     {
         write_status("idle", "No change");
         return;
     }
     /* Checked before anything changes: these two restart IMS, and rtcp-bw also decides how
        ims_rrm is patched. */
-    if (strcmp(k->name, "force-ims-voice") != 0 && strcmp(k->name, "data-reattach") != 0 &&
-        call_active())
+    if (id != SWITCH_FORCE_IMS_VOICE && id != SWITCH_DATA_REATTACH && call_active())
     {
         write_status("error", "A call is in progress; try again");
         return;
     }
 
-    if ((on ? write_file(path, "on\n", 0644) : unlink(path)) != 0)
+    if (switch_set(id, g_carrier_id, on) != 0)
     {
         write_status("error", "Could not save the setting");
         return;
     }
-    log_msg("[BBE] KNOB: %s %s", k->name, on ? "on" : "off");
+    log_msg("[BBE] KNOB: %s %s", switch_name(id), on ? "on" : "off");
 
-    if (strcmp(k->name, "force-ims-voice") == 0)
+    if (id == SWITCH_FORCE_IMS_VOICE)
     {
         /* sync_voice_flag() runs every monitor loop and reads this. */
         g_force_ims_voice = on;
@@ -735,14 +685,14 @@ static void apply_knob(char *spec)
         return;
     }
 
-    if (strcmp(k->name, "data-reattach") == 0)
+    if (id == SWITCH_DATA_REATTACH)
     {
         /* data_reattach_check() reads the flag file every pass; IMS is not involved. */
         write_status("idle", "Saved");
         return;
     }
 
-    if (strcmp(k->name, "ims-without-data") == 0 || strcmp(k->name, "wifi-calling") == 0)
+    if (id == SWITCH_IMS_WITHOUT_DATA || id == SWITCH_WIFI_CALLING)
     {
         /* The profile and the data gate are set at start: start over, as for a new carrier list.
            The same goes for Wi-Fi calling: only the start sets up or removes the VPN adapter,
@@ -752,7 +702,7 @@ static void apply_knob(char *spec)
         return;
     }
 
-    if (strcmp(k->name, "rtcp-bw") == 0)
+    if (id == SWITCH_RTCP_BW)
     {
         /* ims_rrm_binary() patches ims_rrm on each start from this flag. */
         g_ims_patch_rtcp_bw = on;

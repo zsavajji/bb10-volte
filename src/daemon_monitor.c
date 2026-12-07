@@ -12,6 +12,7 @@
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "radio_voice_flag.h"
+#include "switches.h"
 #include "app_requests.h"
 
 #include <stdio.h>
@@ -85,9 +86,7 @@ static void *detailed_pps_monitor_thread(void *arg)
     LOG_VERBOSE("Detailed PPS monitor started. Initial state -> LTE:%d, SIM:%d, Data:%d",
                 g_current_state.lte_ok, g_current_state.sim_ok, g_current_state.data_ok);
 
-    char force_path[512];
-    snprintf(force_path, sizeof(force_path), "%s/force-ims-voice", g_data_path);
-    g_force_ims_voice = access(force_path, F_OK) == 0;
+    g_force_ims_voice = switch_on(SWITCH_FORCE_IMS_VOICE, 0);
 
     while (g_lte_monitor_running)
     {

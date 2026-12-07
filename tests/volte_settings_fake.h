@@ -46,6 +46,7 @@ static time_t fake_time(time_t *t);
 #define time(t) fake_time(t)
 
 #include "../src/app_requests.c"
+#include "../src/switches.c"
 
 #undef glob
 #undef globfree

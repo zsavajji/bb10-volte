@@ -22,6 +22,7 @@ static int fake_unlink(void);
 #define sleep(seconds) (g_sleeps++, 0)
 
 #include "../src/carrier_publish.c"
+#include "../src/switches.c"
 
 #undef readlink
 #undef unlink
@@ -154,11 +155,6 @@ int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, cons
     (void)config_dir;
     (void)apns_path;
     (void)out_path;
-    return 0;
-}
-
-int ims_without_data(void)
-{
     return 0;
 }
 

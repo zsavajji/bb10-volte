@@ -13,6 +13,7 @@ void bbe_exit_fail(const char *err_msg, int code);
 #include "platform_pps.c"
 #include "sim_identity.c"
 #include "radio_state.c"
+#include "switches.c"
 
 static const char *g_status = "";
 char g_data_path[512] = "/nonexistent";
@@ -31,6 +32,13 @@ void bbe_exit_fail(const char *err_msg, int code)
 
 void exit_if_stopped(void)
 {
+}
+
+/* switches.c links write_file(); only switch_set() calls it. */
+int write_file(const char *path, const char *content, mode_t mode)
+{
+    (void)path, (void)content, (void)mode;
+    return -1;
 }
 
 void volte_settings_init(void) {}

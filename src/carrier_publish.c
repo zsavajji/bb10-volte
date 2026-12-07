@@ -6,6 +6,7 @@
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "sim_identity.h"
+#include "switches.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -22,18 +23,6 @@
 static int g_built_carrier_id = -1;
 static char g_built_sim[64]; /* mcc/mnc/gid1: a stock carrier's APNs follow the SIM's row, not just its ID */
 static int g_config_reloaded = 0;
-
-/* A per-carrier switch shipped as data/<name>-<carrier id>, like ir92-<id> and rtcp-bw-<id>. */
-int carrier_flag_set(const char *name)
-{
-    char path[600];
-    int carrier_id = ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1);
-    if (carrier_id <= 0)
-        return 0;
-
-    snprintf(path, sizeof(path), "%s/%s-%d", g_data_path, name, carrier_id);
-    return access(path, F_OK) == 0;
-}
 
 /*
  * Prefers a hand-written XML for this SIM's carrier ID, then one built on the phone. A SIM with no
@@ -59,8 +48,8 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
             return 1;
 
         if (ims_build_carrier_xml(*carrier_id, g_sim.mcc, g_sim.mnc, g_sim.gid1, CARRIER_CONFIG_DIR, apns_path, out_path,
-                                  carrier_flag_set("ims-ipv6") ? "IPv6" : NULL,
-                                  carrier_flag_set("ims-signalling"), ims_without_data()) == 0)
+                                  switch_on(SWITCH_IMS_IPV6, *carrier_id) ? "IPv6" : NULL,
+                                  switch_on(SWITCH_IMS_SIGNALLING, *carrier_id), switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) == 0)
         {
             g_built_carrier_id = *carrier_id;
             snprintf(g_built_sim, sizeof(g_built_sim), "%s", sim);
@@ -212,7 +201,7 @@ int apply_carrier_xml(void)
 
     if (!find_carrier_xml(carrier_xml, sizeof(carrier_xml), &carrier_id))
         return 0;
-    if (ims_set_data_gate(carrier_xml, ims_without_data()) < 0)
+    if (ims_set_data_gate(carrier_xml, switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) < 0)
         log_msg("[BBE] CARRIER_XML_DATA_GATE_FAILED: %s", carrier_xml);
 
     if (carrier_id > 0)

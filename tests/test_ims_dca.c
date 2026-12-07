@@ -194,7 +194,7 @@ static void t_mode_sip_learned_long_domain(void)
 /* ====================================================================================== */
 static void t_no_cs(void)
 {
-    g_no_cs = 1;
+    fs_put("/data/no-cs-70", "");
     write_dca_configs();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_OFF G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -428,7 +428,7 @@ static void t_combination(void)
 {
     g_mode = "sip-learned";
     g_domain = "ims.example.net";
-    g_no_cs = 1;
+    fs_put("/data/no-cs-70", "");
     g_ir92_out = "@ir92\nUsePreconditions:b:true\namr_modeset_list::none\namrwb_modeset_list::none\n";
     fs_put("/data/sip-udp", "");
     fs_put("/data/sms-over-ims", "");

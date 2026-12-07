@@ -1,6 +1,7 @@
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "sim_identity.h"
+#include "switches.h"
 #include "platform_paths.h"
 #include "daemon_indicator.h"
 #include "carrier_publish.h"
@@ -17,21 +18,13 @@ system_state_t g_current_state = {0};
 
 /* --- PPS checks and parsing --- */
 
-/* The ims-without-data knob, a flag file shipped on: IMS then ignores the Mobile Data switch,
-   and the profile lets the ims APN connect with it off (carrier_profile.c). */
-int ims_without_data(void)
-{
-    char path[600];
-    snprintf(path, sizeof(path), "%s/ims-without-data", g_data_path);
-    return access(path, F_OK) == 0;
-}
-
 system_state_t get_current_system_state(void)
 {
     system_state_t state;
     state.lte_ok = pps_check_attribute_contains(PPS_RADIO_PATH, "network_technology", "lte");
     state.sim_ok = pps_check_attribute_contains(PPS_UICC_PATH, "uicc_state", "READY");
-    state.data_ok = ims_without_data() || pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON");
+    /* ims-without-data on: IMS ignores the Mobile Data switch (carrier_profile.c) */
+    state.data_ok = switch_on(SWITCH_IMS_WITHOUT_DATA, 0) || pps_check_attribute_contains(PPS_DATA_PATH, "data_service_mode", "ON");
     return state;
 }
 

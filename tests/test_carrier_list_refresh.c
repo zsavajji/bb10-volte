@@ -1,6 +1,6 @@
 /* Characterization test for the carrier list code of src/carrier_publish.c that test_carrier_reload.c
  * leaves uncovered: refresh_carrier_db(), link_carrier_db(), carrier_db_present(),
- * carrier_flag_set() and fix_published_carrier_xml().
+ * the per-carrier switch lookups and fix_published_carrier_xml().
  *
  * It pins today's behaviour so the file can be split without changing it: what is downloaded and
  * when, the links made and removed, the files written, the PPS text appended, the arguments handed
@@ -32,7 +32,6 @@ static int g_save_rc, g_fetch_rc;
 static int g_symlink_rc, g_symlink_errno;
 static int g_carrier_id = 70;
 static int g_lte_up;
-static int g_without_data;
 
 static void add_exist(const char *path)
 {
@@ -118,6 +117,7 @@ static unsigned fake_sleep(unsigned seconds)
 #define time fake_time
 #define sleep fake_sleep
 #include "../src/carrier_publish.c"
+#include "../src/switches.c"
 #undef access
 #undef stat
 #undef readlink
@@ -213,11 +213,6 @@ int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, cons
        out_path, ims_ip_type ? ims_ip_type : "none", ims_signalling, without_data);
     add_exist(out_path);
     return 0;
-}
-
-int ims_without_data(void)
-{
-    return g_without_data;
 }
 
 int ims_set_data_gate(const char *path, int without_data)
@@ -575,25 +570,31 @@ static void t_present_data_path(void)
 }
 
 /* ====================================================================================== */
-/* carrier_flag_set                                                                        */
+/* per-carrier switch lookup, as carrier_publish.c does it                                 */
 /* ====================================================================================== */
+/* The SIM's carrier id, which find_carrier_xml() hands to switch_on(). */
+static int sim_flag(switch_id_t id)
+{
+    return switch_on(id, ims_get_carrier_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
+}
+
 static void t_flag_set(void)
 {
     add_exist("/data/ims-ipv6-70");
-    CHECK_INT("ims-ipv6", carrier_flag_set("ims-ipv6"), 1);
+    CHECK_INT("ims-ipv6", sim_flag(SWITCH_IMS_IPV6), 1);
     EXPECT_NO_EVENTS();
 }
 
 static void t_flag_not_shipped(void)
 {
     add_exist("/data/ims-ipv6-70");
-    CHECK_INT("other name", carrier_flag_set("ims-signalling"), 0);
+    CHECK_INT("other name", sim_flag(SWITCH_IMS_SIGNALLING), 0);
 }
 
 static void t_flag_other_carrier(void)
 {
     add_exist("/data/ims-ipv6-71");
-    CHECK_INT("other id", carrier_flag_set("ims-ipv6"), 0);
+    CHECK_INT("other id", sim_flag(SWITCH_IMS_IPV6), 0);
 }
 
 static void t_flag_follows_carrier_id(void)
@@ -601,8 +602,9 @@ static void t_flag_follows_carrier_id(void)
     g_carrier_id = 1234;
     add_exist("/data/ims-ipv6-1234");
     add_exist("/data/ims-ipv6-70");
-    CHECK_INT("id 1234", carrier_flag_set("ims-ipv6"), 1);
-    CHECK_INT("not the name's own file", carrier_flag_set("ims-ipv6-70"), 0);
+    CHECK_INT("id 1234", sim_flag(SWITCH_IMS_IPV6), 1);
+    switch_id_t unknown;
+    CHECK_INT("not the name's own file", switch_from_name("ims-ipv6-70", &unknown), 0);
 }
 
 static void t_flag_no_carrier_id(void)
@@ -611,25 +613,25 @@ static void t_flag_no_carrier_id(void)
     add_exist("/data/ims-ipv6--1");
     add_exist("/data/ims-ipv6-0");
     add_exist("/data/ims-ipv6-70");
-    CHECK_INT("negative id", carrier_flag_set("ims-ipv6"), 0);
+    CHECK_INT("negative id", sim_flag(SWITCH_IMS_IPV6), 0);
     g_carrier_id = 0;
-    CHECK_INT("zero id", carrier_flag_set("ims-ipv6"), 0);
+    CHECK_INT("zero id", sim_flag(SWITCH_IMS_IPV6), 0);
 }
 
 static void t_flag_looks_the_sim_up(void)
 {
     add_exist("/data/ims-ipv6-70");
     snprintf(g_sim.mnc, sizeof(g_sim.mnc), "99");
-    CHECK_INT("another SIM, unknown carrier", carrier_flag_set("ims-ipv6"), 0);
+    CHECK_INT("another SIM, unknown carrier", sim_flag(SWITCH_IMS_IPV6), 0);
 }
 
 static void t_flag_data_path(void)
 {
     add_exist("/data/ims-ipv6-70");
     snprintf(g_data_path, sizeof(g_data_path), "/alt/data");
-    CHECK_INT("elsewhere", carrier_flag_set("ims-ipv6"), 0);
+    CHECK_INT("elsewhere", sim_flag(SWITCH_IMS_IPV6), 0);
     add_exist("/alt/data/ims-ipv6-70");
-    CHECK_INT("there", carrier_flag_set("ims-ipv6"), 1);
+    CHECK_INT("there", sim_flag(SWITCH_IMS_IPV6), 1);
 }
 
 /* ====================================================================================== */
@@ -684,7 +686,7 @@ static void t_fix_lte_down_without_data(void)
 {
     g_carrier_id = -1;
     add_exist(DEFAULT_XML);
-    g_without_data = 1;
+    add_exist("/data/ims-without-data");
     g_lte_up = 0;
     fix_published_carrier_xml();
     EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 1", E_PUBLISH_DEFAULT);
@@ -696,7 +698,7 @@ static void t_flags_reach_build(void)
     apply_world();
     add_exist("/data/ims-ipv6-70");
     add_exist("/data/ims-signalling-70");
-    g_without_data = 1;
+    add_exist("/data/ims-without-data");
     CHECK_INT("apply", apply_carrier_xml(), 1);
     CHECK_INT("one build", count_ev("build "), 1);
     CHECK_STR("args", g_ev[0],

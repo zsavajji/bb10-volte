@@ -5,6 +5,7 @@
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "data_dns.h"
+#include "switches.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -181,11 +182,9 @@ void data_reattach_check(void)
 {
     static reattach_state_t st;
     reattach_in_t in;
-    char knob[600];
 
     memset(&in, 0, sizeof(in));
-    snprintf(knob, sizeof(knob), "%s/data-reattach", g_data_path);
-    in.knob = access(knob, F_OK) == 0;
+    in.knob = switch_on(SWITCH_DATA_REATTACH, 0);
     /* While all is well this is the only PPS read. */
     in.inet_up = in.knob && inet_up();
     if (in.knob && !in.inet_up)

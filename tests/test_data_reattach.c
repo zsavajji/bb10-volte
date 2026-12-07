@@ -29,6 +29,16 @@ static int fake_access(const char *path)
 #define access(path, mode) fake_access(path)
 
 #include "../src/data_reattach.c"
+#include "../src/switches.c"
+
+/* switches.c links write_file(); only switch_set() calls it and this test never does. */
+int write_file(const char *path, const char *content, mode_t mode)
+{
+    (void)path;
+    (void)content;
+    (void)mode;
+    return -1;
+}
 
 #undef clock_gettime
 #undef sleep

@@ -6,6 +6,7 @@
 #include "carrier_lookup.h"
 #include "app_requests.h"
 #include "sim_identity.h"
+#include "switches.h"
 #include "platform_proc.h"
 
 #include <stdio.h>
@@ -445,7 +446,7 @@ void write_dca_configs(void)
        takes the phone off LTE and drops the IMS registration, and the call fails anyway. The
        keys are written with their off values, since a key left out may keep its old value in
        PPS. ims_rrm's startCsfbTimer() starts no timer for a value of 0 or less. */
-    int no_cs = carrier_flag_set("no-cs");
+    int no_cs = switch_on(SWITCH_NO_CS, carrier_id);
 
     /* Wi-Fi calling, experimental. A data/epdg-<id> file is the @epdg object that ims_rrm's rove
        manager reads: Enabled:b:true lets it move IMS onto the carrier's ePDG tunnel over Wi-Fi, and
@@ -456,10 +457,8 @@ void write_dca_configs(void)
        says the user wants it. */
     char epdg_path[600], epdg_cfg[512] = "";
     snprintf(epdg_path, sizeof(epdg_path), "%s/epdg-%d", g_data_path, carrier_id);
-    char wifi_switch[600];
-    snprintf(wifi_switch, sizeof(wifi_switch), "%s/wifi-calling", g_data_path);
     int wifi = carrier_id > 0 && read_file(epdg_path, epdg_cfg, sizeof(epdg_cfg)) > 0 &&
-               strncmp(epdg_cfg, "@epdg\n", 6) == 0 && access(wifi_switch, F_OK) == 0;
+               strncmp(epdg_cfg, "@epdg\n", 6) == 0 && switch_on(SWITCH_WIFI_CALLING, 0);
     /* Wi-Fi first, as stock Verizon lists it: the order sets the rove priorities (LTE 0, WIFI 1
        with "LTE","WIFI"), and with Wi-Fi ranked below LTE ims_rrm ignores the ePDG interface for
        the ims service ("Ignoring RAN up switch", 2.51-28, tunnel and P-CSCF already up). */
@@ -516,10 +515,8 @@ void write_dca_configs(void)
        large messages go over TCP. A data/sip-udp file keeps everything on UDP, to test
        networks whose own requests don't arrive over TCP (Mobily, IPv6).
        ponytail: a manual switch; make it per network if UDP proves out. */
-    char flag[512];
     char cfg[1024];
-    snprintf(flag, sizeof(flag), "%s/sip-udp", g_data_path);
-    int udp = access(flag, F_OK) == 0;
+    int udp = switch_on(SWITCH_SIP_UDP, 0);
     /* An explicit limit, since a key left out may keep its old value in PPS. */
     snprintf(cfg, sizeof(cfg), "%sUDP_max_size:n:%d\n", ims_cfg, udp ? 10000 : 1300);
     if (udp)
@@ -531,8 +528,7 @@ void write_dca_configs(void)
        the CS network, which a network with no 2G or 3G core doesn't have. Stock sets the key for
        the carriers that do SMS over IMS. A data/sms-over-ims file turns it on; incoming SMS over
        IMS needs nothing. Written both ways, since a key left out may keep its old value in PPS. */
-    snprintf(flag, sizeof(flag), "%s/sms-over-ims", g_data_path);
-    int sms_over_ims = access(flag, F_OK) == 0;
+    int sms_over_ims = switch_on(SWITCH_SMS_OVER_IMS, 0);
     if (sms_over_ims)
         log_msg("[BBE] SMS_OVER_IMS: on");
 

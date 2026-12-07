@@ -20,7 +20,7 @@ SRCS_BIN  := daemon_main.c daemon_stats.c radio_state.c carrier_publish.c ims_se
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
              platform_paths.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c \
              app_requests.c volte_settings_parse.c platform_zip.c data_dns.c data_reattach.c \
-             platform_pps.c sim_identity.c
+             platform_pps.c sim_identity.c switches.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c
 
@@ -160,6 +160,8 @@ test:
 	./build/test_daemon_stats
 	cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_carrier_list_refresh.c -o build/test_carrier_list_refresh
 	./build/test_carrier_list_refresh
+	cc -std=gnu99 -Wall -Isrc tests/test_switches.c src/platform_file.c -o build/test_switches
+	./build/test_switches
 	sh tests/test_start.sh
 	sh tests/test_update.sh
 	sh tests/test_cleanup.sh

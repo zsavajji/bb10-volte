@@ -193,6 +193,16 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
 #define pthread_join(t, r) fake_join(t, r)
 
 #include "../src/daemon_monitor.c"
+#include "../src/switches.c"
+
+/* switches.c links write_file(); only switch_set() calls it and this test never does. */
+int write_file(const char *path, const char *content, mode_t mode)
+{
+    (void)path;
+    (void)content;
+    (void)mode;
+    return -1;
+}
 
 #undef open
 #undef read

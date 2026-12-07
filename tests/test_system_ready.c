@@ -1,5 +1,5 @@
 /* Characterization test for src/radio_state.c: pps_check_attribute_contains(),
- * get_current_system_state(), is_state_ready(), ims_without_data(), log_state_transition(),
+ * get_current_system_state(), is_state_ready(), the ims-without-data switch, log_state_transition(),
  * incoming_ready_pps(), sim_carrier_changed(), ready_check() and wait_until_ready().
  * (parse_sim_carrier() and sim_id_from() are pinned by test_sim_carrier.c.)
  *
@@ -147,11 +147,21 @@ static int fake_access(const char *path, int mode)
 #include "platform_pps.c"
 #include "sim_identity.c"
 #include "radio_state.c"
+#include "switches.c"
 
 #undef sleep
 #undef access
 
 /* ---- Fake neighbours ---- */
+
+/* switches.c links write_file(); only switch_set() calls it and this test never does. */
+int write_file(const char *path, const char *content, mode_t mode)
+{
+    (void)path;
+    (void)content;
+    (void)mode;
+    return -1;
+}
 char g_data_path[512] = "/test/data";
 #define FLAG_PATH "/test/data/ims-without-data"
 #define PHONE_PATH "/pps/services/phone/public/status"
@@ -314,7 +324,7 @@ static void t_pps_check(void)
 }
 
 /* ====================================================================================== */
-/* 2. get_current_system_state(), is_state_ready(), ims_without_data()                     */
+/* 2. get_current_system_state(), is_state_ready(), the ims-without-data switch            */
 /* ====================================================================================== */
 static void state_is(int lte, int sim, int data)
 {
@@ -364,11 +374,11 @@ static void t_get_state(void)
 static void t_ims_without_data(void)
 {
     world();
-    CHECK_INT("no flag", ims_without_data(), 0);
+    CHECK_INT("no flag", switch_on(SWITCH_IMS_WITHOUT_DATA, 0), 0);
     g_flag = "/test/data/other";
-    CHECK_INT("another file", ims_without_data(), 0);
+    CHECK_INT("another file", switch_on(SWITCH_IMS_WITHOUT_DATA, 0), 0);
     g_flag = FLAG_PATH;
-    CHECK_INT("flag", ims_without_data(), 1);
+    CHECK_INT("flag", switch_on(SWITCH_IMS_WITHOUT_DATA, 0), 1);
 
     /* The flag overrides mobile data, and nothing else. */
     g_data = DATA_OFF_TXT;
@@ -381,9 +391,9 @@ static void t_ims_without_data(void)
 
     /* The path follows g_data_path. */
     snprintf(g_data_path, sizeof(g_data_path), "/elsewhere");
-    CHECK_INT("moved", ims_without_data(), 0);
+    CHECK_INT("moved", switch_on(SWITCH_IMS_WITHOUT_DATA, 0), 0);
     g_flag = "/elsewhere/ims-without-data";
-    CHECK_INT("moved flag", ims_without_data(), 1);
+    CHECK_INT("moved flag", switch_on(SWITCH_IMS_WITHOUT_DATA, 0), 1);
     EXPECT_NONE();
 }
 

@@ -463,6 +463,7 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #define posix_spawnattr_setsigdefault(a, set) fake_setsigdefault(set)
 
 #include "../src/ims_service.c"
+#include "../src/switches.c"
 
 #undef access
 #undef unlink
@@ -493,7 +494,6 @@ static const char *g_resolve_path = "/var/ims/carrier/imsconfig_70.xml";
 static int g_prov_ret;
 static const char *g_mode = "tel";
 static const char *g_domain = "";
-static int g_no_cs;
 static int g_run_ret;
 static int g_slay_ret = 1;
 static int g_link_ok = 1;
@@ -594,11 +594,6 @@ int ims_enable_volte_provisioning(const char *xml_path)
 
 const char *volte_settings_mode(void) { return g_mode; }
 const char *volte_settings_domain(void) { return g_domain; }
-
-int carrier_flag_set(const char *name)
-{
-    return strcmp(name, "no-cs") == 0 ? g_no_cs : 0;
-}
 
 void log_msg(const char *fmt, ...)
 {

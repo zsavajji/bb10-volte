@@ -81,8 +81,8 @@
         <RequestPCSCFViaPCO>true</RequestPCSCFViaPCO>
       </IMSConfiguration>
       <EPDGConfiguration>
-        <SupportedService>false</SupportedService>
-        <IDR>ims</IDR>
+        <SupportedService>true</SupportedService>
+        <IDR>aW1z</IDR>
         <AccessConfiguration>WifiAndCellular</AccessConfiguration>
         <AddressContinuity>true</AddressContinuity>
         <DisableCellularWhenConnected>true</DisableCellularWhenConnected>
@@ -92,11 +92,30 @@
           <gwAuth>pki</gwAuth>
           <gwLabel>rim_trusted</gwLabel>
           <gwPerimeter>global</gwPerimeter>
-          <gwIp>epdg.epc.mnc010.mcc222.pub.3gppnetwork.org</gwIp>
-          <gwReqIdType>keyid</gwReqIdType>
+          <gwIp>91.81.133.32</gwIp>
+          <gwIp>91.81.133.33</gwIp>
+          <gwReqIdType>fqdn</gwReqIdType>
           <localAuth>eap_aka</localAuth>
           <localIdType>rfc822</localIdType>
           <epdgType>verizon-cisco</epdgType>
+          <ikeProposals>
+            <cipher>aes-256</cipher>
+            <hash>sha256</hash>
+            <prf>sha256</prf>
+            <dhgroup>14</dhgroup>
+          </ikeProposals>
+          <ikeProposals>
+            <cipher>aes-128</cipher>
+            <hash>sha256</hash>
+            <prf>sha256</prf>
+            <dhgroup>14</dhgroup>
+          </ikeProposals>
+          <ikeProposals>
+            <cipher>aes-256</cipher>
+            <hash>sha256</hash>
+            <prf>sha256</prf>
+            <dhgroup>2</dhgroup>
+          </ikeProposals>
           <ikeProposals>
             <cipher>aes-256</cipher>
             <hash>sha1</hash>
@@ -104,17 +123,19 @@
             <dhgroup>14</dhgroup>
           </ikeProposals>
           <ikeProposals>
-            <cipher>aes-256</cipher>
-            <hash>sha1</hash>
-            <prf>sha1</prf>
-            <dhgroup>5</dhgroup>
-          </ikeProposals>
-          <ikeProposals>
-            <cipher>aes-256</cipher>
+            <cipher>aes-128</cipher>
             <hash>sha1</hash>
             <prf>sha1</prf>
             <dhgroup>2</dhgroup>
           </ikeProposals>
+          <ipsecProposals>
+            <cipher>aes-256</cipher>
+            <hash>sha256</hash>
+          </ipsecProposals>
+          <ipsecProposals>
+            <cipher>aes-128</cipher>
+            <hash>sha256</hash>
+          </ipsecProposals>
           <ipsecProposals>
             <cipher>aes-256</cipher>
             <hash>sha1</hash>

@@ -1,6 +1,8 @@
 #include "ims_reconnect.h"
 #include "sys_utils.h"
+#include "alias_repair.h"
 #include "berry_monitor.h"
+#include "carrier_apply.h"
 #include "daemon_stats.h"
 #include "ims_control.h"
 #include "ims_routes.h"
@@ -34,6 +36,7 @@
 #define REGISTER_WAIT_SEC 60
 #define RADIO_RESET_MIN_INTERVAL_SEC 1800
 #define IMS_RRM_JOIN_STUCK_SEC 5
+#define ALIAS_CHECK_INTERVAL_SEC 60
 
 static int g_radio_reset_spent = 0;
 
@@ -232,6 +235,7 @@ void check_ims_health(int *was_ready)
     static time_t last_check = 0;
     static time_t down_since = 0;
     static int retry_wait = IMS_DOWN_GRACE_SEC;
+    static time_t last_alias_check = 0;
 
     log_pdn_prefixes();
 
@@ -263,6 +267,29 @@ void check_ims_health(int *was_ready)
         *was_ready = 1;
         down_since = 0;
         retry_wait = IMS_DOWN_GRACE_SEC;
+    }
+    else if (g_wifi_calling && find_pid_by_name("ims_rrm", 0) > 0)
+    {
+        /* ponytail: with Wi-Fi calling on, a running ims_rrm is left alone even unregistered. A
+           restart detaches its rove manager, and cellular-control configures the ePDG again only
+           after a carrier reload, so restarts would end every Wi-Fi attempt. ims_rrm retries its
+           own REGISTER. Count a Wi-Fi registration as connected once one has been seen. */
+        down_since = 0;
+
+        /* A tunnel teardown can break the alias while the daemon runs. cellular-control has then
+           already failed its bind and does not try again, so redo the startup order (ims_manager.c). */
+        if (now - last_alias_check >= ALIAS_CHECK_INTERVAL_SEC)
+        {
+            last_alias_check = now;
+            if (alias_repair() > 0)
+            {
+                log_msg("[BBE] WIFI_CALLING_RESTART: interworking alias repaired");
+                stop_ims();
+                start_ims();
+                sleep(3);
+                reload_carrier_xml();
+            }
+        }
     }
     else if (down_since == 0)
     {

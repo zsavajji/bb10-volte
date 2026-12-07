@@ -70,6 +70,8 @@ static const knob_t g_knobs[] = {
     {"no-cs", 1},           /* no 2G or 3G here: no CS redial of a VoLTE call (ims_control.c) */
     {"data-reattach", 0},   /* power-cycle the radio when the network detaches mobile data (data_reattach.c) */
     {"ims-without-data", 0}, /* IMS stays up with Mobile Data off (system_state.c, carrier_profile.c) */
+    {"sms-over-ims", 0},    /* outgoing SMS over IMS instead of the CS network (ims_control.c) */
+    {"wifi-calling", 0},    /* calls over Wi-Fi through the carrier's ePDG, experimental; needs data/epdg-<id> (ims_control.c) */
 };
 #define KNOB_COUNT (sizeof(g_knobs) / sizeof(g_knobs[0]))
 
@@ -84,6 +86,22 @@ static int knob_path(const knob_t *k, char *out, size_t n)
     else
         len = snprintf(out, n, "%s/%s", g_data_path, k->name);
     return len < 0 || (size_t)len >= n ? -1 : 0;
+}
+
+/* Whether the app may see and flip this knob now. Wi-Fi calling also needs the carrier to have
+   an ePDG file, so it is hidden on one that has none. */
+static int knob_available(const knob_t *k)
+{
+    char path[512];
+
+    if (knob_path(k, path, sizeof(path)) != 0)
+        return 0;
+    if (strcmp(k->name, "wifi-calling") == 0)
+    {
+        snprintf(path, sizeof(path), "%s/epdg-%d", g_data_path, g_carrier_id);
+        return g_carrier_id > 0 && access(path, F_OK) == 0;
+    }
+    return 1;
 }
 
 static int knob_on(const knob_t *k)
@@ -280,10 +298,9 @@ static void write_status(const char *state, const char *message)
     knobs[0] = '\0';
     for (i = 0; i < KNOB_COUNT; i++)
     {
-        char path[512];
         int n;
 
-        if (knob_path(&g_knobs[i], path, sizeof(path)) != 0)
+        if (!knob_available(&g_knobs[i]))
             continue;
         n = snprintf(knobs + used, sizeof(knobs) - used, "%s%s:%d", used ? "," : "",
                      g_knobs[i].name, knob_on(&g_knobs[i]));
@@ -682,7 +699,7 @@ static void apply_knob(char *spec)
     }
     on = colon[1] == '1';
 
-    if (knob_path(k, path, sizeof(path)) != 0)
+    if (!knob_available(k) || knob_path(k, path, sizeof(path)) != 0)
     {
         write_status("error", "Carrier not known yet");
         return;
@@ -723,9 +740,11 @@ static void apply_knob(char *spec)
         return;
     }
 
-    if (strcmp(k->name, "ims-without-data") == 0)
+    if (strcmp(k->name, "ims-without-data") == 0 || strcmp(k->name, "wifi-calling") == 0)
     {
-        /* The profile and the data gate are set at start: start over, as for a new carrier list. */
+        /* The profile and the data gate are set at start: start over, as for a new carrier list.
+           The same goes for Wi-Fi calling: only the start sets up or removes the VPN adapter,
+           repairs the aliases and reloads the carrier config, in that order. */
         write_status("applying", "Saved; restarting VoLTE...");
         request_daemon_restart();
         return;
@@ -738,7 +757,8 @@ static void apply_knob(char *spec)
     }
     else
     {
-        /* no-cs: write_dca_configs() reads the flag file, ims_rrm reads the keys when it starts. */
+        /* no-cs, sms-over-ims: write_dca_configs() reads the flag file, ims_rrm reads the keys
+           when it starts. */
         write_dca_configs();
         if (push_dca_configs() != 0)
         {
@@ -862,6 +882,11 @@ void volte_settings_poll_busy(void)
     }
     else if (strncmp(knob, "dns:", 4) == 0)
         apply_knob(knob); /* never blocks and never touches IMS */
+    else if (strncmp(knob, "wifi-calling:", 13) == 0 || strncmp(knob, "ims-without-data:", 17) == 0)
+        /* These two only save a flag and restart the daemon, which drops the attempt in
+           progress. On a network that refuses IMS the daemon is nearly always reconnecting, so
+           the switch could otherwise not be flipped (Vodafone IT, 2.51-36). */
+        apply_knob(knob);
     else if (mode[0] || knob[0] || action[0])
         write_status("error", "VoLTE is still connecting; try again in a few minutes. VoLTE off works now.");
     else

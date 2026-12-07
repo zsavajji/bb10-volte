@@ -83,22 +83,25 @@ This is still experimental:
 - If your network refuses these calls, they may fail instead of falling back. If that happens, turn this off.
 - Emergency call routing has not been checked with this bit set.
 
-**To turn it off**, delete `force-ims-voice` from `data/` on the device and reboot, because the daemon only reads it at start. Installing the package again restores the file, so delete it again after each install, or remove the file and its line in `pkg/data/perms` before building.
+**To turn it off**, use the Advanced page of the VoLTE Manager app, which applies at once. Without the app, delete `force-ims-voice` from `data/` on the device and reboot, because the daemon only reads the file at start. Installing the package again restores the file, so turn it off again after each install, or remove the file from `pkg/data/` before building.
 
 ### Companion settings app
 
 By default the daemon picks the dial format by itself: it starts with `tel:` and, when the
 network refuses an outgoing call with 503, moves on to `sip:@operator domain` (only when the
 network's identity domain differs from the SIM's) and then `sip:@SIM domain`. A connected call
-confirms the format. The Cascades app opens on a status page (mobile data, IMS, the daemon and
+confirms the format. If the network refuses all of them, the daemon turns VoLTE off for that SIM
+and calls use 3G or 2G; it tries again with a new SIM, or when you choose Automatic or a format in
+the app. The Cascades app opens on a status page (mobile data, IMS, the daemon and
 `ims_rrm`, MCC/MNC, the APNs). Its other pages are in the menu on the left: the call format
 (pick one by hand or go back to Automatic), install or clean up, details (the domains, the last
 call result and **Debug report**) and advanced. It is a separate project:
 
 **`../volte-manager`** (package `com.zsavajji.voltedomain`).
 
-This repository keeps only the root daemon side (`src/volte_settings.c` and the protocol files
-in Documents); build and install the bar from that project. Automatic selection needs addon 2.39 or newer.
+This repository keeps only the root daemon side (`src/volte_settings.c`). The daemon reads the
+app's request file from the app's own data folder and writes `volte-domain.status` in Documents.
+Build and install the bar from that project. Automatic selection needs addon 2.39 or newer.
 
 ## 🚀 Installation
 
@@ -146,15 +149,33 @@ After installation:
 
 `ims_manager` looks up the SIM's carrier ID (MCC/MNC in `/base/etc/carrier/ids/carrierIds.xml`) and uses these files from `/var/addons/volte/data`:
 
-- `carrier-<carrierID>-volte.xml` — the CDS carrier profile with the `ims` service. If no file matches the carrier ID, the first `carrier-*.xml` is used.
+- `carrier-<carrierID>-volte.xml` (optional) — a hand-written CDS carrier profile with the `ims` service. If there is none, the daemon builds `carrier-auto-<carrierID>-volte.xml` (see [Carrier provisioning](#carrier-provisioning)).
 - `ir92-<carrierID>` (optional) — the IR.92 DCA object written to `/var/dca/sources/ims/services/carrier_config/ims/ir92`, replacing the default. It must start with `@ir92`. Networks that answer the INVITE with `Require: precondition` need `UsePreconditions:b:true` here; without it outgoing calls never alert the callee and end with `Ringback timer expired`. `ims_rrm` ignores `UsePreconditions:n:1`.
 - `epdg-<carrierID>` (optional, experimental) — turns on Wi-Fi calling for that carrier. It is the ePDG DCA object written to `/var/dca/sources/ims/services/carrier_config/epdg/epdg`, and it must start with `@epdg`. It needs `Enabled:b:true` and `RoveIn_Restriction::none`. The carrier's profile must also have an `<EPDGConfiguration>` in its `ims` service, so it goes with a hand-written `carrier-<carrierID>-volte.xml`. `epdg-284` and `carrier-284-volte.xml` (Vodafone Italy) are a first test and no call has been made over Wi-Fi yet.
+- `home-domains` (optional) — one `<carrierID> <domain>` per line. A carrier listed here starts with the `sip:<number>@<domain>` dial format instead of `tel:`.
 
-Add these files to `pkg/data/perms`.
+Add the first three to `pkg/data/perms`.
+
+Switches are flag files in the same folder: the file being there turns the switch on. The app's Advanced page flips the first seven (`sms-over-ims` from app 0.1.0.39, `wifi-calling` from 0.1.0.41).
+
+| File | What it does |
+| :--- | :--- |
+| `force-ims-voice` | Sets the IMS voice bit while IMS is registered (see above). Shipped on. |
+| `ims-without-data` | Keeps IMS registered with Mobile Data switched off. Shipped on. |
+| `data-reattach` | Power-cycles the radio when the network has detached mobile data and the phone doesn't attach again. Shipped on. |
+| `no-cs-<carrierID>` | No 2G/3G redial of a VoLTE call, for networks that have no 2G or 3G. |
+| `rtcp-bw-<carrierID>` | Sends non-zero RTCP bandwidth (`b=RS`, `b=RR`) in the SDP. |
+| `sms-over-ims` | Sends outgoing SMS over IMS instead of the 2G/3G network, for networks that have none. Off by default, experimental. |
+| `wifi-calling` | Turns on calls over Wi-Fi through the carrier's gateway (its `epdg-<carrierID>` file). Only offered when the carrier has one. Off by default, experimental. |
+| `ims-ipv6-<carrierID>` | Requests the `ims` APN as IPv6 only. |
+| `ims-signalling-<carrierID>` | Requests the IMS signalling bearer on the LTE `ims` connection. |
+| `sip-udp` | Keeps all SIP on UDP instead of moving large messages to TCP. |
+
+The app can also replace the mobile DNS servers (carrier, Google, Cloudflare or your own). The choice is stored in `dns-mode`.
 
 ## 🧪 Tests
 
-`make test` builds and runs the host-side unit tests for the carrier helpers with the native compiler and libxml2.
+`make test` builds and runs the host-side unit tests with the native compiler, libxml2 and libcurl. They cover the carrier helpers, the parsers and the daemon's decision logic (carrier reload, radio reset, patches, DNS, data re-attach), which run against a fake PPS.
 
 ## ⚠️ Disclaimer
 

@@ -12,6 +12,7 @@
 #include <sys/procfs.h>
 
 #include "sys_utils.h"
+#include "alias_repair.h"
 #include "berry_monitor.h"
 #include "carrier_apply.h"
 #include "daemon_stats.h"
@@ -223,6 +224,15 @@ int main(int argc, char *argv[])
     setenv("LD_LIBRARY_PATH", "/base/usr/lib:/base/lib:/proc/boot:/base/lib/dll:/base/usr/lib/qt4/lib:/radio/lib:/radio/lib/dll:/radio/usr/lib", 1);
     mkdir_p(RUN_PATH, 0755);
 
+    /* The boot hook starts the daemon with a real group that is not root's (32 on the Passport,
+       effective 0); an install over SSH starts it with 0. With the mix `on -u` refuses to run
+       vpn_pps and iked as the vpn user ("on: Not allowed to switch to user", every boot up to
+       2.51-37), so the real group follows the effective one (2.51-38: the boot start works). */
+    gid_t real_gid = getgid(), effective_gid = getegid();
+    if (real_gid != effective_gid)
+        log_msg("[BBE] REAL_GID: %d to %d %s", (int)real_gid, (int)effective_gid,
+                setregid(effective_gid, effective_gid) == 0 ? "ok" : "failed");
+
     if (strcasecmp(action, "check") == 0 || strcasecmp(action, "probe") == 0)
     {
         log_msg("[BBE] COMPATIBLE");
@@ -304,6 +314,22 @@ int main(int argc, char *argv[])
         bbe_exit_fail("DCA_FAILED", 1);
     }
 
+    /* cellular-control hands the ePDG config to the rove manager, a thread of ims_rrm, only when
+       it loads the carrier config (2.51-7). With Wi-Fi calling on, ims_rrm (and vpn_pps, with
+       epdg) restart before the reload and not after it, or the new ims_rrm never gets the ePDG
+       (2.51-13: configured, then lost to the restart).
+       ponytail: 3 s for the new rove manager to attach to cellular-control; wait for its
+       attach if the configure turns out to be missed. */
+    if (g_wifi_calling)
+    {
+        /* A broken or missing alias makes cellular-control fail to connect the LTE IMS bearer,
+           and the ePDG waits for that bearer. */
+        alias_repair();
+        stop_ims();
+        start_ims();
+        sleep(3);
+    }
+
     if (!apply_carrier_xml())
     {
         log_msg("[BBE] CARRIER_XML_NOT_FOUND: mcc=%s mnc=%s", g_mcc, g_mnc);
@@ -311,8 +337,11 @@ int main(int argc, char *argv[])
     append_file("/pps/services/escreens/config", "voice_domain_preference_EUTRAN_override::5\n");
 
     LOG_VERBOSE("Restarting IMS and starting berry monitor thread...");
-    stop_ims();
-    start_ims();
+    if (!g_wifi_calling)
+    {
+        stop_ims();
+        start_ims();
+    }
     start_berry();
 
     int connected = wait_connected();

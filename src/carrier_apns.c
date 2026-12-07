@@ -216,40 +216,23 @@ static const apn_t *stock_row_apn(const apn_t *apns, size_t count, const row_lis
     return NULL;
 }
 
-/*
- * One carrier ID has one profile, so it needs one answer: rows that disagree leave it on stock. So
- * does an answer from half of its rows or fewer, since a stock carrier's odd network code can belong to
- * another operator by now.
- */
-static const apn_t *stock_carrier_apn(const apn_t *apns, size_t count, const row_list_t *rows, const row_list_t *aosp,
-                                      int id, const char *type)
-{
-    const apn_t *chosen = NULL;
-    int total = 0, agreeing = 0;
-
-    for (size_t r = 0; r < rows->count; r++)
-    {
-        if (rows->items[r].id != id)
-            continue;
-
-        total++;
-        const apn_t *found = stock_row_apn(apns, count, aosp, &rows->items[r], type);
-        if (!found)
-            continue;
-        if (chosen && strcmp(found->apn, chosen->apn) != 0)
-            return NULL;
-
-        chosen = found;
-        agreeing++;
-    }
-    return agreeing * 2 > total ? chosen : NULL;
-}
-
 static int id_seen_before(const row_list_t *rows, size_t index)
 {
     for (size_t i = 0; i < index; i++)
     {
         if (rows->items[i].id == rows->items[index].id)
+            return 1;
+    }
+    return 0;
+}
+
+static int row_seen_before(const row_list_t *rows, size_t index)
+{
+    const db_row_t *row = &rows->items[index];
+    for (size_t i = 0; i < index; i++)
+    {
+        const db_row_t *r = &rows->items[i];
+        if (r->id == row->id && r->mcc == row->mcc && r->mnc == row->mnc && strcasecmp(r->gid, row->gid) == 0)
             return 1;
     }
     return 0;
@@ -301,14 +284,19 @@ int write_apns(const char *path, const row_list_t *rows, const row_list_t *aosp,
         for (size_t i = 0; i < rows->count; i++)
         {
             const db_row_t *row = &rows->items[i];
-            if (id_seen_before(rows, i))
+            int is_new = row->id >= AOSP_ID_BASE;
+            if (is_new ? id_seen_before(rows, i) : row_seen_before(rows, i))
                 continue;
 
-            int is_new = row->id >= AOSP_ID_BASE;
+            /*
+             * A stock carrier's rows can be different networks, each with its own Android APN (Bell has
+             * 302/610, 630 and 640, plus GID rows), so each row gets a line, keyed id:mcc:mnc:gid. The
+             * profile takes the line of the SIM's own row; a row Android has nothing for keeps stock.
+             */
             const apn_t *internet = is_new ? pick_apn(apns, count, aosp, row->id, "default")
-                                           : stock_carrier_apn(apns, count, rows, aosp, row->id, "default");
+                                           : stock_row_apn(apns, count, aosp, row, "default");
             const apn_t *mms = is_new ? pick_apn(apns, count, aosp, row->id, "mms")
-                                      : stock_carrier_apn(apns, count, rows, aosp, row->id, "mms");
+                                      : stock_row_apn(apns, count, aosp, row, "mms");
             if (!internet && !mms)
                 continue;
 
@@ -316,7 +304,10 @@ int write_apns(const char *path, const row_list_t *rows, const row_list_t *aosp,
             char name[NAME_SIZE];
             snprintf(name, sizeof(name), "%s", row->name);
             name[strcspn(name, "\t\r\n")] = '\0';
-            fprintf(f, "%d\t%s", row->id, name);
+            if (is_new)
+                fprintf(f, "%d\t%s", row->id, name);
+            else
+                fprintf(f, "%d:%d:%d:%s\t%s", row->id, row->mcc, row->mnc, row->gid, name);
             write_apn_fields(f, apns, count, internet, "default");
             write_apn_fields(f, apns, count, mms, "mms");
             /* Last column, so a file written before it existed still parses. The name check keeps tabs and newlines out. */

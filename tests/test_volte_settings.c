@@ -96,6 +96,15 @@ static void test_learned_domain(void)
                "<registration aor=\"sip:5300512@ims.mnc005.mcc530.3gppnetwork.org\" id=\"1\">\n",
                out, sizeof(out)) == 1);
     assert(strcmp(out, "ims.mnc005.mcc530.3gppnetwork.org") == 0);
+    /* CoopVoce: slog wrapped the reginfo body inside the aor's domain. Half a domain is not one. */
+    assert(volte_settings_parse_learned_domain(
+               "P-Associated-URI: <sip:+3935@ims.mnc053.mcc222.3gppnetwork.org>\n"
+               "<registration aor=\"sip:+3935@ims.mnc053.mcc222.3gppnetwork.\n"
+               "org\" id=\"1\">\n",
+               out, sizeof(out)) == 1);
+    assert(strcmp(out, "ims.mnc053.mcc222.3gppnetwork.org") == 0);
+    assert(volte_settings_parse_learned_domain("aor=\"sip:+3935@ims.mnc053.mcc222.3gppnetwork.\n", out,
+                                               sizeof(out)) == 0);
     assert(volte_settings_parse_learned_domain("From: <sip:+6421@vodafone.co.nz>\n", out,
                                                sizeof(out)) == 0);
     assert(volte_settings_parse_learned_domain("", out, sizeof(out)) == 0);
@@ -325,6 +334,19 @@ static void test_zip(void)
 
 /* Status file in the shared folder: a symlink or hard link at the final or temp name is never
    written through. */
+/* The epdg profile vpn_pps saves would stop a vpn_pps without the epdg adapter from starting. */
+static void test_drop_lines(void)
+{
+    char conf[] = "{\"global_settings_version\":3}\n"
+                  "{\"name\":\"ims\",\"owner\":\"RoveMgr\",\"adapter\":\"epdg\"}\n"
+                  "{\"name\":\"work\",\"adapter\":\"iked\"}";
+    assert(drop_lines_with(conf, "\"owner\":\"RoveMgr\"") == 1);
+    assert(strcmp(conf, "{\"global_settings_version\":3}\n{\"name\":\"work\",\"adapter\":\"iked\"}") == 0);
+    assert(drop_lines_with(conf, "\"owner\":\"RoveMgr\"") == 0);
+    char last[] = "a\nRoveMgr";
+    assert(drop_lines_with(last, "RoveMgr") == 1 && strcmp(last, "a\n") == 0);
+}
+
 static void test_write_replace(void)
 {
     const char *victim = "/tmp/volte-status-victim", *status = "/tmp/volte-status-test",
@@ -356,6 +378,7 @@ int main(void)
     test_apn();
     test_zip();
     test_write_replace();
+    test_drop_lines();
     printf("test_volte_settings: OK\n");
     return 0;
 }

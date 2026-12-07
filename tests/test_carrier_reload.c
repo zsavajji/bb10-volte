@@ -15,13 +15,16 @@ void log_msg(const char *fmt, ...);
 static char g_link[600];
 static int g_sleeps;
 static ssize_t fake_readlink(char *buf, size_t size);
+static int fake_unlink(void);
 #define readlink(path, buf, size) fake_readlink(buf, size)
+#define unlink(path) fake_unlink()
 #define access(path, mode) 0
 #define sleep(seconds) (g_sleeps++, 0)
 
 #include "../src/carrier_apply.c"
 
 #undef readlink
+#undef unlink
 #undef access
 #undef sleep
 
@@ -48,6 +51,12 @@ static ssize_t fake_readlink(char *buf, size_t size)
     assert(len < size);
     memcpy(buf, g_link, len);
     return (ssize_t)len;
+}
+
+static int fake_unlink(void)
+{
+    g_link[0] = '\0';
+    return 0;
 }
 
 void log_msg(const char *fmt, ...)
@@ -115,9 +124,12 @@ int pps_check_attribute_contains(const char *pps_path, const char *attr_name, co
     return strstr(g_signature, expected_val) != NULL;
 }
 
+/* Like procnto: an existing link is not replaced. */
 int pathmgr_symlink(const char *path, const char *symlink)
 {
     (void)symlink;
+    if (g_link[0])
+        return -1;
     snprintf(g_link, sizeof(g_link), "%s", path);
     return 0;
 }
@@ -130,9 +142,13 @@ int ims_get_carrier_id(const char *mcc, const char *mnc, const char *gid1)
     return 70;
 }
 
-int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
-                          const char *ims_ip_type, int ims_signalling, int without_data)
+int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
+                          const char *apns_path, const char *out_path, const char *ims_ip_type, int ims_signalling,
+                          int without_data)
 {
+    (void)mcc;
+    (void)mnc;
+    (void)gid1;
     (void)without_data;
     (void)ims_ip_type;
     (void)ims_signalling;
@@ -202,6 +218,19 @@ int main(void)
     /* Startup can apply twice: the second time must not reload again. */
     assert(apply_carrier_xml() == 1);
     assert(g_override_writes == 2);
+    /* A repaired Wi-Fi calling alias asks for the reload again. */
+    g_last_log[0] = '\0';
+    assert(reload_carrier_xml() == 1);
+    assert(g_override_writes == 4);
+    assert(strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
+
+    /* A link left by an earlier start (the built XML, before a hand-written one shipped) is replaced. */
+    start_daemon(k_home_stock, 1);
+    snprintf(g_link, sizeof(g_link), "/data/carrier-auto-70-volte.xml");
+    assert(apply_carrier_xml() == 1);
+    assert(strcmp(g_link, XML) == 0);
+    assert(g_override[0] == '\0');
+    assert(strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
 
     /* A carrier the lookup didn't find reloads the same way. */
     start_daemon(k_home_unknown, 1);

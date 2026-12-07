@@ -37,6 +37,7 @@ volatile sig_atomic_t g_stop_requested = 0;
 volatile sig_atomic_t g_restart_requested = 0;
 system_state_t g_current_state = {1, 1, 1};
 int g_drop_pending = 0;
+int g_wifi_calling = 0;
 
 static int g_connected;
 static int g_radio_off;
@@ -111,6 +112,9 @@ void log_pdn_prefixes(void) {}
 void stats_on_drop(void) {}
 void stats_on_success(void) {}
 void stats_on_failure(void) {}
+static int g_alias_result, g_alias_checks, g_reloads;
+int alias_repair(void) { g_alias_checks++; return g_alias_result; }
+int reload_carrier_xml(void) { g_reloads++; return 1; }
 
 /* Moves past the 30 minute spacing, so only the one-per-failure limit can stop a reset. */
 static int reset_later(void)
@@ -232,6 +236,44 @@ int main(void)
     assert(g_power_writes == 0);
     g_stop_after = -1;
     g_stop_requested = 0;
+
+    /* Wi-Fi calling on: a running but unregistered ims_rrm is never restarted, since a restart ends
+       the ePDG attempt (Passport, 2.51-7). With it off, the same outage restarts IMS after the grace. */
+    int was_ready = 0;
+    g_wifi_calling = 1;
+    g_connected = 0;
+    g_stops = g_starts = 0;
+    for (int i = 0; i < 10; i++)
+    {
+        g_now += IMS_DOWN_GRACE_SEC;
+        check_ims_health(&was_ready);
+    }
+    assert(g_stops == 0 && g_starts == 0 && was_ready == 0);
+    g_wifi_calling = 0;
+    g_now += IMS_DOWN_GRACE_SEC;
+    check_ims_health(&was_ready);
+    g_now += IMS_DOWN_GRACE_SEC;
+    check_ims_health(&was_ready);
+    assert(g_starts > 0);
+
+    /* Wi-Fi calling on and unregistered: the alias is checked once a minute, and only a repair
+       restarts IMS and reloads the carrier config, since cellular-control won't retry its bind. */
+    was_ready = 0;
+    g_wifi_calling = 1;
+    g_now += ALIAS_CHECK_INTERVAL_SEC;
+    g_alias_result = 0;
+    g_alias_checks = g_stops = g_starts = g_reloads = 0;
+    check_ims_health(&was_ready);
+    assert(g_alias_checks == 1 && g_stops == 0 && g_starts == 0 && g_reloads == 0);
+    g_now += ALIAS_CHECK_INTERVAL_SEC - 1;
+    check_ims_health(&was_ready);
+    assert(g_alias_checks == 1);
+    g_now += 1;
+    g_alias_result = 1;
+    check_ims_health(&was_ready);
+    assert(g_alias_checks == 2 && g_stops == 1 && g_starts == 1 && g_reloads == 1);
+    g_wifi_calling = 0;
+    g_alias_result = 0;
 
     puts("radio reset tests passed");
     return 0;

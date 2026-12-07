@@ -33,6 +33,8 @@ static const char k_stock[] =
     "  <row><carrier_id>72</carrier_id><carrier_name>Odd Code</carrier_name><mcc>222</mcc><mnc>073</mnc><efgid></efgid></row>\n"
     "  <row><carrier_id>72</carrier_id><carrier_name>Odd Code</carrier_name><mcc>222</mcc><mnc>074</mnc><efgid></efgid></row>\n"
     "  <row><carrier_id>75</carrier_id><carrier_name>Two Plans</carrier_name><mcc>222</mcc><mnc>075</mnc><efgid></efgid></row>\n"
+    "  <row><carrier_id>77</carrier_id><carrier_name>Network and GID</carrier_name><mcc>222</mcc><mnc>077</mnc><efgid></efgid></row>\n"
+    "  <row><carrier_id>77</carrier_id><carrier_name>Network and GID</carrier_name><mcc>222</mcc><mnc>077</mnc><efgid>3D</efgid></row>\n"
     "  <row><carrier_id>24</carrier_id><carrier_name>CDMA</carrier_name><mcc>SID</mcc><mnc>5F5</mnc><efgid></efgid></row>\n"
     "</rows>\n";
 
@@ -58,6 +60,8 @@ static const char k_apns[] =
     "<apn carrier=\"Plan 1\" carrier_id=\"3011\" mcc=\"222\" mnc=\"75\" apn=\"web1\" type=\"default,ia,supl\"/>"
     "<apn carrier=\"Plan 2\" carrier_id=\"3011\" mcc=\"222\" mnc=\"75\" apn=\"web2\" type=\"default,ia,supl\"/>"
     "<apn carrier=\"Dual\" carrier_id=\"3020\" mcc=\"222\" mnc=\"76\" apn=\"internet.v6\" protocol=\"IPV4V6\" type=\"default\"/>"
+    "<apn carrier=\"GID\" carrier_id=\"3030\" mcc=\"222\" mnc=\"77\" mvno_type=\"gid\" mvno_match_data=\"3D\" apn=\"gid.net\" type=\"default\"/>"
+    "<apn carrier=\"Plain\" mcc=\"222\" mnc=\"77\" apn=\"plain.net\" type=\"default\"/>"
     "</apns>";
 
 static const char k_default_config[] =
@@ -129,6 +133,14 @@ static int service_count(const char *xml, const char *name, const char *tag)
     return count;
 }
 
+/* Whether a line of text starts with prefix. */
+static int has_line(const char *text, const char *prefix)
+{
+    char needle[64];
+    snprintf(needle, sizeof(needle), "\n%s", prefix);
+    return strncmp(text, prefix, strlen(prefix)) == 0 || strstr(text, needle) != NULL;
+}
+
 static void write_text(const char *path, const char *text)
 {
     FILE *f = fopen(path, "w");
@@ -176,7 +188,9 @@ static char *build_textpb(void)
         "carrier_id {\n  canonical_id: 3010\n  carrier_name: \"Own APN Unusable\"\n"
         "  carrier_attribute {\n    mccmnc_tuple: \"22271\"\n  }\n}\n"
         "carrier_id {\n  canonical_id: 3005\n  carrier_name: \"GID on Stock Network\"\n"
-        "  carrier_attribute {\n    mccmnc_tuple: \"22210\"\n    gid1: \"ee\"\n  }\n}\n");
+        "  carrier_attribute {\n    mccmnc_tuple: \"22210\"\n    gid1: \"ee\"\n  }\n}\n"
+        "carrier_id {\n  canonical_id: 3030\n  carrier_name: \"GID of Stock Row\"\n"
+        "  carrier_attribute {\n    mccmnc_tuple: \"22277\"\n    gid1: \"3d\"\n  }\n}\n");
 
     for (int i = 0; i < 120; i++)
     {
@@ -214,6 +228,15 @@ int main(void)
     assert(!strstr(db, "SPN MVNO"));
     assert(strstr(db, "<mnc>053</mnc>"));
 
+    /* A stock carrier gets a line per row Android has an APN for, keyed id:mcc:mnc:gid. */
+    const char *tsv = read_text("apns.tsv");
+    assert(has_line(tsv, "72:222:74:\t"));
+    assert(!has_line(tsv, "72:222:72:"));
+    assert(!has_line(tsv, "72\t"));
+    assert(has_line(tsv, "77:222:77:\t"));
+    assert(has_line(tsv, "77:222:77:3D\t"));
+    assert(!has_line(tsv, "27:"));
+
     /* The GID decides, and the network's own row catches everything else. */
     assert(ims_find_carrier_id("db.xml", "222", "10", "04ff") == BT_ID);
     assert(ims_find_carrier_id("db.xml", "222", "10", "ffff") == VOD_ID);
@@ -223,6 +246,7 @@ int main(void)
 
     /* A new GID row must not take a SIM away from the stock config it has today. */
     assert(ims_find_carrier_id("db.xml", "222", "10", "ee12") == VOD_ID);
+    assert(ims_find_carrier_id("db.xml", "222", "77", "3dff") == 77);
 
     /* A row limited to an IMSI range or a GID isn't the network. */
     assert(ims_find_carrier_id("db.xml", "208", "09", NULL) == -1);
@@ -233,7 +257,7 @@ int main(void)
     assert(ims_find_carrier_id("db.xml", "222", "94", NULL) == AOSP_ID_BASE + 3004);
 
     /* New carrier: stock default plus Android APNs, with services ahead of the aliases. */
-    assert(ims_build_carrier_xml(COOP_ID, "config", "apns.tsv", "coop.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(COOP_ID, NULL, NULL, NULL, "config", "apns.tsv", "coop.xml", NULL, 0, 0) == 0);
     const char *coop = read_text("coop.xml");
     assert(strstr(coop, "<Name>WEB CoopVoce</Name>"));
     assert(strstr(coop, "<APN>internet.coopvoce.it</APN>"));
@@ -254,21 +278,21 @@ int main(void)
     struct stat before, after;
     assert(stat("coop.xml", &before) == 0);
     sleep(1);
-    assert(ims_build_carrier_xml(COOP_ID, "config", "apns.tsv", "coop.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(COOP_ID, NULL, NULL, NULL, "config", "apns.tsv", "coop.xml", NULL, 0, 0) == 0);
     assert(stat("coop.xml", &after) == 0);
     assert(before.st_mtime == after.st_mtime);
 
     /* A carrier flagged ims-ipv6 (TBayTel) requests the ims PDN IPv6-only; NULL keeps IPv4v6. */
     assert(service_type_is(read_text("coop.xml"), "ims", "IPv4v6"));
-    assert(ims_build_carrier_xml(COOP_ID, "config", "apns.tsv", "coop6.xml", "IPv6", 0, 0) == 0);
+    assert(ims_build_carrier_xml(COOP_ID, NULL, NULL, NULL, "config", "apns.tsv", "coop6.xml", "IPv6", 0, 0) == 0);
     assert(service_type_is(read_text("coop6.xml"), "ims", "IPv6"));
 
     /* ims-signalling (TBayTel) adds the signalling request to the unfiltered IMSConfiguration too,
        once even when rebuilt from its own output. */
     assert(service_count(read_text("coop.xml"), "ims", "<RequestSignallingBearerViaPCO>") == 1);
-    assert(ims_build_carrier_xml(COOP_ID, "config", "apns.tsv", "coops.xml", NULL, 1, 0) == 0);
+    assert(ims_build_carrier_xml(COOP_ID, NULL, NULL, NULL, "config", "apns.tsv", "coops.xml", NULL, 1, 0) == 0);
     assert(service_count(read_text("coops.xml"), "ims", "<RequestSignallingBearerViaPCO>") == 2);
-    assert(ims_build_carrier_xml(COOP_ID, "config", "apns.tsv", "coops.xml", NULL, 1, 0) == 0);
+    assert(ims_build_carrier_xml(COOP_ID, NULL, NULL, NULL, "config", "apns.tsv", "coops.xml", NULL, 1, 0) == 0);
     assert(service_count(read_text("coops.xml"), "ims", "<RequestSignallingBearerViaPCO>") == 2);
 
     /* ims-without-data sets the ims service's NotRoaming, and only a change rewrites the file. */
@@ -283,13 +307,13 @@ int main(void)
     assert(ims_set_data_gate("missing.xml", 1) == -1);
 
     /* Credentials arrive through XML, so they must be escaped going back out. */
-    assert(ims_build_carrier_xml(AMP_ID, "config", "apns.tsv", "amp.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(AMP_ID, NULL, NULL, NULL, "config", "apns.tsv", "amp.xml", NULL, 0, 0) == 0);
     const char *amp = read_text("amp.xml");
     assert(strstr(amp, "<Username>u&amp;1</Username>"));
     assert(strstr(amp, "<Password>p&lt;2</Password>"));
 
     /* No usable APN is left empty for the user, never guessed, and can still be edited. */
-    assert(ims_build_carrier_xml(BAD_APN_ID, "config", "apns.tsv", "bad.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(BAD_APN_ID, NULL, NULL, NULL, "config", "apns.tsv", "bad.xml", NULL, 0, 0) == 0);
     const char *bad = read_text("bad.xml");
     assert(strstr(bad, "<APN/>") || strstr(bad, "<APN></APN>"));
     assert(!strstr(bad, "bad apn"));
@@ -300,16 +324,16 @@ int main(void)
     char link_path[64];
     snprintf(link_path, sizeof(link_path), "config/%d.xml", AMP_ID);
     assert(symlink("../amp.xml", link_path) == 0);
-    assert(ims_build_carrier_xml(AMP_ID, "config", "apns.tsv", "amp.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(AMP_ID, NULL, NULL, NULL, "config", "apns.tsv", "amp.xml", NULL, 0, 0) == 0);
     amp = read_text("amp.xml");
     assert(!strstr(strstr(amp, "<Authentication>") + 1, "<Authentication>"));
 
     /* The network's own APN is used, not a virtual operator's on the same network. */
-    assert(ims_build_carrier_xml(AOSP_ID_BASE + 3002, "config", "apns.tsv", "host.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(AOSP_ID_BASE + 3002, NULL, NULL, NULL, "config", "apns.tsv", "host.xml", NULL, 0, 0) == 0);
     assert(strstr(read_text("host.xml"), "<APN>host.net</APN>"));
 
     /* A stock bearer named ims is replaced, and internet takes over the LTE attach. */
-    assert(ims_build_carrier_xml(VOD_ID, "config", "apns.tsv", "vod.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(VOD_ID, "222", "10", "", "config", "apns.tsv", "vod.xml", NULL, 0, 0) == 0);
     const char *vod = read_text("vod.xml");
     assert(strstr(vod, "<APN>vod.android</APN>"));
     assert(!strstr(vod, "mobile.vodafone.it"));
@@ -330,7 +354,7 @@ int main(void)
         INTERNET_SERVICE
         "<ServiceConfigurationAlias><Name>mms</Name><Reference>internet</Reference></ServiceConfigurationAlias>"
         CONFIG_TAIL);
-    assert(ims_build_carrier_xml(80, "config", "apns.tsv", "admin.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(80, NULL, NULL, NULL, "config", "apns.tsv", "admin.xml", NULL, 0, 0) == 0);
     const char *admin = read_text("admin.xml");
     assert(!strstr(admin, "<ServiceConfiguration><Name>lte_admin</Name>"));
     assert(strstr(admin, "<Name>lte_admin</Name>\n      <Reference>ims</Reference>"));
@@ -349,7 +373,7 @@ int main(void)
         "<ServiceConfiguration><Name>lte_admin</Name><LTEAttachService>true</LTEAttachService>"
         "<RadioAccessTechnology><APN>attach.net</APN></RadioAccessTechnology></ServiceConfiguration>"
         INTERNET_SERVICE CONFIG_TAIL);
-    assert(ims_build_carrier_xml(81, "config", "apns.tsv", "admin2.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(81, NULL, NULL, NULL, "config", "apns.tsv", "admin2.xml", NULL, 0, 0) == 0);
     admin = read_text("admin2.xml");
     assert(strstr(admin, "<APN>attach.net</APN>"));
     assert(!strstr(strstr(admin, "<Name>internet</Name>"), "<LTEAttachService>"));
@@ -359,45 +383,73 @@ int main(void)
         "<ServiceConfiguration><Name>internet</Name><RadioAccessTechnology><APN>old.net</APN>"
         "<Authentication><PAP><Username>old</Username><Password>old</Password></PAP></Authentication>"
         "</RadioAccessTechnology></ServiceConfiguration>" CONFIG_TAIL);
-    assert(ims_build_carrier_xml(60, "config", "apns.tsv", "login.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(60, "222", "60", "", "config", "apns.tsv", "login.xml", NULL, 0, 0) == 0);
     const char *login = read_text("login.xml");
     assert(strstr(login, "<APN>fresh.net</APN>"));
     assert(!strstr(login, "Authentication"));
 
-    /* Stock stays when Android disagrees with itself, has only unusable APNs, or isn't exact. */
+    /* Stock stays when Android has only unusable APNs for the SIM's row, or no exact GID match. */
     const char *stock_apn = CONFIG_HEAD
         "<ServiceConfiguration><Name>internet</Name><RadioAccessTechnology><APN>stock.net</APN>"
         "</RadioAccessTechnology></ServiceConfiguration>" CONFIG_TAIL;
     write_text("config/61.xml", stock_apn);
     write_text("config/62.xml", stock_apn);
     write_text("config/27.xml", stock_apn);
-    assert(ims_build_carrier_xml(61, "config", "apns.tsv", "conflict.xml", NULL, 0, 0) == 0);
-    assert(strstr(read_text("conflict.xml"), "<APN>stock.net</APN>"));
-    assert(ims_build_carrier_xml(62, "config", "apns.tsv", "unusable.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(62, "222", "63", "", "config", "apns.tsv", "unusable.xml", NULL, 0, 0) == 0);
     assert(strstr(read_text("unusable.xml"), "<APN>stock.net</APN>"));
     write_text("config/71.xml", stock_apn);
     write_text("config/72.xml", stock_apn);
-    assert(ims_build_carrier_xml(71, "config", "apns.tsv", "own-v6.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(71, "222", "71", "", "config", "apns.tsv", "own-v6.xml", NULL, 0, 0) == 0);
     assert(strstr(read_text("own-v6.xml"), "<APN>stock.net</APN>"));
-    assert(ims_build_carrier_xml(72, "config", "apns.tsv", "odd.xml", NULL, 0, 0) == 0);
-    assert(strstr(read_text("odd.xml"), "<APN>stock.net</APN>"));
+
+    /* A stock carrier's rows can be different networks: each SIM takes its own row's APN, and a row
+       Android has nothing for keeps stock. */
+    assert(ims_build_carrier_xml(61, "222", "61", "", "config", "apns.tsv", "first.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("first.xml"), "<APN>first.net</APN>"));
+    assert(ims_build_carrier_xml(61, "222", "62", "", "config", "apns.tsv", "second.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("second.xml"), "<APN>second.net</APN>"));
+    assert(ims_build_carrier_xml(72, "222", "74", "", "config", "apns.tsv", "odd.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("odd.xml"), "<APN>someone.net</APN>"));
+    assert(ims_build_carrier_xml(72, "222", "72", "", "config", "apns.tsv", "odd2.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("odd2.xml"), "<APN>stock.net</APN>"));
+
+    /* As Bell ships: a network row and a GID row, each its own Android carrier. The longest GID the
+       SIM starts with wins, as in the carrier lookup. */
+    write_text("config/77.xml", stock_apn);
+    assert(ims_build_carrier_xml(77, "222", "77", "3dff", "config", "apns.tsv", "bell-gid.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("bell-gid.xml"), "<APN>gid.net</APN>"));
+    assert(ims_build_carrier_xml(77, "222", "077", "42", "config", "apns.tsv", "bell-other.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("bell-other.xml"), "<APN>plain.net</APN>"));
+    assert(ims_build_carrier_xml(77, "222", "77", NULL, "config", "apns.tsv", "bell-none.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("bell-none.xml"), "<APN>plain.net</APN>"));
+
+    /* A table from before the row keys has only plain id lines, which still apply; a matching row line
+       beats one. */
+    write_text("old.tsv", "72\t\tlegacy.net\t\t\t\t\t\t\n");
+    assert(ims_build_carrier_xml(72, "222", "72", "", "config", "old.tsv", "legacy.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("legacy.xml"), "<APN>legacy.net</APN>"));
+    write_text("mixed.tsv", "72\t\tlegacy.net\t\t\t\t\t\t\n72:222:72:\t\trow.net\t\t\t\t\t\t\n");
+    assert(ims_build_carrier_xml(72, "222", "72", "", "config", "mixed.tsv", "mixed.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("mixed.xml"), "<APN>row.net</APN>"));
+    assert(ims_build_carrier_xml(72, "222", "73", "", "config", "mixed.tsv", "mixed2.xml", NULL, 0, 0) == 0);
+    assert(strstr(read_text("mixed2.xml"), "<APN>legacy.net</APN>"));
 
     /* Android lists one APN per plan: a stock APN among them stays, any other stock APN is replaced. */
     write_text("config/75.xml", CONFIG_HEAD
         "<ServiceConfiguration><Name>internet</Name><RadioAccessTechnology><APN>WEB2</APN>"
         "<Authentication><PAP><Username>s</Username><Password>s</Password></PAP></Authentication>"
         "</RadioAccessTechnology></ServiceConfiguration>" CONFIG_TAIL);
-    assert(ims_build_carrier_xml(75, "config", "apns.tsv", "plans.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(75, "222", "75", "", "config", "apns.tsv", "plans.xml", NULL, 0, 0) == 0);
     assert(strstr(read_text("plans.xml"), "<APN>WEB2</APN>"));
     assert(strstr(read_text("plans.xml"), "<Username>s</Username>"));
     write_text("config/75.xml", stock_apn);
-    assert(ims_build_carrier_xml(75, "config", "apns.tsv", "plans.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(75, "222", "75", "", "config", "apns.tsv", "plans.xml", NULL, 0, 0) == 0);
     assert(strstr(read_text("plans.xml"), "<APN>web1</APN>"));
-    assert(ims_build_carrier_xml(BT_ID, "config", "apns.tsv", "gid.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(BT_ID, "222", "10", "04ff", "config", "apns.tsv", "gid.xml", NULL, 0, 0) == 0);
     assert(strstr(read_text("gid.xml"), "<APN>stock.net</APN>"));
 
     /* A carrier's own IMS APN survives the replacement, with no attach move it didn't ask for. */
-    assert(ims_build_carrier_xml(729, "config", "apns.tsv", "own.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(729, NULL, NULL, NULL, "config", "apns.tsv", "own.xml", NULL, 0, 0) == 0);
     const char *own = read_text("own.xml");
     assert(strstr(own, "<APN>vzwims</APN>"));
     assert(strstr(own, "<RequestPCSCFViaPCO>"));
@@ -407,11 +459,11 @@ int main(void)
     write_text("config/48.xml", CONFIG_HEAD
         "<ServiceConfiguration><Name>internet</Name><AppModifiable>false</AppModifiable></ServiceConfiguration>"
         CONFIG_TAIL);
-    assert(ims_build_carrier_xml(48, "config", "apns.tsv", "locked.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(48, NULL, NULL, NULL, "config", "apns.tsv", "locked.xml", NULL, 0, 0) == 0);
     assert(strstr(read_text("locked.xml"), "<AppModifiable>true</AppModifiable>"));
 
     /* Android asks for IPv4v6 on this APN, so the internet service must too, even where stock has no type. */
-    assert(ims_build_carrier_xml(AOSP_ID_BASE + 3020, "config", "apns.tsv", "dual.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(AOSP_ID_BASE + 3020, NULL, NULL, NULL, "config", "apns.tsv", "dual.xml", NULL, 0, 0) == 0);
     assert(service_type_is(read_text("dual.xml"), "internet", "IPv4v6"));
     assert(strstr(read_text("dual.xml"), "<NetworkInterfaceConfiguration>") < strstr(read_text("dual.xml"), "<RadioAccessTechnology>"));
 
@@ -431,7 +483,7 @@ int main(void)
         snprintf(path, sizeof(path), "config/%d.xml", id);
         snprintf(out, sizeof(out), "proto-%d.xml", id);
         write_text(path, CONFIG_HEAD IPV4_INTERNET CONFIG_TAIL);
-        assert(ims_build_carrier_xml(id, "config", "proto.tsv", out, NULL, 0, 0) == 0);
+        assert(ims_build_carrier_xml(id, NULL, NULL, NULL, "config", "proto.tsv", out, NULL, 0, 0) == 0);
 
         const char *xml = read_text(out);
         assert(service_type_is(xml, "internet", "IPv4v6") == (id == 90));
@@ -439,17 +491,17 @@ int main(void)
     }
 
     /* A real IMS service stays exactly as shipped. */
-    assert(ims_build_carrier_xml(50, "config", "apns.tsv", "real.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(50, NULL, NULL, NULL, "config", "apns.tsv", "real.xml", NULL, 0, 0) == 0);
     const char *real = read_text("real.xml");
     assert(strstr(real, "<APN>carrier-ims</APN>"));
     assert(!strstr(real, "ProtectRouting"));
 
     /* A carrier nobody knows the APN of still gets a profile. */
-    assert(ims_build_carrier_xml(999, "config", "apns.tsv", "unknown.xml", NULL, 0, 0) == 0);
+    assert(ims_build_carrier_xml(999, NULL, NULL, NULL, "config", "apns.tsv", "unknown.xml", NULL, 0, 0) == 0);
 
     /* Only a missing stock default leaves nothing to build from. */
     assert(unlink("config/0.xml") == 0);
-    assert(ims_build_carrier_xml(999, "config", "apns.tsv", "none.xml", NULL, 0, 0) == -1);
+    assert(ims_build_carrier_xml(999, NULL, NULL, NULL, "config", "apns.tsv", "none.xml", NULL, 0, 0) == -1);
 
     printf("carrier tests passed\n");
     return 0;

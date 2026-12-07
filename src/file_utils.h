@@ -11,5 +11,7 @@ int write_file(const char *path, const char *content, mode_t mode);
 int write_file_replace(const char *path, const char *content, mode_t mode);
 int append_file(const char *path, const char *content);
 int mkdir_p(const char *path, mode_t mode);
+/* Removes, in place, every line of text that contains needle. Returns how many it removed. */
+int drop_lines_with(char *text, const char *needle);
 
 #endif /* FILE_UTILS_H */

@@ -14,7 +14,7 @@ TARGET_BIN := $(PKG_DIR)/ims_manager
 TARGET_SO  := $(PKG_DIR)/devnp-volte-swcrypto.so
 
 # Source files
-SRCS_BIN  := ims_manager.c daemon_stats.c system_state.c carrier_apply.c ims_control.c ims_routes.c \
+SRCS_BIN  := ims_manager.c daemon_stats.c system_state.c carrier_apply.c ims_control.c ims_routes.c alias_repair.c \
              ims_reconnect.c voice_flag.c pps_monitor.c self_test.c ims_patch.c \
              ims_carrier_config.c carrier_lookup.c carrier_profile.c \
              ims_carrier_db.c carrier_rows.c carrier_apns.c carrier_fetch.c \
@@ -121,6 +121,8 @@ test:
 	./build/test_stop_sender
 	cc -std=gnu99 -Isrc tests/test_routes.c -o build/test_routes
 	./build/test_routes
+	cc -std=gnu99 -Isrc tests/test_alias_repair.c -o build/test_alias_repair
+	./build/test_alias_repair
 	cc -std=gnu99 -Isrc tests/test_stop_signal.c -lpthread -o build/test_stop_signal
 	./build/test_stop_signal
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_ims_patch.c -o build/test_ims_patch

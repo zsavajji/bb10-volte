@@ -230,6 +230,7 @@ restore_stock $DCA/ims/services/carrier_config/ims/ims @ims
 restore_stock $DCA/ims/services/carrier_config/ims/ir92 @ir92
 # Only the Wi-Fi calling switch creates this one; header only is what /pps holds on a stock phone.
 restore_stock $DCA/ims/services/carrier_config/epdg/epdg @epdg
+restore_stock $DCA/ims/services/carrier_config/ims/wfc @wfc
 restore_stock $DCA/test/services/carrier_config/radio_qct/ims @ims
 for src in ims ims_defaults test; do
     restore_stock $DCA/$src/$CPC @cellular_protocol_configuration
@@ -252,6 +253,45 @@ if grep -q '^voice_domain_preference_EUTRAN_override' /pps/services/escreens/con
     else
         echo "could not clear voice_domain_preference_EUTRAN_override"
         FAILED=1
+    fi
+fi
+
+echo "--- VPN service"
+# Wi-Fi calling: vpn_pps saves the rove manager's ePDG profile in its config, and the stock vpn_pps,
+# which has no epdg adapter, exits at start while the profile is there: no VPNs and no IMS IPsec.
+# A vpn_pps running with epdg would save the profile again as it exits, so it is stopped first, and
+# the stock one is started as the phone runs it (uid 49, gid 0, its groups).
+VPN_CONF=/var/etc/netsecure/vpn_pps.conf
+VPN_ID=49:0,49,25,385,1000,1200,1002,1202,1006,1206,1007,1207,1008,1208
+vpn_epdg_running() { pidin -p vpn_pps arg 2>/dev/null | grep -q '[v]pn_pps.* epdg'; }
+if grep -q '"owner":"RoveMgr"' "$VPN_CONF" 2>/dev/null || vpn_epdg_running; then
+    if [ "$MODE" != apply ]; then
+        echo "would remove the Wi-Fi calling profile from $VPN_CONF and run vpn_pps without epdg"
+    else
+        mkdir -p "$BACKUP${VPN_CONF%/*}" && cp "$VPN_CONF" "$BACKUP$VPN_CONF" 2>/dev/null
+        if vpn_epdg_running; then
+            slay -s TERM vpn_pps >/dev/null 2>&1
+            n=0
+            while [ -e /pps/services/vpn/status ] && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
+        fi
+        # grep -v fails when no line is left, which is fine. Writing into the file keeps its owner.
+        grep -v '"owner":"RoveMgr"' "$VPN_CONF" > "$VPN_CONF.tmp" 2>/dev/null
+        if cat "$VPN_CONF.tmp" > "$VPN_CONF"; then
+            echo "removed the Wi-Fi calling profile from $VPN_CONF"
+        else
+            echo "could not rewrite $VPN_CONF"
+            FAILED=1
+        fi
+        rm -f "$VPN_CONF.tmp"
+        if ! pidin -p vpn_pps arg 2>/dev/null | grep -q '[v]pn_pps'; then
+            on -d -u $VPN_ID -A nonroot,allow /base/usr/sbin/vpn_pps -p </dev/null >/dev/null 2>&1
+            sleep 3
+            if pidin -p vpn_pps arg 2>/dev/null | grep -q '[v]pn_pps'; then
+                echo "started vpn_pps"
+            else
+                echo "vpn_pps is not running: it starts again after a reboot"
+            fi
+        fi
     fi
 fi
 

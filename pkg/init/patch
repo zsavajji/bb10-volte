@@ -1,5 +1,5 @@
 # ims_rrm byte patches, applied by /var/rootdata/installer at install time.
-# The daemon (src/ims_patch.c) checks and reapplies the same bytes before each ims_rrm start.
+# Only the first three patches: the daemon (src/ims_patch.c) holds the full table, and checks and applies all of it before each ims_rrm start.
 /radio/bin/ims_rrm
 # SDP parser: skip an e= line it can't parse instead of failing the call (Telus)
 0x2086AE: 0x68 0x0D

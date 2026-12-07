@@ -13,7 +13,7 @@
    table from the same download; the next start then downloads again instead of waiting out the
    30 days. */
 #define CARRIER_GEN_NAME   "carrier-list.gen"
-#define CARRIER_LIST_GEN   "1"
+#define CARRIER_LIST_GEN   "2"
 
 /* New carriers get this plus their AOSP canonical_id, so IDs survive a refresh. */
 #define AOSP_ID_BASE 30000
@@ -23,7 +23,8 @@ int ims_carrier_db_save_stock(const char *src, const char *dst);
 
 /**
  * Appends the AOSP carriers the stock list lacks, leaving stock rows byte-identical, and writes
- * the Android APNs of every carrier that has usable ones, stock carriers included.
+ * the Android APNs of every carrier that has usable ones: one line per new carrier, and one per
+ * stock row, keyed id:mcc:mnc:gid, since a stock carrier's rows can be different networks.
  *
  * @param textpb    carrier_list.textpb contents, NUL terminated
  * @param apns_xml  apns-full-conf.xml contents

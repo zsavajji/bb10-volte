@@ -12,9 +12,11 @@ int volte_settings_parse_request(const char *text, char *mode, size_t mode_len,
                                  char *request, size_t request_len, int *refresh, int *debug,
                                  char *knob, size_t knob_len, char *action, size_t action_len);
 
-/* The operator's own domain from the registered IMPU: P-Associated-URI, <uri>, or the
- * From:/To: of the reg-event NOTIFY. Domains ending in .3gppnetwork.org and
- * anonymous.invalid are skipped; out stays empty when there is none. */
+/* The domain of our own registered identity, from ims_rrm's sip log: the P-Associated-URI
+ * header or the aor of the reg-event NOTIFY. From/To and the reginfo <uri> are not read: they
+ * carry the other party and contact IPs. The operator's own domain wins; with none in the log,
+ * the first .3gppnetwork.org (IMSI-derived) one is returned. anonymous.invalid is skipped.
+ * Returns 1 with the domain in out, or 0 with out empty. */
 int volte_settings_parse_learned_domain(const char *slog, char *out, size_t out_len);
 
 /* Last outgoing call. result: "connected", "503 (1:223)", "failed (code)", "in progress",

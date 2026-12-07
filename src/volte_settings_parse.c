@@ -132,6 +132,13 @@ int volte_settings_parse_learned_domain(const char *slog, char *out, size_t out_
         if (!domain_from_line(line, cand, sizeof(cand), &is_3gpp))
             continue;
 
+        /* slog wraps the reginfo body, so a line can end inside the aor: "...3gppnetwork." with
+           "org" on the next line read as an operator domain (CoopVoce). A domain that runs to the
+           end of its line is not a whole one. */
+        const char *at = strstr(line, cand);
+        if (at && at[strlen(cand)] == '\0')
+            continue;
+
         if (!is_3gpp)
         {
             /* The operator's own domain wins over the IMSI-derived one. */

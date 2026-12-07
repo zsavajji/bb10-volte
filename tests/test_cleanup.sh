@@ -154,6 +154,34 @@ check 'rootdata backed up' '[ -f "$copy$R/var/rootdata/volte/data-profile.xml" ]
 run; code=$?
 check 'second check is clean' '[ "$code" = 0 ] && grep -q "^none" "$R/out.txt" && ! grep -q "would" "$R/out.txt"'
 
+# Wi-Fi calling left its ePDG profile in the VPN service's config, and vpn_pps is not running.
+cat > "$R/bin/on" <<EOF
+#!/bin/sh
+echo "\$*" >> "$R/on.txt"
+EOF
+cat > "$R/bin/slay" <<EOF
+#!/bin/sh
+echo "\$*" >> "$R/slay.txt"
+EOF
+chmod +x "$R/bin/on" "$R/bin/slay"
+make_phone
+rm -f "$R/on.txt" "$R/slay.txt"
+mkdir -p "$R/var/etc/netsecure"
+{
+    echo '{"global_settings_version":3}'
+    echo '{"name":"ims","owner":"RoveMgr","adapter":"epdg"}'
+    echo '{"name":"work","adapter":"iked"}'
+} > "$R/var/etc/netsecure/vpn_pps.conf"
+run
+check 'check names the Wi-Fi calling profile' 'grep -q "would remove the Wi-Fi calling profile" "$R/out.txt"'
+check 'check keeps the profile' 'grep -q RoveMgr "$R/var/etc/netsecure/vpn_pps.conf"'
+run apply
+check 'Wi-Fi calling profile removed' '! grep -q RoveMgr "$R/var/etc/netsecure/vpn_pps.conf"'
+check 'other VPN profiles kept' 'grep -q "\"work\"" "$R/var/etc/netsecure/vpn_pps.conf" && grep -q global_settings "$R/var/etc/netsecure/vpn_pps.conf"'
+check 'VPN config backed up' 'grep -q RoveMgr "$(ls -d "$R"/accounts/1000/shared/documents/volte-cleanup-backup-*)$R/var/etc/netsecure/vpn_pps.conf"'
+check 'stock vpn_pps started as the vpn user' 'grep -q -- "-u 49:0,.*vpn_pps -p$" "$R/on.txt"'
+check 'nothing slain when no epdg vpn_pps runs' '[ ! -e "$R/slay.txt" ]'
+
 # A freshly rooted phone has no /var/addons until the first addon is installed.
 make_phone
 rm -rf "$R/var/addons"

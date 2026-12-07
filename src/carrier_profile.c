@@ -376,35 +376,71 @@ static char *next_tsv_field(char *field, char *out, size_t size)
     return next;
 }
 
-static int load_carrier_apns(const char *path, int carrier_id, carrier_apns_t *out)
+/*
+ * A stock carrier has a line per network row, keyed id:mcc:mnc:gid. The SIM takes the row its carrier
+ * lookup would match: its network, and the longest GID that starts the SIM's. A plain id line is a
+ * new carrier, or a table from before the row keys, which still applies until it is regenerated.
+ */
+static int load_carrier_apns(const char *path, int carrier_id, const char *mcc, const char *mnc, const char *gid1,
+                             carrier_apns_t *out)
 {
-    char line[1024];
-    int found = 0;
+    char line[1024], best[1024];
+    int best_rank = -1;
+    int sim_known = mcc && mnc && mcc[0] != '\0' && mnc[0] != '\0';
     FILE *f = fopen(path, "r");
     if (!f)
         return 0;
 
-    while (!found && fgets(line, sizeof(line), f))
+    gid1 = gid1 ? gid1 : "";
+    while (fgets(line, sizeof(line), f))
     {
-        if (atoi(line) != carrier_id)
+        int rank, id = 0, row_mcc = 0, row_mnc = 0, gid_at = 0;
+        size_t key_len = strcspn(line, "\t\r\n");
+
+        if (memchr(line, ':', key_len))
+        {
+            /* %d skips tabs, so a key cut short could read on into the next field. */
+            sscanf(line, "%d:%d:%d:%n", &id, &row_mcc, &row_mnc, &gid_at);
+            if (!sim_known || gid_at == 0 || (size_t)gid_at > key_len || id != carrier_id ||
+                row_mcc != atoi(mcc) || row_mnc != atoi(mnc))
+                continue;
+
+            size_t gid_len = key_len - (size_t)gid_at;
+            if (strncasecmp(gid1, line + gid_at, gid_len) != 0)
+                continue;
+            rank = 1 + (int)gid_len;
+        }
+        else if (atoi(line) == carrier_id)
+        {
+            rank = 0;
+        }
+        else
+        {
             continue;
+        }
 
-        line[strcspn(line, "\r\n")] = '\0';
-        char *field = strchr(line, '\t');
-        field = field ? field + 1 : NULL;
-        field = next_tsv_field(field, out->name, sizeof(out->name));
-        field = next_tsv_field(field, out->apn, sizeof(out->apn));
-        field = next_tsv_field(field, out->user, sizeof(out->user));
-        field = next_tsv_field(field, out->password, sizeof(out->password));
-        field = next_tsv_field(field, out->mms_apn, sizeof(out->mms_apn));
-        field = next_tsv_field(field, out->mms_user, sizeof(out->mms_user));
-        field = next_tsv_field(field, out->mms_password, sizeof(out->mms_password));
-        next_tsv_field(field, out->protocol, sizeof(out->protocol));
-        found = 1;
+        if (rank > best_rank)
+        {
+            best_rank = rank;
+            memcpy(best, line, sizeof(best));
+        }
     }
-
     fclose(f);
-    return found;
+    if (best_rank < 0)
+        return 0;
+
+    best[strcspn(best, "\r\n")] = '\0';
+    char *field = strchr(best, '\t');
+    field = field ? field + 1 : NULL;
+    field = next_tsv_field(field, out->name, sizeof(out->name));
+    field = next_tsv_field(field, out->apn, sizeof(out->apn));
+    field = next_tsv_field(field, out->user, sizeof(out->user));
+    field = next_tsv_field(field, out->password, sizeof(out->password));
+    field = next_tsv_field(field, out->mms_apn, sizeof(out->mms_apn));
+    field = next_tsv_field(field, out->mms_user, sizeof(out->mms_user));
+    field = next_tsv_field(field, out->mms_password, sizeof(out->mms_password));
+    next_tsv_field(field, out->protocol, sizeof(out->protocol));
+    return 1;
 }
 
 static void apply_carrier_apns(xmlDocPtr doc, xmlNodePtr data, xmlDocPtr templates, const carrier_apns_t *apns)
@@ -499,13 +535,14 @@ static int set_data_gate(xmlDocPtr doc, xmlNodePtr data, int without_data)
     return changed;
 }
 
-int ims_build_carrier_xml(int carrier_id, const char *config_dir, const char *apns_path, const char *out_path,
-                          const char *ims_ip_type, int ims_signalling, int without_data)
+int ims_build_carrier_xml(int carrier_id, const char *mcc, const char *mnc, const char *gid1, const char *config_dir,
+                          const char *apns_path, const char *out_path, const char *ims_ip_type, int ims_signalling,
+                          int without_data)
 {
     char source[600];
     carrier_apns_t apns;
     memset(&apns, 0, sizeof(apns));
-    int has_apns = load_carrier_apns(apns_path, carrier_id, &apns);
+    int has_apns = load_carrier_apns(apns_path, carrier_id, mcc, mnc, gid1, &apns);
 
     /* Once linked, <id>.xml is this profile. Rebuilding it from itself changes nothing. */
     snprintf(source, sizeof(source), "%s/%d.xml", config_dir, carrier_id);

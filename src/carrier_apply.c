@@ -18,6 +18,7 @@
 #define CARRIER_RELOAD_WAIT_SECONDS 15
 
 static int g_built_carrier_id = -1;
+static char g_built_sim[64]; /* mcc/mnc/gid1: a stock carrier's APNs follow the SIM's row, not just its ID */
 static int g_config_reloaded = 0;
 
 /* A per-carrier switch shipped as data/<name>-<carrier id>, like ir92-<id> and rtcp-bw-<id>. */
@@ -50,14 +51,17 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
         snprintf(out_path, max_len, "%s/carrier-auto-%d-volte.xml", g_data_path, *carrier_id);
 
         /* Build once per SIM and refresh. */
-        if (*carrier_id == g_built_carrier_id && access(out_path, R_OK) == 0)
+        char sim[sizeof(g_built_sim)];
+        snprintf(sim, sizeof(sim), "%s/%s/%s", g_mcc, g_mnc, g_gid1);
+        if (*carrier_id == g_built_carrier_id && strcmp(sim, g_built_sim) == 0 && access(out_path, R_OK) == 0)
             return 1;
 
-        if (ims_build_carrier_xml(*carrier_id, CARRIER_CONFIG_DIR, apns_path, out_path,
+        if (ims_build_carrier_xml(*carrier_id, g_mcc, g_mnc, g_gid1, CARRIER_CONFIG_DIR, apns_path, out_path,
                                   carrier_flag_set("ims-ipv6") ? "IPv6" : NULL,
                                   carrier_flag_set("ims-signalling"), ims_without_data()) == 0)
         {
             g_built_carrier_id = *carrier_id;
+            snprintf(g_built_sim, sizeof(g_built_sim), "%s", sim);
             log_msg("[BBE] CARRIER_XML_BUILT: id=%d", *carrier_id);
             return 1;
         }
@@ -102,12 +106,20 @@ static int path_linked_to(const char *path, const char *target)
     return strcmp(current, target) == 0;
 }
 
-/* A path manager link doesn't survive a reboot, so every start makes it again. */
+/*
+ * A path manager link doesn't survive a reboot, so every start makes it again. pathmgr_symlink
+ * won't replace an existing link, so one left by an earlier start (say to the built XML, before a
+ * hand-written one shipped) goes first. Stock files aren't links and are never removed.
+ */
 static int link_path(char *target, char *path)
 {
+    char current[600];
+
     if (path_linked_to(path, target))
         return 1;
 
+    if (readlink(path, current, sizeof(current)) > 0)
+        unlink(path);
     if (pathmgr_symlink(target, path) != 0)
         LOG_VERBOSE("pathmgr_symlink %s -> %s failed: %s", path, target, strerror(errno));
     return path_linked_to(path, target);
@@ -216,6 +228,13 @@ int apply_carrier_xml(void)
 
     publish_override_xml(carrier_xml);
     return 1;
+}
+
+/* Makes cellular-control load the carrier config again, as at startup. */
+int reload_carrier_xml(void)
+{
+    g_config_reloaded = 0;
+    return apply_carrier_xml();
 }
 
 /* A wrong XML can keep LTE down, so replacing it can't wait for LTE. */

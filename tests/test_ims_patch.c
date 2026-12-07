@@ -35,7 +35,7 @@ int pathmgr_symlink(const char *path, const char *symlink)
 }
 
 #define REAL_BINARY "re/q10/ims_rrm"
-#define SIZE (0x24c702 + 16)
+#define SIZE (0x3da163 + 16)
 #define COUNT (sizeof(patches) / sizeof(patches[0]))
 
 static void put(unsigned char *buf, size_t i, int to)
@@ -76,6 +76,16 @@ static void check_buffer(void)
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
     assert(memcmp(buf + 0x24c700, "\x01\x21", 2) == 0);
     assert(memcmp(buf + 0x1b2956, "\x01\x20\x84\xf8\xc0\x05\x2e\xe0", 8) == 0);
+    assert(memcmp(buf + 0x3da163, "3des", 5) == 0);
+    assert(memcmp(buf + 0xeb2d6, "\x6f\xf7\x74\xed", 4) == 0); /* blx memcpy across the two entries */
+    assert(memcmp(buf + 0x315318, "\x00\x90\x01\x97", 4) == 0); /* NAI: MNC before MCC */
+    assert(memcmp(buf + 0x315292, "\x03\x46\x7a\x44\x00\x95", 6) == 0); /* ePDG gateway name: MNC before MCC */
+    assert(memcmp(buf + 0x30d954, "\x03\x21", 2) == 0); /* ePDG configure: WIFI_CONNECTED too */
+    assert(memcmp(buf + 0x3156da, "\x02\xe0", 2) == 0); /* Wi-Fi reconnect: always ask the VPN profile again */
+    assert(memcmp(buf + 0x3138e0, "\x0a\x23\xa3\x65", 4) == 0); /* ePDG connected: retry count back to 10 */
+    assert(memcmp(buf + 0xc5768, "\x00\xbf\x00\xbf", 4) == 0); /* ifcSwitch: Wi-Fi uses the same-interface compare */
+    assert(memcmp(buf + 0x315360, "\xf0\xb5\x0a\x46\x01\xf1\x80\x01", 8) == 0); /* localid = base64(NAI) */
+    assert(*(unsigned *)(buf + 0x316614) + 0x3261b0 == 0x1435f); /* IKE hash: sha256, not none */
 
     /* Again: already patched, nothing changes */
     memcpy(copy, buf, SIZE);
@@ -160,7 +170,7 @@ static void check_real_binary(void)
     other = slurp("build/ims_rrm_stacked", &len);
     assert(len == IMS_RRM_SIZE && other[0x1000] == (unsigned char)(stock[0x1000] ^ 0xff));
     for (size_t i = 0; i < COUNT; i++)
-        assert(memcmp(other + patches[i].off, patch_wanted(i) ? patches[i].to : patches[i].from,
+        assert(memcmp(other + patches[i].off, patch_wanted(&patches[i]) ? patches[i].to : patches[i].from,
                       patches[i].len) == 0);
     free(other);
     free(stock);
@@ -234,12 +244,67 @@ static void check_rtcp_toggle(void)
     free(buf);
 }
 
+/* The vpn_pps patch on the real binary, when it is around. */
+static void check_vpn_pps(void)
+{
+    const char *path = "re/passport/vpn_pps";
+    if (access(path, R_OK) != 0)
+    {
+        printf("skipped vpn_pps\n");
+        return;
+    }
+    unsigned char *buf = read_exact(path, VPN_PPS_SIZE);
+    assert(buf);
+    size_t n = sizeof(vpn_pps_patches) / sizeof(vpn_pps_patches[0]);
+    assert(patch_table(vpn_pps_patches, n, buf, VPN_PPS_SIZE) == 1);
+    assert(memcmp(buf + 0x3bd72, "\x38\xb9", 2) == 0); /* cbnz r0 */
+    assert(memcmp(buf + 0x414ba, "\x10\xe0", 2) == 0); /* b: no "rtprio":"none" */
+    assert(patch_table(vpn_pps_patches, n, buf, VPN_PPS_SIZE) == 0);
+    free(buf);
+}
+
+/* The epdg adapter patches on the real library, when it is around (re/ is not in git). */
+static void check_epdg_adapter(void)
+{
+    const char *path = "re/passport/libvpn_adapter_epdg.so";
+    if (access(path, R_OK) != 0)
+    {
+        printf("skipped epdg adapter\n");
+        return;
+    }
+    unsigned char *buf = read_exact(path, EPDG_ADAPTER_SIZE);
+    size_t n = sizeof(epdg_adapter_patches) / sizeof(epdg_adapter_patches[0]);
+    assert(buf);
+    assert(patch_table(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE) == 1);
+    assert(memcmp(buf + 0x33fa, "\x79\x44\x61\x62", 4) == 0); /* add r1, pc kept; list at +0x24 */
+    assert(memcmp(buf + 0x9a58, "\xdd\xf8\x28\x80", 4) == 0);
+    assert(strcmp((char *)buf + 0xc279, "set sendnocertreqflag 1") == 0);
+    assert(memcmp(buf + 0x477a, "\x05\xf1\x20\x00\x06\xf0\x15\xf9\x00\xbf", 10) == 0); /* bl 0xa9ac */
+    assert(memcmp(buf + 0xa9ac, "\x04\x23\x07\x93\x2b\x1d\x08\x93\x70\x47", 10) == 0);
+    assert(strcmp((char *)buf + 0xad9c, "vpn_request\nvpn_retrieveAKAChallenge") == 0);
+    assert(strcmp((char *)buf + 0xaede, "vpn_response\nvpn_assignAKAResponse") == 0);
+    assert(*(unsigned *)(buf + 0x4044) + 0x3e86 == 0xad9c); /* add r?, pc at 0x3e82 */
+    assert(*(unsigned *)(buf + 0x42e8) + 0x41b8 == 0xaede); /* add r?, pc at 0x41b4 */
+    for (int i = 0; i < 44; i++) /* no vpn_pps code past its "no error" (27) */
+        assert(*(unsigned *)(buf + 0xb448 + i * 8 + 4) <= 27);
+    assert(strcmp((char *)buf + 0xa97d, "/var/etc/netsecure/.vpn_pps_epdg_event.sock") == 0);
+    assert(*(unsigned *)(buf + 0x38d0) + 0x13800 == 0x10000 + 0xa97d);
+    assert(strcmp((char *)buf + 0xa949, "/var/etc/netsecure") == 0 && strcmp((char *)buf + 0xa95c, "/.iked.sock") == 0);
+    /* the literals resolve to them: lit + 0x1394a and lit + 0x13974, image base 0x10000 */
+    assert(*(unsigned *)(buf + 0x3ac4) + 0x1394a == 0x10000 + 0xa949);
+    assert(*(unsigned *)(buf + 0x3acc) + 0x13974 == 0x10000 + 0xa95c);
+    assert(patch_table(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE) == 0);
+    free(buf);
+}
+
 int main(void)
 {
     check_buffer();
     check_home_toggle();
     check_rtcp_toggle();
     check_real_binary();
+    check_epdg_adapter();
+    check_vpn_pps();
     printf("test_ims_patch: OK\n");
     return 0;
 }

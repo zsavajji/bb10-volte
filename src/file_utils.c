@@ -159,3 +159,28 @@ int mkdir_p(const char *path, mode_t mode)
 
     return 0;
 }
+
+int drop_lines_with(char *text, const char *needle)
+{
+    char *out = text, *line = text;
+    int dropped = 0;
+    while (*line)
+    {
+        char *end = strchr(line, '\n');
+        size_t len = end ? (size_t)(end - line + 1) : strlen(line);
+        char saved = line[len];
+        line[len] = '\0';
+        int drop = strstr(line, needle) != NULL;
+        line[len] = saved;
+        if (drop)
+            dropped++;
+        else
+        {
+            memmove(out, line, len);
+            out += len;
+        }
+        line += len;
+    }
+    *out = '\0';
+    return dropped;
+}

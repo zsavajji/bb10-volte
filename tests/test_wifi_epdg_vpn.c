@@ -48,7 +48,7 @@
 #define EV_PPS_STOCK(pid) EV_PPS_STOCK_SPAWN, "sleep 3", "find vpn_pps 0", "waitpid " #pid " status WNOHANG"
 #define EV_PPS_EPDG(pid) EV_PPS_EPDG_SPAWN, "sleep 3", "find vpn_pps 0", "waitpid " #pid " status WNOHANG"
 #define EV_RESTART_OK(pid) \
-    EV_PPS_EPDG(pid), "find vpn_pps 0", "write " PIDF " 0644", "log [BBE] VPN_PPS: restarted with epdg"
+    EV_PPS_EPDG(pid), "find vpn_pps 0", "write " PIDF " 0644", "unlink " FAILED, "log [BBE] VPN_PPS: restarted with epdg"
 
 #define EV_IKED_SPAWN                                                                                              \
     "unblock_stop_signals", "attr flags SETSIGMASK|SETSID", "append " VLOG " --- iked\n",                          \
@@ -155,7 +155,7 @@ static void t_on_slay_found_none_continues(void)
                   EV_RRM(1002));
 }
 
-/* A marker older than the daemon binary is stale: epdg is tried again, the marker stays. */
+/* A marker older than the daemon binary is stale: epdg is tried again, and the success removes it. */
 static void t_on_marker_older_than_binary_retries(void)
 {
     fs_put_mt(FAILED, "", 100);
@@ -165,7 +165,7 @@ static void t_on_marker_older_than_binary_retries(void)
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
-    CHECK_STR("failed marker kept", fs_get(FAILED), "");
+    CHECK_STR("failed marker removed", fs_get(FAILED), NULL);
 }
 
 static void t_on_stale_status_wait(void)
@@ -306,14 +306,15 @@ static void t_on_marker_same_age_as_binary_counts(void)
     EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_RRM(1001));
 }
 
-/* Pinned: with the daemon binary missing, any marker counts. */
-static void t_on_marker_binary_missing_counts(void)
+/* With the daemon binary unreadable, the marker's age is unknown: epdg is tried again. */
+static void t_on_marker_binary_missing_retries(void)
 {
     fs_put_mt(FAILED, "", 100);
-    pids("vpn_pps", 1, 500);
+    pids("vpn_pps", 3, 500, 600, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_RRM(1001));
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_RESTART_OK(1001),
+                  "find iked 0", EV_RRM(1002));
 }
 
 static void t_on_marker_newer_running_ours_nothing(void)
@@ -843,7 +844,7 @@ int main(void)
     RUN(t_on_started_child_exited_is_quiet);
     RUN(t_on_marker_newer_running_nothing);
     RUN(t_on_marker_same_age_as_binary_counts);
-    RUN(t_on_marker_binary_missing_counts);
+    RUN(t_on_marker_binary_missing_retries);
     RUN(t_on_marker_newer_running_ours_nothing);
     RUN(t_on_marker_valid_down_starts_stock);
     RUN(t_on_marker_valid_down_stock_fails);

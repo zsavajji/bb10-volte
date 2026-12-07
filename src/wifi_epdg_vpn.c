@@ -121,7 +121,7 @@ static void vpn_pps_add_epdg(void)
     snprintf(failed_path, sizeof(failed_path), "%s/vpn-pps-epdg-failed", g_data_path);
     snprintf(bin_path, sizeof(bin_path), "%s/ims_manager", g_init_path);
     struct stat marker, bin;
-    int failed = stat(failed_path, &marker) == 0 && (stat(bin_path, &bin) != 0 || marker.st_mtime >= bin.st_mtime);
+    int failed = stat(failed_path, &marker) == 0 && stat(bin_path, &bin) == 0 && marker.st_mtime >= bin.st_mtime;
 
     int old = find_pid_by_name("vpn_pps", 0);
     if (old > 0 && (failed || (read_file(pid_path, buf, sizeof(buf)) > 0 && atoi(buf) == old)))
@@ -156,6 +156,7 @@ static void vpn_pps_add_epdg(void)
         char pid_buf[16];
         snprintf(pid_buf, sizeof(pid_buf), "%d", find_pid_by_name("vpn_pps", 0));
         write_file(pid_path, pid_buf, 0644);
+        unlink(failed_path); /* an older build's failure no longer applies */
         log_msg("[BBE] VPN_PPS: restarted with epdg");
         return;
     }

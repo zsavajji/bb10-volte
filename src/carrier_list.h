@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#include "carrier_list_fetch.h"
+#include "carrier_list_rows.h"
 
 #define CARRIER_DB_NAME    "carrierIds.xml"
 #define CARRIER_STOCK_NAME "carrierIds.stock.xml"
@@ -14,9 +14,6 @@
    30 days. */
 #define CARRIER_GEN_NAME   "carrier-list.gen"
 #define CARRIER_LIST_GEN   "2"
-
-/* New carriers get this plus their AOSP canonical_id, so IDs survive a refresh. */
-#define AOSP_ID_BASE 30000
 
 /* Copies the stock carrierIds.xml, which the link hides once it exists. */
 int ims_carrier_db_save_stock(const char *src, const char *dst);

@@ -3,6 +3,7 @@
 #include "carrier_lookup.h"
 #include "carrier_profile.h"
 #include "carrier_list.h"
+#include "carrier_list_fetch.h"
 #include "radio_state.h"
 #include "platform_pps.h"
 #include "sim_identity.h"

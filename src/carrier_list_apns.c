@@ -1,5 +1,4 @@
 #include "carrier_list_apns.h"
-#include "carrier_list.h"
 
 #include <ctype.h>
 #include <stdio.h>

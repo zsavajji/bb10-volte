@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <stdio.h>
 
+/* New carriers get this plus their AOSP canonical_id, so IDs survive a refresh. */
+#define AOSP_ID_BASE 30000
+
 #define GID_SIZE     40
 #define NAME_SIZE    64
 

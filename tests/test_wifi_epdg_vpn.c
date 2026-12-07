@@ -77,6 +77,8 @@
     "{\"name\":\"corp\",\"owner\":\"user\"}\n"                                                                     \
     "  # a comment \xc3\xa9\n"                                                                                     \
     "{\"name\":\"home\",\"owner\":\"user\"}"
+/* The rewrite keeps the mode and owner fake_stat() reports. */
+#define EV_CONF_REPLACED "replace " CONF " 0640", "chown " CONF " 49 0"
 /* No profile the code can see: a space after the colon. */
 #define CONF_SPACED "{\"name\":\"x\",\"owner\": \"RoveMgr\"}\n"
 
@@ -554,10 +556,8 @@ static void t_off_ours_dropped(void)
     fs_put(PIDF, "500");
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    char fdw[40];
-    snprintf(fdw, sizeof(fdw), "fdwrite 50 %zu", strlen(CONF_CLEAN));
     EXPECT_EVENTS("find vpn_pps 0", "slay vpn_pps 5000", "unlink " PIDF,
-                  "open " CONF " wronly|trunc|cloexec", fdw, "close 50", "log [BBE] VPN_PPS: ePDG profile removed",
+                  EV_CONF_REPLACED, "log [BBE] VPN_PPS: ePDG profile removed",
                   "find vpn_pps 0", EV_PPS_STOCK(1001), "log [BBE] VPN_PPS: stock adapters back", EV_RRM(1002));
     CHECK_STR("conf", fs_get(CONF), CONF_CLEAN);
     CHECK_STR("pid file", fs_get(PIDF), NULL);
@@ -571,10 +571,8 @@ static void t_off_ours_dropped_other_vpn_pps_running(void)
     fs_put(PIDF, "500");
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    char fdw[40];
-    snprintf(fdw, sizeof(fdw), "fdwrite 50 %zu", strlen(CONF_CLEAN));
     EXPECT_EVENTS("find vpn_pps 0", "slay vpn_pps 5000", "unlink " PIDF,
-                  "open " CONF " wronly|trunc|cloexec", fdw, "close 50", "log [BBE] VPN_PPS: ePDG profile removed",
+                  EV_CONF_REPLACED, "log [BBE] VPN_PPS: ePDG profile removed",
                   "find vpn_pps 0", EV_RRM(1001));
 }
 
@@ -585,10 +583,8 @@ static void t_off_ours_slay_found_none_continues(void)
     fs_put(PIDF, "500");
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    char fdw[40];
-    snprintf(fdw, sizeof(fdw), "fdwrite 50 %zu", strlen(CONF_CLEAN));
     EXPECT_EVENTS("find vpn_pps 0", "slay vpn_pps 5000", "unlink " PIDF,
-                  "open " CONF " wronly|trunc|cloexec", fdw, "close 50", "log [BBE] VPN_PPS: ePDG profile removed",
+                  EV_CONF_REPLACED, "log [BBE] VPN_PPS: ePDG profile removed",
                   "find vpn_pps 0", EV_PPS_STOCK(1001), "log [BBE] VPN_PPS: stock adapters back", EV_RRM(1002));
 }
 
@@ -634,10 +630,8 @@ static void t_off_ours_stock_start_fails(void)
     fs_put(PIDF, "500");
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    char fdw[40];
-    snprintf(fdw, sizeof(fdw), "fdwrite 50 %zu", strlen(CONF_CLEAN));
     EXPECT_EVENTS("find vpn_pps 0", "slay vpn_pps 5000", "unlink " PIDF,
-                  "open " CONF " wronly|trunc|cloexec", fdw, "close 50", "log [BBE] VPN_PPS: ePDG profile removed",
+                  EV_CONF_REPLACED, "log [BBE] VPN_PPS: ePDG profile removed",
                   "find vpn_pps 0", EV_PPS_STOCK(1001), "log [BBE] VPN_PPS: start output: --- " L_STOCK "\n",
                   "log [BBE] VPN_PPS: down, a reboot restores it", EV_RRM(1002));
 }
@@ -648,9 +642,7 @@ static void t_off_not_ours_running_with_profile_rewrites(void)
     pids("vpn_pps", 2, 500, 500);
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    char fdw[40];
-    snprintf(fdw, sizeof(fdw), "fdwrite 50 %zu", strlen(CONF_CLEAN));
-    EXPECT_EVENTS("find vpn_pps 0", "open " CONF " wronly|trunc|cloexec", fdw, "close 50",
+    EXPECT_EVENTS("find vpn_pps 0", EV_CONF_REPLACED,
                   "log [BBE] VPN_PPS: ePDG profile removed", "find vpn_pps 0", EV_RRM(1001));
     CHECK_STR("conf", fs_get(CONF), CONF_CLEAN);
 }
@@ -660,9 +652,7 @@ static void t_off_down_with_profile_rewrites_and_starts_stock(void)
     pids("vpn_pps", 3, 0, 0, 600);
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    char fdw[40];
-    snprintf(fdw, sizeof(fdw), "fdwrite 50 %zu", strlen(CONF_CLEAN));
-    EXPECT_EVENTS("find vpn_pps 0", "open " CONF " wronly|trunc|cloexec", fdw, "close 50",
+    EXPECT_EVENTS("find vpn_pps 0", EV_CONF_REPLACED,
                   "log [BBE] VPN_PPS: ePDG profile removed", "find vpn_pps 0", EV_PPS_STOCK(1001),
                   "log [BBE] VPN_PPS: stock adapters back", EV_RRM(1002));
     CHECK_STR("conf", fs_get(CONF), CONF_CLEAN);
@@ -679,9 +669,7 @@ static void conf_big(int size, int expect_rewrite)
     start_with_wifi(0);
     if (expect_rewrite)
     {
-        char fdw[40];
-        snprintf(fdw, sizeof(fdw), "fdwrite 50 %d", size - (int)strlen(first));
-        EXPECT_EVENTS("find vpn_pps 0", "open " CONF " wronly|trunc|cloexec", fdw, "close 50",
+        EXPECT_EVENTS("find vpn_pps 0", EV_CONF_REPLACED,
                       "log [BBE] VPN_PPS: ePDG profile removed", "find vpn_pps 0", EV_PPS_STOCK(1001),
                       "log [BBE] VPN_PPS: stock adapters back", EV_RRM(1002));
         CHECK_STR("conf", fs_get(CONF), repeat("x", size - (int)strlen(first)));
@@ -702,37 +690,36 @@ static void t_off_all_lines_dropped_leaves_empty_file(void)
     pids("vpn_pps", 3, 0, 0, 600);
     fs_put(CONF, "{\"owner\":\"RoveMgr\"}\n");
     start_with_wifi(0);
-    EXPECT_EVENTS("find vpn_pps 0", "open " CONF " wronly|trunc|cloexec", "fdwrite 50 0", "close 50",
+    EXPECT_EVENTS("find vpn_pps 0", EV_CONF_REPLACED,
                   "log [BBE] VPN_PPS: ePDG profile removed", "find vpn_pps 0", EV_PPS_STOCK(1001),
                   "log [BBE] VPN_PPS: stock adapters back", EV_RRM(1002));
     CHECK_STR("conf", fs_get(CONF), "");
 }
 
-static void t_off_conf_open_fails(void)
+/* A failed write leaves the file as it was. */
+static void t_off_conf_replace_fails(void)
 {
-    g_open_fail = CONF;
+    g_replace_fail = 1;
     pids("vpn_pps", 3, 0, 0, 600);
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    EXPECT_EVENTS("find vpn_pps 0", "open " CONF " wronly|trunc|cloexec",
+    EXPECT_EVENTS("find vpn_pps 0", "replace " CONF " 0640",
                   "log [BBE] VPN_PPS: could not remove the ePDG profile", "find vpn_pps 0", EV_PPS_STOCK(1001),
                   "log [BBE] VPN_PPS: stock adapters back", EV_RRM(1002));
     CHECK_STR("conf", fs_get(CONF), CONF_MIXED);
 }
 
-/* Pinned: the file is truncated by open(), so a failed write leaves it empty. */
-static void t_off_conf_write_fails_leaves_file_empty(void)
+/* The profile is gone, but the file may now have the daemon's owner. */
+static void t_off_conf_chown_fails(void)
 {
-    g_write_fail = 1;
+    g_chown_fail = 1;
     pids("vpn_pps", 3, 0, 0, 600);
     fs_put(CONF, CONF_MIXED);
     start_with_wifi(0);
-    char fdw[40];
-    snprintf(fdw, sizeof(fdw), "fdwrite 50 %zu", strlen(CONF_CLEAN));
-    EXPECT_EVENTS("find vpn_pps 0", "open " CONF " wronly|trunc|cloexec", fdw, "close 50",
+    EXPECT_EVENTS("find vpn_pps 0", EV_CONF_REPLACED,
                   "log [BBE] VPN_PPS: could not remove the ePDG profile", "find vpn_pps 0", EV_PPS_STOCK(1001),
                   "log [BBE] VPN_PPS: stock adapters back", EV_RRM(1002));
-    CHECK_STR("conf", fs_get(CONF), "");
+    CHECK_STR("conf", fs_get(CONF), CONF_CLEAN);
 }
 
 /* ---- vpn_pps down, not ours, no profile ---- */
@@ -890,8 +877,8 @@ int main(void)
     RUN(t_off_conf_65535_fills_buffer_not_rewritten);
     RUN(t_off_conf_70000_not_rewritten);
     RUN(t_off_all_lines_dropped_leaves_empty_file);
-    RUN(t_off_conf_open_fails);
-    RUN(t_off_conf_write_fails_leaves_file_empty);
+    RUN(t_off_conf_replace_fails);
+    RUN(t_off_conf_chown_fails);
     RUN(t_off_down_no_profile_no_adapter_nothing);
     RUN(t_off_down_no_conf_no_adapter_nothing);
     RUN(t_off_down_no_profile_adapter_present_starts_stock);

@@ -194,13 +194,14 @@ int write_file(const char *path, const char *content, mode_t mode)
     return 0;
 }
 
+static int g_replace_fail; /* write_file_replace() fails, the file is left as it was */
 int write_file_replace(const char *path, const char *content, mode_t mode)
 {
-    (void)path;
-    (void)content;
-    (void)mode;
-    ev("write_file_replace: not expected");
-    return -1;
+    ev("replace %s %04o", path, (unsigned)mode);
+    if (g_replace_fail)
+        return -1;
+    fs_set_bytes(fs_slot(path), content, strlen(content));
+    return 0;
 }
 
 int append_file(const char *path, const char *content)
@@ -293,7 +294,16 @@ static int fake_stat(const char *path, struct stat *st)
     }
     memset(st, 0, sizeof(*st));
     st->st_mtime = e->mtime;
+    st->st_mode = S_IFREG | 0640;
+    st->st_uid = 49;
     return 0;
+}
+
+static int g_chown_fail;
+static int fake_chown(const char *path, uid_t uid, gid_t gid)
+{
+    ev("chown %s %d %d", path, (int)uid, (int)gid);
+    return g_chown_fail ? -1 : 0;
 }
 
 static int g_open_fd_path_set;
@@ -449,6 +459,7 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #define access(p, m) fake_access(p, m)
 #define unlink(p) fake_unlink(p)
 #define stat(p, st) fake_stat(p, st)
+#define chown(p, u, g) fake_chown(p, u, g)
 #define open(p, ...) fake_open(p, __VA_ARGS__)
 #define write(fd, buf, n) fake_write(fd, buf, n)
 #define close(fd) fake_close(fd)
@@ -472,6 +483,7 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #undef access
 #undef unlink
 #undef stat
+#undef chown
 #undef open
 #undef write
 #undef close

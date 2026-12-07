@@ -167,7 +167,7 @@ static void vpn_pps_add_epdg(void)
 
 /* With Wi-Fi calling off, a vpn_pps without the epdg adapter exits at start on the saved ePDG profile
    and nothing restarts it. So: stop our epdg vpn_pps, drop the RoveMgr profiles, and start the stock
-   one if none runs. The file is rewritten in place to keep its owner and mode. */
+   one if none runs. The file is replaced whole, then given back its owner; a failed write leaves it as it was. */
 #define VPN_PPS_CONF "/var/etc/netsecure/vpn_pps.conf"
 
 static void vpn_pps_drop_epdg(void)
@@ -200,12 +200,13 @@ static void vpn_pps_drop_epdg(void)
     int len = read_file(VPN_PPS_CONF, conf, sizeof(conf));
     if (len > 0 && len < (int)sizeof(conf) - 1 && drop_lines_with(conf, "\"owner\":\"RoveMgr\"") > 0)
     {
-        int fd = open(VPN_PPS_CONF, O_WRONLY | O_TRUNC | O_CLOEXEC);
-        size_t n = strlen(conf);
-        int ok = fd >= 0 && write(fd, conf, n) == (ssize_t)n;
-        if (fd >= 0)
-            close(fd);
-        log_msg(ok ? "[BBE] VPN_PPS: ePDG profile removed" : "[BBE] VPN_PPS: could not remove the ePDG profile");
+        struct stat st;
+        if (stat(VPN_PPS_CONF, &st) == 0)
+        {
+            int ok = write_file_replace(VPN_PPS_CONF, conf, st.st_mode & 07777) == 0 &&
+                     chown(VPN_PPS_CONF, st.st_uid, st.st_gid) == 0;
+            log_msg(ok ? "[BBE] VPN_PPS: ePDG profile removed" : "[BBE] VPN_PPS: could not remove the ePDG profile");
+        }
     }
     if (find_pid_by_name("vpn_pps", 0) <= 0)
         log_msg(start_vpn_pps(VPN_PPS_ADAPTERS) ? "[BBE] VPN_PPS: stock adapters back"

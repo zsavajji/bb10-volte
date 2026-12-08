@@ -205,6 +205,8 @@ int carrier_publish_apply(void)
         return 0;
     if (carrier_profile_set_data_gate(carrier_xml, switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) < 0)
         log_msg("[BBE] CARRIER_XML_DATA_GATE_FAILED: %s", carrier_xml);
+    if (carrier_profile_set_epdg(carrier_xml, switch_on(SWITCH_WIFI_CALLING, 0)) < 0)
+        log_msg("[BBE] CARRIER_XML_EPDG_FAILED: %s", carrier_xml);
 
     if (carrier_id > 0)
     {

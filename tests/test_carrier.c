@@ -307,6 +307,21 @@ int main(void)
     assert(strstr(read_text("coop.xml"), "<NotRoaming>AllowIfDataServicesEnabledOrVoLTECallActive</NotRoaming>"));
     assert(carrier_profile_set_data_gate("missing.xml", 1) == -1);
 
+    /* The ePDG block's SupportedService follows the Wi-Fi calling switch; a profile with no block is left alone. */
+    write_text("epdg.xml",
+               "<?xml version=\"1.0\"?>\n<CarrierConfiguration><CarrierDataConfiguration><ServiceConfiguration>"
+               "<Name>ims</Name><EPDGConfiguration><SupportedService>true</SupportedService><IDR>aW1z</IDR>"
+               "</EPDGConfiguration></ServiceConfiguration></CarrierDataConfiguration></CarrierConfiguration>\n");
+    assert(carrier_profile_set_epdg("epdg.xml", 1) == 0);
+    assert(carrier_profile_set_epdg("epdg.xml", 0) == 1);
+    assert(strstr(read_text("epdg.xml"), "<SupportedService>false</SupportedService>"));
+    assert(strstr(read_text("epdg.xml"), "<IDR>aW1z</IDR>"));
+    assert(carrier_profile_set_epdg("epdg.xml", 0) == 0);
+    assert(carrier_profile_set_epdg("epdg.xml", 1) == 1);
+    assert(strstr(read_text("epdg.xml"), "<SupportedService>true</SupportedService>"));
+    assert(carrier_profile_set_epdg("coop.xml", 0) == 0);
+    assert(carrier_profile_set_epdg("missing.xml", 0) == -1);
+
     /* Credentials arrive through XML, so they must be escaped going back out. */
     assert(carrier_profile_build(AMP_ID, NULL, NULL, NULL, "config", "apns.tsv", "amp.xml", NULL, 0, 0) == 0);
     const char *amp = read_text("amp.xml");

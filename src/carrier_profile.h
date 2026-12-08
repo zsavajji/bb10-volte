@@ -20,6 +20,11 @@ int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, cons
    0 when it already matched or has no such setting, -1 on error. */
 int carrier_profile_set_data_gate(const char *path, int without_data);
 
+/* Sets the ims ePDG block's SupportedService: true only while Wi-Fi calling is on. A profile with an ePDG
+   block but the switch off would otherwise route LTE IMS through an interworking alias that nothing
+   repairs, and IMS never registers. Same return values as carrier_profile_set_data_gate. */
+int carrier_profile_set_epdg(const char *path, int on);
+
 #ifdef __cplusplus
 }
 #endif

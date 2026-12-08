@@ -583,7 +583,24 @@ int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, cons
     return status;
 }
 
-int carrier_profile_set_data_gate(const char *path, int without_data)
+/* ims/EPDGConfiguration/SupportedService. With false, cellular-control drops the whole ePDG block, and the
+   ims service stays a plain LTE PDN instead of going through an interworking alias. */
+static int set_epdg(xmlDocPtr doc, xmlNodePtr data, int on)
+{
+    const char *want = on ? "true" : "false";
+    xmlNodePtr ims = find_named(data, "ServiceConfiguration", "ims");
+    xmlNodePtr epdg = ims ? find_child(ims, "EPDGConfiguration") : NULL;
+    xmlNodePtr supported = epdg ? find_child(epdg, "SupportedService") : NULL;
+    xmlChar *now = supported ? xmlNodeGetContent(supported) : NULL;
+    int changed = now && xmlStrcmp(now, (const xmlChar *)want) != 0;
+
+    if (changed)
+        set_text(doc, supported, want);
+    xmlFree(now);
+    return changed;
+}
+
+static int edit_profile(const char *path, int (*edit)(xmlDocPtr, xmlNodePtr, int), int value)
 {
     int status = -1;
 
@@ -594,9 +611,19 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
 
     /* Only a real change is saved, so a hand profile keeps its layout and timestamp. */
     if (data)
-        status = set_data_gate(doc, data, without_data) ? (save_profile(doc, path) == 0 ? 1 : -1) : 0;
+        status = edit(doc, data, value) ? (save_profile(doc, path) == 0 ? 1 : -1) : 0;
 
     if (doc)
         xmlFreeDoc(doc);
     return status;
+}
+
+int carrier_profile_set_data_gate(const char *path, int without_data)
+{
+    return edit_profile(path, set_data_gate, without_data);
+}
+
+int carrier_profile_set_epdg(const char *path, int on)
+{
+    return edit_profile(path, set_epdg, on);
 }

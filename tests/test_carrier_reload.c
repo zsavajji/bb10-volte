@@ -165,6 +165,13 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
     return 0;
 }
 
+int carrier_profile_set_epdg(const char *path, int on)
+{
+    (void)path;
+    (void)on;
+    return 0;
+}
+
 int carrier_list_save_stock(const char *src, const char *dst)
 {
     (void)src;

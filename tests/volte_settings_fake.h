@@ -53,6 +53,25 @@ static time_t fake_time(time_t *t);
 #include "../src/wifi_calling.c"
 #include "../src/switches.c"
 
+/* The ePDG gateway module resolves DNS: replaced by a count the scenario sets. */
+int g_fake_epdg_gw;
+
+int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_GW_MAX])
+{
+    (void)mcc;
+    (void)mnc;
+    for (int i = 0; i < g_fake_epdg_gw && i < EPDG_GW_MAX; i++)
+        snprintf(ips[i], sizeof(epdg_ip_t), "192.0.2.%d", i + 1);
+    return g_fake_epdg_gw;
+}
+
+int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc)
+{
+    (void)mcc;
+    (void)mnc;
+    return g_fake_epdg_gw;
+}
+
 #undef glob
 #undef globfree
 #undef lstat

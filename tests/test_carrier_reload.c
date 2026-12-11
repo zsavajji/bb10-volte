@@ -165,10 +165,20 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
     return 0;
 }
 
-int carrier_profile_set_epdg(const char *path, int on)
+int carrier_profile_set_epdg(const char *path, int on, const char *const ips[], int n_ips)
 {
     (void)path;
     (void)on;
+    (void)ips;
+    (void)n_ips;
+    return 0;
+}
+
+int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_GW_MAX])
+{
+    (void)mcc;
+    (void)mnc;
+    (void)ips;
     return 0;
 }
 

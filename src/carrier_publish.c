@@ -8,6 +8,7 @@
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "switches.h"
+#include "wifi_epdg_gateway.h"
 #include "platform_log.h"
 #include "platform_file.h"
 
@@ -205,7 +206,14 @@ int carrier_publish_apply(void)
         return 0;
     if (carrier_profile_set_data_gate(carrier_xml, switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) < 0)
         log_msg("[BBE] CARRIER_XML_DATA_GATE_FAILED: %s", carrier_xml);
-    if (carrier_profile_set_epdg(carrier_xml, switch_on(SWITCH_WIFI_CALLING, 0)) < 0)
+
+    /* The gateways are the last DNS answer for the SIM's network (wifi_calling_write_dca() refreshes it). */
+    epdg_ip_t gw[EPDG_GW_MAX];
+    const char *gw_ips[EPDG_GW_MAX];
+    int n_gw = wifi_epdg_gateway_load(g_sim.mcc, g_sim.mnc, gw);
+    for (int i = 0; i < n_gw; i++)
+        gw_ips[i] = gw[i];
+    if (carrier_profile_set_epdg(carrier_xml, switch_on(SWITCH_WIFI_CALLING, 0), gw_ips, n_gw) < 0)
         log_msg("[BBE] CARRIER_XML_EPDG_FAILED: %s", carrier_xml);
 
     if (carrier_id > 0)

@@ -218,7 +218,7 @@ static void t_sms_over_ims(void)
 /* ====================================================================================== */
 static void t_wifi_on(void)
 {
-    fs_put("/data/epdg-70", G_EPDG_ON);
+    g_fake_epdg_gw = 1;
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 0;
     ims_dca_write();
@@ -229,10 +229,10 @@ static void t_wifi_on(void)
     CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
 }
 
-/* The epdg object exists from an earlier run: it is overwritten with the carrier's file. */
+/* The epdg object exists from an earlier run: it is overwritten with the on object. */
 static void t_wifi_on_epdg_object_exists(void)
 {
-    fs_put("/data/epdg-70", G_EPDG_ON);
+    g_fake_epdg_gw = 1;
     fs_put("/data/wifi-calling", "");
     fs_put(P_EPDG, G_EPDG_OFF);
     fs_put(P_WFC, "stale");
@@ -240,6 +240,18 @@ static void t_wifi_on_epdg_object_exists(void)
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", E_WIFI_ON, "write " P_IMS " 0644", E_TAIL);
     CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_ON);
     CHECK_STR("wfc object", fs_get(P_WFC), G_WFC);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
+}
+
+/* The gateway comes from the SIM's network, so a SIM with no carrier ID gets Wi-Fi calling too. */
+static void t_wifi_on_without_carrier_id(void)
+{
+    g_carrier_id = 0;
+    g_fake_epdg_gw = 1;
+    fs_put("/data/wifi-calling", "");
+    ims_dca_write();
+    EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", E_WIFI_ON, "write " P_IMS " 0644", E_TAIL);
+    CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_ON);
     CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
 }
 
@@ -253,76 +265,20 @@ static void expect_wifi_off_plain(void)
     CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
 }
 
-static void t_wifi_off_epdg_file_no_switch(void)
+static void t_wifi_off_gateway_no_switch(void)
 {
-    fs_put("/data/epdg-70", G_EPDG_ON);
+    g_fake_epdg_gw = 1;
     g_wifi_calling = 1;
     ims_dca_write();
     expect_wifi_off_plain();
 }
 
-static void t_wifi_off_switch_no_epdg_file(void)
+static void t_wifi_off_switch_no_gateway(void)
 {
     fs_put("/data/wifi-calling", "");
     g_wifi_calling = 1;
     ims_dca_write();
     expect_wifi_off_plain();
-}
-
-static void t_wifi_off_bad_header(void)
-{
-    fs_put("/data/epdg-70", "@epdx\nEnabled:b:true\n");
-    fs_put("/data/wifi-calling", "");
-    g_wifi_calling = 1;
-    ims_dca_write();
-    expect_wifi_off_plain();
-}
-
-/* "@epdg" without its newline is not accepted either. */
-static void t_wifi_off_header_without_newline(void)
-{
-    fs_put("/data/epdg-70", "@epdg");
-    fs_put("/data/wifi-calling", "");
-    g_wifi_calling = 1;
-    ims_dca_write();
-    expect_wifi_off_plain();
-}
-
-/* An empty file reads as a failure. */
-static void t_wifi_off_empty_epdg_file(void)
-{
-    fs_put("/data/epdg-70", "");
-    fs_put("/data/wifi-calling", "");
-    g_wifi_calling = 1;
-    ims_dca_write();
-    expect_wifi_off_plain();
-}
-
-static void t_wifi_off_carrier_id_zero(void)
-{
-    g_carrier_id = 0;
-    fs_put("/data/epdg-0", G_EPDG_ON);
-    fs_put("/data/wifi-calling", "");
-    g_wifi_calling = 1;
-    ims_dca_write();
-    EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
-                  E_TAIL);
-    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
-    check_absent_at(P_EPDG);
-    CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
-}
-
-static void t_wifi_off_carrier_id_negative(void)
-{
-    g_carrier_id = -1;
-    fs_put("/data/epdg--1", G_EPDG_ON);
-    fs_put("/data/wifi-calling", "");
-    g_wifi_calling = 1;
-    ims_dca_write();
-    EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
-                  E_TAIL);
-    check_absent_at(P_EPDG);
-    CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
 }
 
 /* Off, with an epdg DCA object left from an earlier run: it is overwritten with Enabled:b:false. */
@@ -347,20 +303,6 @@ static void t_wifi_off_epdg_object_absent(void)
     ims_dca_write();
     check_absent_at(P_EPDG);
     CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
-}
-
-/* Pinned: the carrier's epdg file is read through a 512 byte buffer, so a longer one is cut at 511. */
-static void t_wifi_on_long_epdg_file(void)
-{
-    char file[700];
-    snprintf(file, sizeof(file), "@epdg\n%s", repeat("e", 594));
-    fs_put("/data/epdg-70", file);
-    fs_put("/data/wifi-calling", "");
-    ims_dca_write();
-    char want[700];
-    snprintf(want, sizeof(want), "@epdg\n%s", repeat("e", 505));
-    CHECK_STR("epdg object", fs_get(P_EPDG), want);
-    CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
 }
 
 /* ====================================================================================== */
@@ -424,7 +366,7 @@ static void t_combination(void)
     g_ir92_out = "@ir92\nUsePreconditions:b:true\namr_modeset_list::none\namrwb_modeset_list::none\n";
     fs_put("/data/sip-udp", "");
     fs_put("/data/sms-over-ims", "");
-    fs_put("/data/epdg-70", G_EPDG_ON);
+    g_fake_epdg_gw = 1;
     fs_put("/data/wifi-calling", "");
     ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-learned, domain ims.example.net", E_WIFI_ON,
@@ -597,16 +539,11 @@ int main(void)
     RUN(t_sms_over_ims);
     RUN(t_wifi_on);
     RUN(t_wifi_on_epdg_object_exists);
-    RUN(t_wifi_off_epdg_file_no_switch);
-    RUN(t_wifi_off_switch_no_epdg_file);
-    RUN(t_wifi_off_bad_header);
-    RUN(t_wifi_off_header_without_newline);
-    RUN(t_wifi_off_empty_epdg_file);
-    RUN(t_wifi_off_carrier_id_zero);
-    RUN(t_wifi_off_carrier_id_negative);
+    RUN(t_wifi_on_without_carrier_id);
+    RUN(t_wifi_off_gateway_no_switch);
+    RUN(t_wifi_off_switch_no_gateway);
     RUN(t_wifi_off_epdg_object_exists);
     RUN(t_wifi_off_epdg_object_absent);
-    RUN(t_wifi_on_long_epdg_file);
     RUN(t_ir92_carrier_config);
     RUN(t_ir92_loader_fails);
     RUN(t_ir92_carrier_id_zero);

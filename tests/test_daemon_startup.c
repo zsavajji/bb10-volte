@@ -284,6 +284,11 @@ int carrier_publish_apply(void)
     ev("carrier_publish_apply");
     return g_axml_ret;
 }
+int carrier_publish_reload(void)
+{
+    ev("carrier_publish_reload");
+    return g_axml_ret;
+}
 void ims_service_stop(void) { ev("ims_service_stop"); }
 void ims_service_start(void)
 {
@@ -291,9 +296,16 @@ void ims_service_start(void)
     g_start_ims_n++;
 }
 void ims_service_allow_provisioning(void) { ev("ims_service_allow_provisioning"); }
+void wifi_epdg_vpn_natt_fix(void) { ev("wifi_epdg_vpn_natt_fix"); }
+int wifi_alias_raise(void) { ev("wifi_alias_raise"); return 0; }
 int wifi_alias_repair(void)
 {
     ev("wifi_alias_repair");
+    return 0;
+}
+int wifi_alias_add_fib(void)
+{
+    ev("wifi_alias_add_fib");
     return 0;
 }
 void daemon_indicator_start(void) { ev("daemon_indicator_start"); }
@@ -305,6 +317,7 @@ int ims_registration_wait(void)
     return g_wc[g_wc_n < 1 ? g_wc_n++ : 1];
 }
 void daemon_monitor_exit_if_stopped(void) { ev("daemon_monitor_exit_if_stopped"); }
+void ims_registration_configure_epdg(void) { ev("ims_registration_configure_epdg"); }
 int daemon_monitor_run_until_stopped(int with_berry)
 {
     ev("daemon_monitor_run_until_stopped %d", with_berry);
@@ -859,7 +872,7 @@ static void t_normal_incoming_retry_succeeds(void)
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
                   "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop", "ims_service_allow_provisioning", "ims_service_start",
-                  "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
+                  "ims_registration_configure_epdg", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
 }
 static void t_normal_incoming_retry_still_not_ready(void)
 {
@@ -867,7 +880,7 @@ static void t_normal_incoming_retry_still_not_ready(void)
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
                   "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop", "ims_service_allow_provisioning", "ims_service_start",
-                  "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
+                  "ims_registration_configure_epdg", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 static void t_normal_incoming_retry_loses_connection(void)
 {
@@ -877,7 +890,7 @@ static void t_normal_incoming_retry_loses_connection(void)
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
                   "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop", "ims_service_allow_provisioning", "ims_service_start",
-                  "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] NOT_CONNECTED: monitor will retry", MONITOR_END);
+                  "ims_registration_configure_epdg", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] NOT_CONNECTED: monitor will retry", MONITOR_END);
 }
 static void t_normal_no_imsconfig_no_retry(void)
 {
@@ -902,7 +915,7 @@ static void t_wifi_calling_on(void)
     g_incoming[0] = 0;
     g_incoming[1] = g_incoming[2] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_alias_repair", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_apply", APPEND,
+    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_epdg_vpn_natt_fix", "wifi_alias_repair", "wifi_alias_add_fib", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_reload", "wifi_alias_raise", APPEND,
                   "daemon_indicator_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", MONITOR_END);
 }
 static void t_wifi_calling_on_retry(void)
@@ -911,18 +924,18 @@ static void t_wifi_calling_on_retry(void)
     g_xml_exists = 1;
     g_incoming[0] = g_incoming[1] = g_incoming[2] = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_alias_repair", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_apply", APPEND,
+    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_epdg_vpn_natt_fix", "wifi_alias_repair", "wifi_alias_add_fib", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_reload", "wifi_alias_raise", APPEND,
                   "daemon_indicator_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] INCOMING_RETRY", "ims_service_stop",
-                  "ims_service_allow_provisioning", "ims_service_start", "ims_registration_wait", "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED",
-                  "log [BBE] INCOMING_NOT_READY", MONITOR_END);
+                  "ims_service_allow_provisioning", "ims_service_start", "ims_registration_configure_epdg", "ims_registration_wait",
+                  "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 static void t_wifi_calling_on_xml_not_found(void)
 {
     g_wfc_written = 1;
     g_axml_ret = 0;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_alias_repair", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_apply",
-                  "log [BBE] CARRIER_XML_NOT_FOUND: mcc=262 mnc=01", APPEND, "daemon_indicator_start", "ims_registration_wait",
+    EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_epdg_vpn_natt_fix", "wifi_alias_repair", "wifi_alias_add_fib", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_reload",
+                  "log [BBE] CARRIER_XML_NOT_FOUND: mcc=262 mnc=01", "wifi_alias_raise", APPEND, "daemon_indicator_start", "ims_registration_wait",
                   "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
 }
 static void t_wifi_calling_stale_flag_is_rewritten(void)

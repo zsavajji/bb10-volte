@@ -1,6 +1,9 @@
 #include "carrier_list_fetch.h"
 #include "carrier_list.h"
 
+/* Not platform_log.h: this file also builds on the host, where slog2 is missing. */
+void log_msg(const char *fmt, ...);
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -80,7 +83,10 @@ static int download(CURL *curl, const char *url, download_t *d)
     curl_easy_setopt(curl, CURLOPT_CAINFO, NULL);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "bb10-volte");
 
-    return curl_easy_perform(curl) == CURLE_OK && d->data ? 0 : -1;
+    CURLcode rc = curl_easy_perform(curl);
+    if (rc != CURLE_OK)
+        log_msg("[BBE] CARRIER_DB_DOWNLOAD: %s", curl_easy_strerror(rc));
+    return rc == CURLE_OK && d->data ? 0 : -1;
 }
 
 int carrier_list_fetch(const char *stock_path, const char *out_db, const char *out_apns)

@@ -6,6 +6,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+void log_msg(const char *fmt, ...) { (void)fmt; }
+
 #include "carrier_lookup.h"
 #include "carrier_profile.h"
 #include "carrier_list.h"
@@ -135,6 +137,14 @@ static int service_count(const char *xml, const char *name, const char *tag)
 }
 
 /* Whether a line of text starts with prefix. */
+static int count_of(const char *text, const char *needle)
+{
+    int n = 0;
+    for (const char *p = strstr(text, needle); p; p = strstr(p + 1, needle))
+        n++;
+    return n;
+}
+
 static int has_line(const char *text, const char *prefix)
 {
     char needle[64];
@@ -307,20 +317,68 @@ int main(void)
     assert(strstr(read_text("coop.xml"), "<NotRoaming>AllowIfDataServicesEnabledOrVoLTECallActive</NotRoaming>"));
     assert(carrier_profile_set_data_gate("missing.xml", 1) == -1);
 
-    /* The ePDG block's SupportedService follows the Wi-Fi calling switch; a profile with no block is left alone. */
+    /* Off, or on with no gateway, only turns an existing ePDG block's SupportedService off. */
+    const char *gw[] = {"198.51.100.7", "198.51.100.8"};
     write_text("epdg.xml",
                "<?xml version=\"1.0\"?>\n<CarrierConfiguration><CarrierDataConfiguration><ServiceConfiguration>"
                "<Name>ims</Name><EPDGConfiguration><SupportedService>true</SupportedService><IDR>aW1z</IDR>"
                "</EPDGConfiguration></ServiceConfiguration></CarrierDataConfiguration></CarrierConfiguration>\n");
-    assert(carrier_profile_set_epdg("epdg.xml", 1) == 0);
-    assert(carrier_profile_set_epdg("epdg.xml", 0) == 1);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 0) == 1);
     assert(strstr(read_text("epdg.xml"), "<SupportedService>false</SupportedService>"));
     assert(strstr(read_text("epdg.xml"), "<IDR>aW1z</IDR>"));
-    assert(carrier_profile_set_epdg("epdg.xml", 0) == 0);
-    assert(carrier_profile_set_epdg("epdg.xml", 1) == 1);
+    assert(carrier_profile_set_epdg("epdg.xml", 0, gw, 2) == 0);
+    assert(carrier_profile_set_epdg("coop.xml", 0, NULL, 0) == 0);
+    assert(carrier_profile_set_epdg("missing.xml", 0, NULL, 0) == -1);
+    assert(carrier_profile_set_epdg("missing.xml", 1, gw, 2) == -1);
+
+    /* On with gateways: an ims service with no block gets the generic one, in the profile's namespace. */
+    write_text("epdg.xml",
+               "<?xml version=\"1.0\"?>\n<CarrierConfiguration xmlns=\"http://www.rim.com/CarrierConfig/2012-01\">"
+               "<CarrierDataConfiguration><ServiceConfiguration><Name>ims</Name><AlwaysOn>false</AlwaysOn>"
+               "</ServiceConfiguration></CarrierDataConfiguration></CarrierConfiguration>\n");
+    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 1);
+    const char *ep = read_text("epdg.xml");
+    assert(count_of(ep, "xmlns") == 1);
+    assert(count_of(ep, "<EPDGConfiguration>") == 1);
+    assert(strstr(ep, "<AlwaysOn>false</AlwaysOn>") < strstr(ep, "<EPDGConfiguration>"));
+    assert(strstr(ep, "<SupportedService>true</SupportedService>"));
+    assert(strstr(ep, "<gwPerimeter>global</gwPerimeter>") < strstr(ep, "<gwIp>198.51.100.7</gwIp>"));
+    assert(strstr(ep, "<gwIp>198.51.100.7</gwIp>") < strstr(ep, "<gwIp>198.51.100.8</gwIp>"));
+    assert(strstr(ep, "<gwIp>198.51.100.8</gwIp>") < strstr(ep, "<gwReqIdType>"));
+    assert(count_of(ep, "<ikeProposals>") == 12);
+    assert(count_of(ep, "<ipsecProposals>") == 4);
+    /* Telus/Koodo's mixed proposal: hash sha1 with prf sha256. */
+    assert(strstr(ep, "<cipher>aes-128</cipher>\n            <hash>sha1</hash>\n            <prf>sha256</prf>"));
+    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 0);
+
+    /* Off keeps the gateways and turns the block off. */
+    assert(carrier_profile_set_epdg("epdg.xml", 0, gw, 2) == 1);
+    assert(strstr(read_text("epdg.xml"), "<SupportedService>false</SupportedService>"));
+    assert(strstr(read_text("epdg.xml"), "<gwIp>198.51.100.8</gwIp>"));
+    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 1);
     assert(strstr(read_text("epdg.xml"), "<SupportedService>true</SupportedService>"));
-    assert(carrier_profile_set_epdg("coop.xml", 0) == 0);
-    assert(carrier_profile_set_epdg("missing.xml", 0) == -1);
+
+    /* An old hand-written block is replaced in place by the generic one with the new gateway. */
+    write_text("epdg.xml",
+               "<?xml version=\"1.0\"?>\n<CarrierConfiguration><CarrierDataConfiguration><ServiceConfiguration>"
+               "<Name>ims</Name><EPDGConfiguration><SupportedService>true</SupportedService><IDR>aW1z</IDR>"
+               "<VPNConfiguration><gwPerimeter>global</gwPerimeter><gwIp>207.219.233.33</gwIp>"
+               "<ikeProposals><cipher>aes-128</cipher><hash>sha1</hash><prf>sha256</prf><dhgroup>14</dhgroup>"
+               "</ikeProposals></VPNConfiguration></EPDGConfiguration><Tail/></ServiceConfiguration>"
+               "</CarrierDataConfiguration></CarrierConfiguration>\n");
+    assert(carrier_profile_set_epdg("epdg.xml", 1, gw + 1, 1) == 1);
+    ep = read_text("epdg.xml");
+    assert(!strstr(ep, "207.219.233.33"));
+    assert(count_of(ep, "<gwIp>") == 1 && strstr(ep, "<gwIp>198.51.100.8</gwIp>"));
+    assert(count_of(ep, "<ikeProposals>") == 12);
+    assert(strstr(ep, "</EPDGConfiguration>") < strstr(ep, "<Tail/>"));
+
+    /* No ims service: nothing to do. */
+    write_text("epdg.xml",
+               "<?xml version=\"1.0\"?>\n<CarrierConfiguration><CarrierDataConfiguration><ServiceConfiguration>"
+               "<Name>internet</Name></ServiceConfiguration></CarrierDataConfiguration></CarrierConfiguration>\n");
+    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 0);
+    assert(!strstr(read_text("epdg.xml"), "EPDG"));
 
     /* Credentials arrive through XML, so they must be escaped going back out. */
     assert(carrier_profile_build(AMP_ID, NULL, NULL, NULL, "config", "apns.tsv", "amp.xml", NULL, 0, 0) == 0);

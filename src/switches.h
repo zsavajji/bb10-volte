@@ -20,6 +20,7 @@ typedef enum
     SWITCH_IMS_IPV6 = SWITCH_APP_COUNT,
     SWITCH_IMS_SIGNALLING,
     SWITCH_SIP_UDP,
+    SWITCH_CRYPTO_IV,
     SWITCH_COUNT
 } switch_id_t;
 

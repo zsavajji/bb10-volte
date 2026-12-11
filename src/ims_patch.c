@@ -3,6 +3,7 @@
 #include "platform_paths.h"
 #include "platform_log.h"
 #include "platform_proc.h"
+#include "wifi_calling.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -25,6 +26,7 @@ enum
 {
     PATCH_HOME = 1, /* only with g_ims_patch_home_domain */
     PATCH_RTCP,     /* only with g_ims_patch_rtcp_bw */
+    PATCH_WIFI,     /* only with Wi-Fi calling on (g_wifi_calling) */
     PATCH_RETIRED   /* retired: always reverted to stock */
 };
 
@@ -87,6 +89,28 @@ static const patch_t patches[] = {
     {0x3138e0, 4, {0xc4, 0xf8, 0x58, 0x80}, {0x0a, 0x23, 0xa3, 0x65}, PATCH_ALWAYS},
     /* Wi-Fi calling: treat a Wi-Fi interface like any other in the interface-switch check, so a REGISTER rejection does not loop. */
     {0xc5768, 4, {0x00, 0xf1, 0xc3, 0x87}, {0x00, 0xbf, 0x00, 0xbf}, PATCH_ALWAYS},
+    /* Wi-Fi calling: never rove a service onto plain Wi-Fi when it has no ePDG, as the rove manager does in the seconds
+       before cellular-control hands over the ePDG config; that dropped the LTE registration in progress. */
+    {0x3179b2, 2, {0x95, 0xf8}, {0x3c, 0xe0}, PATCH_ALWAYS},
+    /* Wi-Fi calling: getLocalAddress (0x256746) walks getifaddrs() for the socket's interface and skips entries without
+       IFF_UP. cellular-control leaves an interworking alias down each time it binds it, so the IPsec ports were reserved
+       on an uninitialised address and the protected REGISTER was never answered; ims_rrm then stays in Registering
+       (seen on Vodafone UA: stuck for three minutes, until the restart). The SIP stack already binds and sends on the down
+       alias (its 401 came back), so only this lookup needs the flag ignored. It is always called with an interface
+       name. Untested on a phone: wifi_alias_raise() stays until it is confirmed. */
+    {0x25692a, 2, {0x5f, 0xd5}, {0x00, 0xbf}, PATCH_ALWAYS},
+    /* Wi-Fi calling: send the ims bearer's current address (private_ipv6_request) as private_ipv6_override too,
+       instead of the local_ip ims_rrm published at its last registration. iked puts the override on the tunnel,
+       and alias0 and ims_rrm keep the bearer address; Vodafone UA hands out the same /64 with its own interface ID,
+       and the old local_ip goes stale when our carrier reload re-creates the PDN (seen on Vodafone UA). */
+    {0x314402, 2, {0x48, 0xb1}, {0xd0, 0xb1}, PATCH_ALWAYS},
+    {0x31440a, 4, {0x02, 0x46, 0x20, 0xb1}, {0x06, 0x46, 0xa8, 0xb1}, PATCH_ALWAYS},
+    {0x314414, 16, {0x46, 0xf5, 0xb4, 0xef, 0x83, 0x4b, 0xfe, 0x58, 0xd6, 0xf8, 0x74, 0x31, 0x5b, 0xb1, 0xe0, 0x68},
+     {0x32, 0x46, 0x46, 0xf5, 0xb4, 0xef, 0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf}, PATCH_ALWAYS},
+    {0x314424, 8, {0x01, 0x21, 0xf9, 0xf7, 0xbb, 0xf8, 0x30, 0xb1},
+     {0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf}, PATCH_ALWAYS},
+    {0x314430, 4, {0xd6, 0xf8, 0x74, 0x21},
+     {0x32, 0x46, 0x00, 0xbf}, PATCH_ALWAYS},
     /* Wi-Fi calling: copy the NAI into an empty localid (retired, replaced by the base64 patch below). */
     {0x315454, 14, {0x0c, 0x4b, 0x40, 0xf6, 0x9b, 0x41, 0x11, 0x4a, 0xeb, 0x58, 0x7a, 0x44, 0xb5, 0x32},
      {0x06, 0xf1, 0x80, 0x01, 0x30, 0x46, 0x80, 0x22, 0x45, 0xf5, 0xf4, 0xef, 0x06, 0xe0}, PATCH_RETIRED},
@@ -113,6 +137,23 @@ static const patch_t patches[] = {
     {0x1d9b16, 2, {0x55, 0xdd}, {0x00, 0xbf}, PATCH_RTCP},
     /* SDP bandwidth: read the AudioBandwidth default, since the updated value is 0 at offer time. */
     {0x1d9c1c, 2, {0xe7, 0x15}, {0xef, 0x15}, PATCH_RTCP},
+    /* Wi-Fi calling: when the IMS address or interface changes while registered, register from scratch (new
+       Call-ID, sec-agree back to its initial state) as after a loss of connectivity, in place of a refresh
+       REGISTER. The refresh carries the old registration's security associations: after an LTE to Wi-Fi handover
+       the network answered its second REGISTER with a 4xx and ims_rrm stayed unregistered, and after Wi-Fi went
+       away the refreshes sent from the new LTE address got no answer at all. The site is the test for "no
+       registered bindings" in the function the address-change handler calls (file 0x1fc004): without the branch
+       it always takes the path that resets and registers every binding (0x1f9d38 with newCallId), and logs
+       "No registrations" when it does. Untested on a phone. */
+    {0x1fc032, 2, {0x53, 0xd1}, {0x00, 0xbf}, PATCH_WIFI},
+    /* Wi-Fi calling: always tell the rove manager when a registration completes. ifcRegisterStatus (file
+       0xf2e44) keeps one "registered" flag per access type and stays silent when the flag already holds the new
+       value. A de-registration clears only the flag of the access current at that moment, so after a switch of
+       access the other flag stays set, and the next registration on that access was never reported: the rove
+       manager kept IMS on cellular, roved out of Wi-Fi when a call arrived, and the call was lost (seen on Koodo).
+       "cmp flag, new" becomes "orrs flag, new", so only a de-registration with the flag already clear is
+       skipped. */
+    {0xf2ed4, 2, {0xb3, 0x42}, {0x33, 0x43}, PATCH_WIFI},
     /* Home domain: let the carrier config replace the IMSI-derived domain. */
     {0x8d176, 2, {0x09, 0x0e}, {0x02, 0x0e}, PATCH_HOME},
     /* Home domain, retired variant: left the base slot empty, which stopped registration. */
@@ -124,7 +165,8 @@ static const patch_t patches[] = {
 
 int ims_patch_buffer(unsigned char *buf, size_t len)
 {
-    unsigned wanted = (g_ims_patch_home_domain ? 1u << PATCH_HOME : 0) | (g_ims_patch_rtcp_bw ? 1u << PATCH_RTCP : 0);
+    unsigned wanted = (g_ims_patch_home_domain ? 1u << PATCH_HOME : 0) | (g_ims_patch_rtcp_bw ? 1u << PATCH_RTCP : 0) |
+                      (g_wifi_calling ? 1u << PATCH_WIFI : 0);
 
     return platform_patch_apply(patches, PATCH_COUNT, buf, len, wanted);
 }

@@ -12,9 +12,12 @@ VERSION   := $(shell sed -n 's/^Package-Version: *//p' pkg/MANIFEST)
 # Output targets
 TARGET_BIN := $(PKG_DIR)/ims_manager
 TARGET_SO  := $(PKG_DIR)/devnp-volte-swcrypto.so
+# The file name carries a revision: the installer may leave a file in place that io-pkt still has mapped, so a
+# changed module ships under a new name (bump it, and the name in wifi_epdg_vpn.c, pkg/init/trusted and perms).
+TARGET_NATT := $(PKG_DIR)/devnp-volte-natt2.so
 
 # Source files
-SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_state.c carrier_publish.c ims_service.c ims_dca.c wifi_calling.c wifi_epdg_vpn.c ims_routes.c wifi_alias.c \
+SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_state.c carrier_publish.c ims_service.c ims_dca.c wifi_calling.c wifi_epdg_gateway.c wifi_epdg_vpn.c ims_routes.c wifi_alias.c \
              ims_registration.c ims_watchdog.c radio_power.c ims_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c platform_patch.c wifi_patches.c \
              carrier_ims_config.c carrier_lookup.c carrier_profile.c \
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
@@ -81,12 +84,19 @@ $(TARGET_SO): $(OBJS_SO) | $(PKG_DIR)
 	$(CC) -shared $^ -o $@
 	$(STRIP_CMD)
 
+# io-pkt module that keeps SIP IPsec working inside a NAT-T ePDG tunnel
+$(TARGET_NATT): $(SRC_DIR)/devnp-volte-natt.c | $(PKG_DIR)
+	@echo "[*] Building io-pkt module $@..."
+	@# Not $(CFLAGS): its -MMD would drop a .d file into the package.
+	$(CC) -std=gnu99 -O2 -fPIC -shared $< -o $@
+	$(STRIP_CMD)
+
 # Include generated dependency files (.d)
 -include $(DEPS)
 
 # Pack everything inside pkg/ directory into archive
 # The second copy is what an update installs while the old daemon is running; start.sh moves it in.
-package: $(TARGET_BIN) $(TARGET_SO)
+package: $(TARGET_BIN) $(TARGET_SO) $(TARGET_NATT)
 	cp $(TARGET_BIN) $(TARGET_BIN).new
 	cp volte-debug.sh pkg/data/volte-debug.sh
 	@# The installer prints each trusted path, so an empty init/version-<Package-Version> listed in
@@ -124,6 +134,8 @@ test:
 	./build/test_routes
 	cc -std=gnu99 -Isrc tests/test_alias_repair.c -o build/test_alias_repair
 	./build/test_alias_repair
+	cc -std=gnu99 -Isrc tests/test_natt_iv.c -o build/test_natt_iv
+	./build/test_natt_iv
 	cc -std=gnu99 -Isrc tests/test_stop_signal.c -lpthread -o build/test_stop_signal
 	./build/test_stop_signal
 	cc -std=gnu99 -Isrc -Itests/qnx tests/test_ims_patch.c -o build/test_ims_patch
@@ -164,6 +176,8 @@ test:
 	./build/test_carrier_list_refresh
 	cc -std=gnu99 -Wall -Isrc tests/test_switches.c src/platform_file.c -o build/test_switches
 	./build/test_switches
+	cc -std=gnu99 -Wall -Isrc tests/test_wifi_epdg_gateway.c src/platform_file.c -lpthread -o build/test_wifi_epdg_gateway
+	./build/test_wifi_epdg_gateway
 	sh tests/test_include_cycles.sh
 	sh tests/test_start.sh
 	sh tests/test_update.sh

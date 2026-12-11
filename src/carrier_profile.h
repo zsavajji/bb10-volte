@@ -20,10 +20,12 @@ int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, cons
    0 when it already matched or has no such setting, -1 on error. */
 int carrier_profile_set_data_gate(const char *path, int without_data);
 
-/* Sets the ims ePDG block's SupportedService: true only while Wi-Fi calling is on. A profile with an ePDG
-   block but the switch off would otherwise route LTE IMS through an interworking alias that nothing
-   repairs, and IMS never registers. Same return values as carrier_profile_set_data_gate. */
-int carrier_profile_set_epdg(const char *path, int on);
+/* With on and at least one gateway, gives the ims service the generic ePDG block (fixed IKE and IPsec
+   proposals) with one gwIp per ips[] entry, replacing any block it had. Otherwise sets an existing block's
+   SupportedService to false and adds none: a profile with an ePDG block but Wi-Fi calling off would route
+   LTE IMS through an interworking alias that nothing repairs, and IMS never registers. Same return values
+   as carrier_profile_set_data_gate. */
+int carrier_profile_set_epdg(const char *path, int on, const char *const ips[], int n_ips);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,6 @@
 #include "daemon_startup.h"
 #include "wifi_alias.h"
+#include "wifi_epdg_vpn.h"
 #include "daemon_indicator.h"
 #include "ims_status.h"
 #include "carrier_publish.h"
@@ -68,16 +69,26 @@ static int start_and_register(void)
     {
         /* A broken or missing alias makes cellular-control fail to connect the LTE IMS bearer,
            and the ePDG waits for that bearer. */
+        wifi_epdg_vpn_natt_fix();
         wifi_alias_repair();
+        wifi_alias_add_fib();
         ims_service_stop();
         ims_service_start();
         sleep(3);
     }
 
-    if (!carrier_publish_apply())
+    /* With Wi-Fi calling this reload has to happen, after the ims_rrm start above. A start with no LTE has already
+       reloaded once (carrier_publish_fix_before_lte()), and a plain apply would then skip it: the new ims_rrm got
+       no ePDG, and Wi-Fi calling stayed dead after an update installed without LTE. */
+    if (!(g_wifi_calling ? carrier_publish_reload() : carrier_publish_apply()))
     {
         log_msg("[BBE] CARRIER_XML_NOT_FOUND: mcc=%s mnc=%s", g_sim.mcc, g_sim.mnc);
     }
+    /* The reload leaves the aliases down; a tunnel that comes up before the monitor's first check leaves
+       ims_rrm's SIP IPsec on a garbage address (seen on Vodafone UA), as in wifi_calling_restart(). */
+    if (g_wifi_calling)
+        wifi_alias_raise();
+
     append_file("/pps/services/escreens/config", "voice_domain_preference_EUTRAN_override::5\n");
 
     LOG_VERBOSE("Restarting IMS and starting berry monitor thread...");
@@ -99,6 +110,7 @@ static int start_and_register(void)
         ims_service_stop();
         ims_service_allow_provisioning();
         ims_service_start();
+        ims_registration_configure_epdg();
         connected = ims_registration_wait();
         daemon_monitor_exit_if_stopped();
     }

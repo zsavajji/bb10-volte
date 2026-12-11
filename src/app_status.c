@@ -31,7 +31,8 @@ void app_status_set_debug(const char *state, const char *file)
 
 /* The app flips the first SWITCH_APP_COUNT switches. A file shipped in pkg/data comes back on a reinstall. */
 
-/* Whether the app may see and flip this switch now. Wi-Fi calling also needs an ePDG file for the carrier. */
+/* Whether the app may see and flip this switch now. Wi-Fi calling also needs a known ePDG gateway for the
+   SIM's network. */
 int app_switch_available(switch_id_t id)
 {
     char path[512];
@@ -40,7 +41,7 @@ int app_switch_available(switch_id_t id)
         return 0;
     if (id == SWITCH_WIFI_CALLING)
     {
-        return wifi_calling_offered(g_dial.carrier_id);
+        return wifi_calling_offered();
     }
     return 1;
 }

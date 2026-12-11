@@ -1,5 +1,6 @@
 #include "ims_service.h"
 #include "wifi_epdg_vpn.h"
+#include "ims_routes.h"
 #include "ims_patch.h"
 #include "platform_paths.h"
 #include "carrier_ims_config.h"
@@ -48,6 +49,8 @@ void ims_service_stop(void)
 void ims_service_start(void)
 {
     wifi_epdg_vpn_prepare();
+    /* Before the log below is truncated: it lists the routes the last ims_rrm asked for. */
+    ims_routes_clear();
 
     char log_file[512];
     snprintf(log_file, sizeof(log_file), "%s/ims-start.log", RUN_PATH);

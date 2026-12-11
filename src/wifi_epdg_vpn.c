@@ -1,4 +1,5 @@
 #include "wifi_epdg_vpn.h"
+#include "switches.h"
 #include "wifi_calling.h"
 #include "wifi_patches.h"
 #include "platform_paths.h"
@@ -123,8 +124,12 @@ static void vpn_pps_add_epdg(void)
     struct stat marker, bin;
     int failed = stat(failed_path, &marker) == 0 && stat(bin_path, &bin) == 0 && marker.st_mtime >= bin.st_mtime;
 
+    /* One started before this install still runs the older adapter patches: restart it once. */
+    struct stat pid_st;
+    int stale = stat(pid_path, &pid_st) == 0 && stat(bin_path, &bin) == 0 && pid_st.st_mtime < bin.st_mtime;
+
     int old = find_pid_by_name("vpn_pps", 0);
-    if (old > 0 && (failed || (read_file(pid_path, buf, sizeof(buf)) > 0 && atoi(buf) == old)))
+    if (old > 0 && (failed || (!stale && read_file(pid_path, buf, sizeof(buf)) > 0 && atoi(buf) == old)))
         return;
     if (old <= 0 && failed)
     {
@@ -147,6 +152,10 @@ static void vpn_pps_add_epdg(void)
         log_msg("[BBE] VPN_PPS: stop failed");
         return;
     }
+    /* An iked left from the old vpn_pps keeps its event socket: the new one's epdg adapter then
+       fails to load and IKE_AUTH is never sent. start_iked() starts a fresh one. */
+    if (slay_by_name_graceful("iked", 5000) > 0)
+        log_msg("[BBE] IKED: stopped");
     /* The status object goes when the old vpn_pps is fully gone. */
     for (int i = 0; i < 50 && access(VPN_PPS_STATUS, F_OK) == 0; i++)
         usleep(100000);
@@ -195,6 +204,9 @@ static void vpn_pps_drop_epdg(void)
         for (int i = 0; i < 50 && access(VPN_PPS_STATUS, F_OK) == 0; i++)
             usleep(100000);
         unlink(pid_path);
+        /* start_iked() started it for our vpn_pps; the stock one starts its own when a VPN needs it. */
+        if (slay_by_name_graceful("iked", 5000) > 0)
+            log_msg("[BBE] IKED: stopped");
     }
     /* Read again, since vpn_pps saves its profiles as it exits. A file that fills the buffer may hold the
        user's own VPN profiles, so it is never rewritten from a partial read. */
@@ -244,6 +256,51 @@ static void start_iked(void)
     }
     log_msg("[BBE] IKED: exited at start");
     log_vpn_start_output("IKED");
+}
+
+/* io-pkt drops the P-CSCF's SIP IPsec replies inside a NAT-T tunnel (see devnp-volte-natt.c); this module's input
+   hook fixes that. It is mounted once per io-pkt, at the first daemon start after a boot, before any tunnel: a
+   second mount, by a daemon started over a running tunnel after an install had replaced the file, ended with io-pkt
+   panicking "blown stack handling 0x106" (seen on Vodafone UA: Wi-Fi, USB and mobile data gone until a reboot). A changed
+   module therefore only takes effect after a reboot. When io-pkt's map cannot be read, no mount: never risk it.
+   The module also keeps the stock crypto driver from overrunning io-pkt's stack. By default it moves IPsec crypto to
+   swcr; with data/crypto-iv it leaves the driver in place and replaces only its IV source, and falls back to the
+   move when the driver is not the build it knows. A second, read-only mount says which of the two happened. */
+void wifi_epdg_vpn_natt_fix(void)
+{
+    /* The whole map is over 50 KB: keep only io-pkt's own lines (so a readable map is never empty) and ours. */
+    static char map[8192];
+    int n = run_cmd_capture("pidin -p io-pkt-v6-hc mem 2>/dev/null | grep -e io-pkt -e volte-natt", map, sizeof(map));
+    if (n <= 0)
+    {
+        log_msg("[BBE] NATT_FIX: io-pkt map unreadable, not loaded");
+        return;
+    }
+    /* Any revision of the module: an older one stays loaded until a reboot, and pidin cuts the name's start. */
+    if (strstr(map, "volte-natt"))
+    {
+        log_msg("[BBE] NATT_FIX: already loaded");
+        return;
+    }
+
+    char module[600], log_file[512];
+    snprintf(module, sizeof(module), "%s/devnp-volte-natt2.so", g_init_path);
+    snprintf(log_file, sizeof(log_file), "%s/natt.log", RUN_PATH);
+    int own_iv = switch_on(SWITCH_CRYPTO_IV, 0);
+    char *args[] = {"mount", "-T", "io-pkt", "-o", own_iv ? "natt-iv" : "natt", module, NULL};
+    if (run_cmd_spawn(args, log_file) != 0)
+    {
+        log_msg("[BBE] NATT_FIX: failed");
+        return;
+    }
+    if (!own_iv)
+    {
+        log_msg("[BBE] NATT_FIX: on");
+        return;
+    }
+    char *status[] = {"mount", "-T", "io-pkt", "-o", "iv-status", module, NULL};
+    log_msg(run_cmd_spawn(status, NULL) == 0 ? "[BBE] NATT_FIX: on, stock crypto with own IVs"
+                                             : "[BBE] NATT_FIX: on, crypto moved to swcr (driver not recognised)");
 }
 
 void wifi_epdg_vpn_prepare(void)

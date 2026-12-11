@@ -6,6 +6,7 @@
 
 #define PPS_RADIO_PATH "/pps/services/cellular/radioctrl/status_public"
 #define PPS_DATA_PATH "/pps/services/cds/cnice/status_persistent"
+#define NET_STATUS_PATH "/pps/services/networking/status_public"
 #define PPS_CARRIER_MGR_PATH "/pps/services/carriermanager/status_private"
 
 typedef struct

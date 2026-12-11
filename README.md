@@ -151,10 +151,10 @@ After installation:
 
 - `carrier-<carrierID>-volte.xml` (optional) — a hand-written CDS carrier profile with the `ims` service. If there is none, the daemon builds `carrier-auto-<carrierID>-volte.xml` (see [Carrier provisioning](#carrier-provisioning)).
 - `ir92-<carrierID>` (optional) — the IR.92 DCA object written to `/var/dca/sources/ims/services/carrier_config/ims/ir92`, replacing the default. It must start with `@ir92`. Networks that answer the INVITE with `Require: precondition` need `UsePreconditions:b:true` here; without it outgoing calls never alert the callee and end with `Ringback timer expired`. `ims_rrm` ignores `UsePreconditions:n:1`.
-- `epdg-<carrierID>` (optional, experimental) — turns on Wi-Fi calling for that carrier. It is the ePDG DCA object written to `/var/dca/sources/ims/services/carrier_config/epdg/epdg`, and it must start with `@epdg`. It needs `Enabled:b:true` and `RoveIn_Restriction::none`. The carrier's profile must also have an `<EPDGConfiguration>` in its `ims` service, so it goes with a hand-written `carrier-<carrierID>-volte.xml`. `epdg-284` and `carrier-284-volte.xml` (Vodafone Italy) are a first test and no call has been made over Wi-Fi yet.
+- `epdg-gw-<MCC>-<MNC>` (written by the daemon) — the last ePDG gateway addresses DNS gave for `epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org`, one IPv4 per line. Wi-Fi calling is offered when it holds one; while the `wifi-calling` switch is on, the carrier profile in use gets a generic `<EPDGConfiguration>` with these gateways in its `ims` service.
 - `home-domains` (optional) — one `<carrierID> <domain>` per line. A carrier listed here starts with the `sip:<number>@<domain>` dial format instead of `tel:`.
 
-Add the first three to `pkg/data/perms`.
+Add the first two to `pkg/data/perms`.
 
 Switches are flag files in the same folder: the file being there turns the switch on. The app's Advanced page flips the first seven (`sms-over-ims` from app 0.1.0.39, `wifi-calling` from 0.1.0.41).
 
@@ -166,7 +166,7 @@ Switches are flag files in the same folder: the file being there turns the switc
 | `no-cs-<carrierID>` | No 2G/3G redial of a VoLTE call, for networks that have no 2G or 3G. |
 | `rtcp-bw-<carrierID>` | Sends non-zero RTCP bandwidth (`b=RS`, `b=RR`) in the SDP. |
 | `sms-over-ims` | Sends outgoing SMS over IMS instead of the 2G/3G network, for networks that have none. Off by default, experimental. |
-| `wifi-calling` | Turns on calls over Wi-Fi through the carrier's gateway (its `epdg-<carrierID>` file). Only offered when the carrier has one. Off by default, experimental. |
+| `wifi-calling` | Turns on calls over Wi-Fi through the network's ePDG gateway, found in DNS. Only offered when one was found. Off by default, experimental. |
 | `ims-ipv6-<carrierID>` | Requests the `ims` APN as IPv6 only. |
 | `ims-signalling-<carrierID>` | Requests the IMS signalling bearer on the LTE `ims` connection. |
 | `sip-udp` | Keeps all SIP on UDP instead of moving large messages to TCP. |

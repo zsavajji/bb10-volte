@@ -115,6 +115,8 @@ void ims_stats_on_success(void) {}
 void ims_stats_on_failure(void) {}
 static int g_alias_result, g_alias_checks, g_reloads;
 int wifi_alias_repair(void) { g_alias_checks++; return g_alias_result; }
+static int g_alias_raises;
+int wifi_alias_raise(void) { g_alias_raises++; return 0; }
 int carrier_publish_reload(void) { g_reloads++; return 1; }
 
 /* Moves past the 30 minute spacing, so only the one-per-failure limit can stop a reset. */
@@ -240,13 +242,13 @@ int main(void)
     g_stop_after = -1;
     g_stop_requested = 0;
 
-    /* Wi-Fi calling on: a running but unregistered ims_rrm is never restarted, since a restart ends
-       the ePDG attempt (Passport, 2.51-7). With it off, the same outage restarts IMS after the grace. */
+    /* Wi-Fi calling on: a running but unregistered ims_rrm is not restarted within WIFI_STUCK_SEC, since a
+       restart ends the ePDG attempt (Passport, 2.51-7). With it off, the same outage restarts IMS after the grace. */
     int was_ready = 0;
     g_wifi_calling = 1;
     g_connected = 0;
     g_stops = g_starts = 0;
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC - 1; i++)
     {
         g_now += IMS_DOWN_GRACE_SEC;
         ims_registration_check_health(&was_ready);
@@ -274,7 +276,8 @@ int main(void)
     g_now += 1;
     g_alias_result = 1;
     ims_registration_check_health(&was_ready);
-    assert(g_alias_checks == 2 && g_stops == 1 && g_starts == 1 && g_reloads == 1);
+    /* the restart only raises the aliases after its reload, no second repair */
+    assert(g_alias_checks == 2 && g_alias_raises == 1 && g_stops == 1 && g_starts == 1 && g_reloads == 1);
     g_wifi_calling = 0;
     g_alias_result = 0;
 

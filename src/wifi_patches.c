@@ -78,6 +78,20 @@ static const patch_t epdg_adapter_patches[] = {
      {0x04, 0x23, 0x07, 0x93, 0x2b, 0x1d, 0x08, 0x93, 0x70, 0x47}, PATCH_ALWAYS},
     {0x3ac4, 4, {0xc4, 0x70, 0x00, 0x00}, {0xff, 0x6f, 0x00, 0x00}, PATCH_ALWAYS},
     {0x3acc, 4, {0x9f, 0x70, 0x00, 0x00}, {0xe8, 0x6f, 0x00, 0x00}, PATCH_ALWAYS},
+    /* Gateway ID: with gwauth pki the adapter sends "set gwidtype ipv4" (its default), and iked then wants
+       the reply IDr to be the gateway's own IPv4 address unless a CERT comes with it; Vodafone UA answers
+       otherwise (8127 "IDR and data mismatch"). The default now points at the NUL after "ipv4": an empty
+       type matches no table entry, so nothing is sent and iked skips the IDr check. The block still runs,
+       since it stores the type table that the gwreqidtype block after it reads (skipping it crashed vpn_pps). */
+    {0x8a20, 4, {0x51, 0x3a, 0x00, 0x00}, {0x55, 0x3a, 0x00, 0x00}, PATCH_ALWAYS},
+    /* Load: with no iked found the adapter launches one, which fails here (EPERM), and then never opens its
+       event socket. The daemon starts iked, so always take the "IKED exists" path; the pid is only logged. */
+    {0x369c, 2, {0x07, 0xdd}, {0x00, 0xbf}, PATCH_ALWAYS},
+    /* Profile check: accept a private_ipv6_override with any prefix up to /128, as for private_ipv6_request. Our
+       ims_rrm sends the bearer's address with its /64 there, and a rejected attribute drops the whole profile
+       update, so the login goes out with no request and Vodafone UA hands out a new prefix. iked uses only the
+       override's 16 address bytes. (it ne -> it hi after cmp r0,#0x80) */
+    {0x6bea, 2, {0x18, 0xbf}, {0x88, 0xbf}, PATCH_ALWAYS},
 };
 
 /* vpn_pps loads libvpn_adapter_<name>_g.so instead of the stock adapter when it is a newer regular

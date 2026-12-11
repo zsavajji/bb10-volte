@@ -22,6 +22,7 @@ static const struct
     [SWITCH_IMS_IPV6] = {"ims-ipv6", true},
     [SWITCH_IMS_SIGNALLING] = {"ims-signalling", true},
     [SWITCH_SIP_UDP] = {"sip-udp", false},
+    [SWITCH_CRYPTO_IV] = {"crypto-iv", false},
 };
 
 const char *switch_name(switch_id_t id)

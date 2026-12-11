@@ -93,8 +93,8 @@ Each file name starts with its area. An area includes only the areas listed befo
 | `sim_` | `identity` | The SIM's MCC, MNC, GID1 and ICCID hash (`g_sim`), and the SIM change check. |
 | `switches` | `switches` | Every on/off switch: its name, whether it is per carrier, and its flag file. |
 | `radio_` | `state`, `power` | Whether LTE, the SIM and data are up; the radio power command. |
+| `wifi_` | `calling`, `epdg_gateway`, `alias`, `patches`, `epdg_vpn` | Wi-Fi calling: whether it is offered and on, the ePDG gateways from DNS, its DCA objects, the alias interfaces, the patched epdg adapter and `vpn_pps`, and the VPN processes. |
 | `carrier_` | `lookup`, `ims_config`, `list`, `list_rows`, `list_apns`, `list_fetch`, `profile`, `publish` | The carrier ID of a SIM, the carrier's IMS files, the downloaded carrier and APN lists, the VoLTE profile and its publishing to the data service. |
-| `wifi_` | `calling`, `alias`, `patches`, `epdg_vpn` | Wi-Fi calling: whether it is offered and on, its DCA objects, the alias interfaces, the patched epdg adapter and `vpn_pps`, and the VPN processes. |
 | `dial_` | `format`, `sip_log`, `state` | The dial formats and the automatic order, the SIP log parsers, and the stored state (`g_dial`). |
 | `data_` | `dns`, `reattach` | The mobile DNS override and the radio cycle after a data detach. |
 | `ims_` | `status`, `stats`, `voice_flag`, `patch`, `dca`, `service`, `routes`, `registration`, `watchdog` | IMS: registration status and statistics, the forced voice bit, the `ims_rrm` patches, the DCA objects, starting and stopping `ims_rrm`, the P-CSCF routes, reconnects and the health check, the hung-teardown watchdog. |

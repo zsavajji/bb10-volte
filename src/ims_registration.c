@@ -31,6 +31,8 @@
 #define REGISTER_WAIT_SEC 60
 #define RADIO_RESET_MIN_INTERVAL_SEC 1800
 #define ALIAS_CHECK_INTERVAL_SEC 60
+#define WIFI_STUCK_SEC 180      /* An ePDG attempt (IKE, EAP-AKA, REGISTER) takes well under a minute */
+#define WIFI_STUCK_MAX_SEC 1800 /* Each restart reloads the carrier config, which drops mobile data for seconds */
 
 static int g_radio_reset_spent = 0;
 
@@ -111,6 +113,21 @@ void ims_registration_reset_radio_budget(void)
     g_radio_reset_spent = 0;
 }
 
+/* cellular-control hands the ePDG config to the rove manager, a thread of ims_rrm, only on a carrier reload,
+   so with Wi-Fi calling on every new ims_rrm needs one after it, or Wi-Fi calling stays dead while LTE registers
+   and looks healthy. The 3 s are for the rove manager to attach. The reload leaves alias0 down, and
+   ims_rrm on a down alias builds its SIP IPsec with a garbage local address (seen on Vodafone UA), so the aliases are
+   raised again at once rather than at the monitor's next check, up to a minute later. Only raised:
+   cellular-control is re-binding them, and the full repair could catch one halfway. */
+void ims_registration_configure_epdg(void)
+{
+    if (!g_wifi_calling)
+        return;
+    sleep(3);
+    carrier_publish_reload();
+    wifi_alias_raise();
+}
+
 int ims_registration_reconnect(void)
 {
     int attempt = 1;
@@ -151,8 +168,8 @@ int ims_registration_reconnect(void)
         if (g_stop_requested)
             return 0;
         ims_service_allow_provisioning();
-        ims_routes_delete_stale();
         ims_service_start();
+        ims_registration_configure_epdg();
 
         if (ims_registration_wait())
         {
@@ -193,6 +210,14 @@ int ims_registration_reconnect(void)
     return 0;
 }
 
+static void wifi_calling_restart(const char *why)
+{
+    log_msg("[BBE] WIFI_CALLING_RESTART: %s", why);
+    ims_service_stop();
+    ims_service_start();
+    ims_registration_configure_epdg();
+}
+
 /* ims_rrm is checked too: a crashed process leaves its last PPS status behind. Incoming readiness is
    not, since without an imsconfig file it never becomes ready and a restart would drop a working registration. */
 static int ims_healthy(void)
@@ -207,6 +232,8 @@ void ims_registration_check_health(int *was_ready)
     static time_t down_since = 0;
     static int retry_wait = IMS_DOWN_GRACE_SEC;
     static time_t last_alias_check = 0;
+    static time_t wifi_down_since = 0;
+    static int wifi_wait = WIFI_STUCK_SEC;
 
     ims_routes_log_pdn_prefixes();
 
@@ -218,6 +245,7 @@ void ims_registration_check_health(int *was_ready)
     {
         down_since = 0; /* The state-change path owns IMS while conditions are lost. */
         retry_wait = IMS_DOWN_GRACE_SEC;
+        wifi_down_since = 0;
         return;
     }
 
@@ -238,31 +266,53 @@ void ims_registration_check_health(int *was_ready)
         *was_ready = 1;
         down_since = 0;
         retry_wait = IMS_DOWN_GRACE_SEC;
+        wifi_down_since = 0;
     }
     else if (g_wifi_calling && find_pid_by_name("ims_rrm", 0) > 0)
     {
-        /* ponytail: with Wi-Fi calling on, a running ims_rrm is left alone even unregistered, since a restart
-           detaches its rove manager and ends every Wi-Fi attempt; restart it if a stuck ims_rrm needs it. */
+        /* With Wi-Fi calling on, a restart detaches the rove manager and ends any Wi-Fi attempt, so the reconnect
+           below is not used: an unregistered ims_rrm gets the startup order again, but only after WIFI_STUCK_SEC
+           (less with Wi-Fi not connected, see below), then twice as long each time, up to WIFI_STUCK_MAX_SEC. Stuck cases seen: a failed LTE bearer bind
+           leaves the ePDG on hold for good, and a 403 over the tunnel leaves ims_rrm idle. */
         down_since = 0;
+        if (wifi_down_since == 0)
+        {
+            wifi_down_since = now;
+            wifi_wait = WIFI_STUCK_SEC;
+        }
 
         /* A tunnel teardown can break an alias while the daemon runs, and cellular-control does not retry its
-           bind, so the startup order is redone. */
+           bind, so the startup order is redone at once. */
         if (now - last_alias_check >= ALIAS_CHECK_INTERVAL_SEC)
         {
             last_alias_check = now;
             if (wifi_alias_repair() > 0)
             {
-                log_msg("[BBE] WIFI_CALLING_RESTART: interworking alias repaired");
-                ims_service_stop();
-                ims_service_start();
-                sleep(3);
-                carrier_publish_reload();
+                wifi_calling_restart("interworking alias repaired");
+                wifi_down_since = now;
+                return;
             }
+        }
+        /* The long wait is there so an ePDG attempt is not cut short. With Wi-Fi not connected there is none:
+           seen after Wi-Fi went away, when ims_rrm on LTE kept sending refresh REGISTERs from the Wi-Fi
+           registration that nobody answered, and calls failed until the restart. So a third of the wait then:
+           60 s, 120 s, ... up to 10 min. */
+        int wait = pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm")
+                       ? wifi_wait
+                       : wifi_wait / (WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC);
+        /* A reload drops mobile data for a few seconds, so not during a call. */
+        if (now - wifi_down_since >= wait &&
+            pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
+        {
+            wifi_calling_restart("IMS not registered");
+            wifi_down_since = now;
+            wifi_wait = wifi_wait * 2 > WIFI_STUCK_MAX_SEC ? WIFI_STUCK_MAX_SEC : wifi_wait * 2;
         }
     }
     else if (down_since == 0)
     {
         down_since = now;
+        wifi_down_since = 0; /* this path restarts ims_rrm, and a new one gets the full WIFI_STUCK_SEC */
     }
     else if (now - down_since >= retry_wait)
     {

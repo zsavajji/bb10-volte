@@ -4,9 +4,11 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+#define ALIAS_FIB 15 /* cellular-control's FIB: msm0, msm1 and bcm0 read fibmask 8011 (0, 4 and 15) */
 #define ALIAS_MAX_INPUTS 8
 #define ALIAS_MAX_FAULTS 32
 
@@ -82,7 +84,7 @@ static void read_iface_line(const char *line, size_t len, int *has_output, char 
     }
 }
 
-int wifi_alias_scan(const char *text, unsigned *present, struct alias_fault *faults, int max)
+int wifi_alias_scan(const char *text, unsigned *present, unsigned *up, struct alias_fault *faults, int max)
 {
     char inputs[ALIAS_MAX_INPUTS][16];
     int unit = -1;
@@ -92,6 +94,7 @@ int wifi_alias_scan(const char *text, unsigned *present, struct alias_fault *fau
     const char *line = text;
 
     *present = 0;
+    *up = 0;
     for (;;)
     {
         const char *nl = strchr(line, '\n');
@@ -114,7 +117,12 @@ int wifi_alias_scan(const char *text, unsigned *present, struct alias_fault *fau
             ninputs = 0;
             unit = alias_unit(line, len);
             if (unit >= 0)
+            {
                 *present |= 1u << unit;
+                /* "aliasN: flags=8843<UP,...>": the flags are hex, IFF_UP is bit 0. */
+                if (strtoul(strstr(line, ": flags=") + 8, NULL, 16) & 1)
+                    *up |= 1u << unit;
+            }
         }
         else if (unit >= 0)
             read_iface_line(line, len, &has_output, inputs, &ninputs);
@@ -123,13 +131,13 @@ int wifi_alias_scan(const char *text, unsigned *present, struct alias_fault *fau
     }
 }
 
-static int scan_aliases(char *buf, size_t size, unsigned *present, struct alias_fault *faults)
+static int scan_aliases(char *buf, size_t size, unsigned *present, unsigned *up, struct alias_fault *faults)
 {
     int n = run_cmd_capture("ifconfig -v -a 2>/dev/null", buf, size);
     /* A full buffer may have cut a block before its output line. */
     if (n <= 0 || (size_t)n >= size - 1)
         return -1;
-    return wifi_alias_scan(buf, present, faults, ALIAS_MAX_FAULTS);
+    return wifi_alias_scan(buf, present, up, faults, ALIAS_MAX_FAULTS);
 }
 
 static int fault_listed(const struct alias_fault *f, const struct alias_fault *list, int n)
@@ -140,19 +148,51 @@ static int fault_listed(const struct alias_fault *f, const struct alias_fault *l
     return 0;
 }
 
-/* Works around two cellular-control faults. A tunnel teardown can leave an alias with an input and no
+/* cellular-control never marks an alias up, but ims_rrm's getLocalAddress (file 0x256746) takes the local
+   address from getifaddrs() and skips interfaces without IFF_UP. On a down alias it found none, built the
+   IPsec SAs with garbage (68.129.0.92 instead of 10.115.8.8, CoopVoce 2026-12-09) and the protected
+   REGISTER was never sent. ims_rrm retries every 5 s, so an alias raised late still works. */
+static int raise_aliases(unsigned units)
+{
+    int raised = 0;
+    for (int unit = 0; unit < ALIAS_UNITS; unit++)
+    {
+        char name[16];
+        snprintf(name, sizeof(name), "alias%d", unit);
+        char *args[] = {"ifconfig", name, "up", NULL};
+        if ((units & (1u << unit)) && run_cmd_spawn(args, NULL) == 0)
+            raised++;
+    }
+    if (raised > 0)
+        log_msg("[BBE] ALIAS_UP: %d", raised);
+    return raised;
+}
+
+int wifi_alias_raise(void)
+{
+    static char buf[16384];
+    struct alias_fault faults[ALIAS_MAX_FAULTS];
+    unsigned present;
+    unsigned up;
+    if (scan_aliases(buf, sizeof(buf), &present, &up, faults) < 0)
+        return 0;
+    return raise_aliases(present & ~up);
+}
+
+/* Works around three cellular-control faults. A tunnel teardown can leave an alias with an input and no
    output, which makes every bind of msm0 to it fail with "File exists". And it cannot use an alias it
-   just created, so the first attempt after boot fails on all 16. */
+   just created, so the first attempt after boot fails on all 16 (see wifi_alias_add_fib). */
 int wifi_alias_repair(void)
 {
     static char buf[16384];
     struct alias_fault first[ALIAS_MAX_FAULTS];
     struct alias_fault again[ALIAS_MAX_FAULTS];
     unsigned present;
+    unsigned up;
     int created = 0;
     int repaired = 0;
 
-    int nfirst = scan_aliases(buf, sizeof(buf), &present, first);
+    int nfirst = scan_aliases(buf, sizeof(buf), &present, &up, first);
     if (nfirst < 0)
         return 0;
 
@@ -163,11 +203,18 @@ int wifi_alias_repair(void)
             continue;
         snprintf(name, sizeof(name), "alias%d", unit);
         char *args[] = {"ifconfig", name, "create", NULL};
+        char *fib[] = {"ifconfig", name, "addfib", "15", NULL};
         if (run_cmd_spawn(args, NULL) == 0)
+        {
             created++;
+            run_cmd_spawn(fib, NULL);
+        }
     }
     if (created > 0)
         log_msg("[BBE] ALIAS_CREATED: %d", created);
+
+    /* The units created just now were not up either. */
+    raise_aliases(~up);
 
     if (nfirst == 0)
         return 0;
@@ -175,7 +222,7 @@ int wifi_alias_repair(void)
     /* ifconfig reads the output and the inputs with separate calls, so one snapshot taken during
        a bind can look broken. Act only on what two scans agree on. */
     sleep(1);
-    int nagain = scan_aliases(buf, sizeof(buf), &present, again);
+    int nagain = scan_aliases(buf, sizeof(buf), &present, &up, again);
     for (int i = 0; i < nfirst; i++)
     {
         if (!fault_listed(&first[i], again, nagain))
@@ -190,4 +237,38 @@ int wifi_alias_repair(void)
             log_msg("[BBE] ALIAS_REPAIR_FAILED: %s %s", first[i].alias, first[i].input);
     }
     return repaired;
+}
+
+/* createInterworkingIf (cellular-control file 0x3f138) reads the index of a new alias with if_nametoindex() before
+   its net_enable adds the alias to FIB 15, so an alias outside FIB 15 gets index 0 ("Get interworking IFN(aliasN)
+   index failed") and all 16 fail, even when the interface exists (2.51-44 created them with ifconfig). Its failed
+   attempt leaves them in FIB 15, and the next attempt works. Seen 4 of 4 fresh starts: Vodafone IT x2, Koodo,
+   Vodafone UA. That cellular-control looks up in FIB 15 is inferred from that order, not read. */
+static int alias_in_fib(const char *name)
+{
+    char cmd[64];
+    char out[128];
+    snprintf(cmd, sizeof(cmd), "ifconfig %s getfib 2>/dev/null", name);
+    if (run_cmd_capture(cmd, out, sizeof(out)) <= 0)
+        return -1;
+    const char *p = strstr(out, "fibmask = ");
+    if (!p)
+        return -1;
+    return (int)((strtoul(p + 10, NULL, 16) >> ALIAS_FIB) & 1);
+}
+
+int wifi_alias_add_fib(void)
+{
+    int added = 0;
+    for (int unit = 0; unit < ALIAS_UNITS; unit++)
+    {
+        char name[16];
+        snprintf(name, sizeof(name), "alias%d", unit);
+        char *args[] = {"ifconfig", name, "addfib", "15", NULL};
+        if (alias_in_fib(name) == 0 && run_cmd_spawn(args, NULL) == 0)
+            added++;
+    }
+    if (added > 0)
+        log_msg("[BBE] ALIAS_FIB_ADDED: %d", added);
+    return added;
 }

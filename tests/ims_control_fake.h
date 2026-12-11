@@ -236,6 +236,9 @@ int mkdir_p(const char *path, mode_t mode)
 #undef append_file
 #undef mkdir_p
 
+/* ims_service_start() clears the P-CSCF routes first; ims_routes.c has its own test. */
+void ims_routes_clear(void) { ev("ims_routes_clear"); }
+
 /* ---- The libc calls ims_service.c makes ---- */
 static jmp_buf g_exit_jmp;
 static int g_status_gone_after = -1; /* usleep calls until /pps/services/vpn/status vanishes */
@@ -480,6 +483,25 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #include "../src/wifi_epdg_vpn.c"
 #include "../src/switches.c"
 
+/* The ePDG gateway module resolves DNS: replaced by a count the scenario sets. */
+int g_fake_epdg_gw;
+
+int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_GW_MAX])
+{
+    (void)mcc;
+    (void)mnc;
+    for (int i = 0; i < g_fake_epdg_gw && i < EPDG_GW_MAX; i++)
+        snprintf(ips[i], sizeof(epdg_ip_t), "192.0.2.%d", i + 1);
+    return g_fake_epdg_gw;
+}
+
+int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc)
+{
+    (void)mcc;
+    (void)mnc;
+    return g_fake_epdg_gw;
+}
+
 #undef access
 #undef unlink
 #undef stat
@@ -511,6 +533,8 @@ static int g_prov_ret;
 static dial_format_t g_mode = DIAL_TEL;
 static const char *g_domain = "";
 static int g_run_ret;
+static int g_run_ret_later = -1; /* when >= 0: what every call after the first returns */
+static int g_run_calls;
 static int g_slay_ret = 1;
 static int g_link_ok = 1;
 
@@ -545,13 +569,23 @@ int slay_by_name_graceful(const char *name, int timeout_ms)
     return g_slay_ret;
 }
 
+static const char *g_capture_text = "     pid tid name\n4243523   1 /sbin/io-pkt-v6-hc\n            libc.so.3          @ 177b000\n";
+int run_cmd_capture(const char *cmd, char *out, size_t max_len)
+{
+    ev("capture %s", cmd);
+    if (!g_capture_text)
+        return -1;
+    snprintf(out, max_len, "%s", g_capture_text);
+    return (int)strlen(out);
+}
+
 int run_cmd_spawn(char *const argv[], const char *log_path)
 {
     char line[300] = "";
     for (int i = 0; argv[i]; i++)
         snprintf(line + strlen(line), sizeof(line) - strlen(line), "[%s]", argv[i]);
-    ev("run %s log=%s", line, log_path);
-    return g_run_ret;
+    ev("run %s log=%s", line, log_path ? log_path : "(null)");
+    return g_run_calls++ > 0 && g_run_ret_later >= 0 ? g_run_ret_later : g_run_ret;
 }
 
 void spawnattr_unblock_stop_signals(posix_spawnattr_t *attr)

@@ -111,7 +111,7 @@ static void init_status_other_state(void)
     fs_put("/usr/bin/slog2info", "x");
     fs_put("/data/dial-modes", "7 sip-imsi\n");
     fs_put("/data/rtcp-bw-7", "on\n");
-    fs_put("/data/epdg-7", "x\n");
+    g_fake_epdg_gw = 1;
     fs_put("/data/wifi-calling", "on\n");
     slog_call(slog, sizeof(slog), 't', 1, 503);
     g_slog = slog;
@@ -155,15 +155,24 @@ static void init_status_other_state(void)
 
 static void init_unknown_carrier_knobs(void)
 {
-    /* No carrier id: the per-carrier knobs and Wi-Fi calling are not offered. */
+    /* No carrier id: the per-carrier knobs are not offered. */
     env_default();
     g_fake_carrier = -1;
-    fs_put("/data/epdg--1", "x\n");
     fs_put("/data/rtcp-bw--1", "on\n");
     boot();
     CHECK_ST("carrier", "-1");
     CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0");
     CHECK(!g_ims_patch_rtcp_bw);
+}
+
+static void init_unknown_carrier_wifi_with_gateway(void)
+{
+    /* The gateway comes from the SIM's network, so Wi-Fi calling needs no carrier id. */
+    env_default();
+    g_fake_carrier = -1;
+    g_fake_epdg_gw = 1;
+    boot();
+    CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0,wifi-calling:0");
 }
 
 static void init_carrier_zero_knobs(void)
@@ -185,7 +194,7 @@ static void knobs_line_all_on(void)
     fs_put("/data/ims-without-data", "on\n");
     fs_put("/data/sms-over-ims", "on\n");
     fs_put("/data/wifi-calling", "on\n");
-    fs_put("/data/epdg-42", "x\n");
+    g_fake_epdg_gw = 1;
     app_requests_init();
     CHECK_TRACE("log [BBE] RTCP_BW: patch on for carrier 42\n"
                 "mkdir_p(/accounts/1000/shared/documents,777)\n"
@@ -199,22 +208,21 @@ static void knobs_line_all_on(void)
 
 static void knobs_line_other_carrier_files(void)
 {
-    /* A flag of another carrier does not count; the epdg file alone shows the Wi-Fi switch off. */
+    /* A flag of another carrier does not count; a known gateway alone shows the Wi-Fi switch off. */
     env_default();
     fs_put("/data/rtcp-bw-7", "on\n");
     fs_put("/data/no-cs-7", "on\n");
-    fs_put("/data/epdg-42", "x\n");
+    g_fake_epdg_gw = 1;
     boot();
     CHECK_ST("knobs",
              "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
              "sms-over-ims:0,wifi-calling:0");
 }
 
-static void knobs_line_no_epdg_hides_wifi(void)
+static void knobs_line_no_gateway_hides_wifi(void)
 {
     env_default();
     fs_put("/data/wifi-calling", "on\n");
-    fs_put("/data/epdg-7", "x\n");
     boot();
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
                       "sms-over-ims:0");
@@ -1073,7 +1081,7 @@ static void knob_env(void)
 {
     env_default();
     if (ROW->needs_epdg)
-        fs_put("/data/epdg-42", "x\n");
+        g_fake_epdg_gw = 1;
 }
 
 static void knob_request(const char *name, int on)
@@ -1201,12 +1209,13 @@ static void knob_without_carrier_id(void)
 {
     knob_env();
     g_fake_carrier = -1;
-    fs_del("/data/epdg-42");
+    g_fake_epdg_gw = 0;
     boot();
     knob_request(ROW->name, 1);
     if (ROW->per_carrier || ROW->needs_epdg)
     {
-        CHECK_TRACE("status[error] <Carrier not known yet>\n");
+        CHECK_TRACE(ROW->needs_epdg ? "status[error] <Wi-Fi calling is not offered: no ePDG gateway found for this network>\n"
+                                    : "status[error] <Carrier not known yet>\n");
         CHECK(fs_get(ROW->file) == NULL);
         CHECK(fs_get("/data/rtcp-bw--1") == NULL && fs_get("/data/no-cs--1") == NULL);
     }
@@ -1221,11 +1230,12 @@ static void knob_with_carrier_zero(void)
 {
     knob_env();
     g_fake_carrier = 0;
-    fs_del("/data/epdg-42");
+    g_fake_epdg_gw = 0;
     boot();
     knob_request(ROW->name, 1);
     if (ROW->per_carrier || ROW->needs_epdg)
-        CHECK_TRACE("status[error] <Carrier not known yet>\n");
+        CHECK_TRACE(ROW->needs_epdg ? "status[error] <Wi-Fi calling is not offered: no ePDG gateway found for this network>\n"
+                                    : "status[error] <Carrier not known yet>\n");
     else
         CHECK_TRACE(ROW->on_trace);
 }
@@ -1401,30 +1411,21 @@ static void knob_wifi_refused_without_epdg(void)
     env_default();
     boot();
     do_request("knob=wifi-calling:1");
-    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
+    CHECK_TRACE("status[error] <Wi-Fi calling is not offered: no ePDG gateway found for this network>\n");
     CHECK(fs_get("/data/wifi-calling") == NULL);
     CHECK(strstr(st("knobs"), "wifi-calling") == NULL);
     /* Off is refused the same way, even with the flag left over. */
     fs_put("/data/wifi-calling", "on\n");
     trace_clear();
     do_request("knob=wifi-calling:0");
-    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
+    CHECK_TRACE("status[error] <Wi-Fi calling is not offered: no ePDG gateway found for this network>\n");
     CHECK_FILE("/data/wifi-calling", "on\n");
 }
 
-static void knob_wifi_epdg_of_another_carrier(void)
+static void knob_wifi_available_with_gateway(void)
 {
     env_default();
-    fs_put("/data/epdg-7", "x\n");
-    boot();
-    do_request("knob=wifi-calling:1");
-    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
-}
-
-static void knob_wifi_available_with_epdg(void)
-{
-    env_default();
-    fs_put("/data/epdg-42", "x\n");
+    g_fake_epdg_gw = 1;
     boot();
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
                       "sms-over-ims:0,wifi-calling:0");
@@ -1824,7 +1825,7 @@ static void busy_dns(void)
 static void busy_wifi_calling(void)
 {
     env_default();
-    fs_put("/data/epdg-42", "x\n");
+    g_fake_epdg_gw = 1;
     boot();
     g_lte_monitor_running = 0;
     do_busy("knob=wifi-calling:1");
@@ -1837,7 +1838,7 @@ static void busy_wifi_calling(void)
 static void busy_wifi_calling_off_and_no_change(void)
 {
     env_default();
-    fs_put("/data/epdg-42", "x\n");
+    g_fake_epdg_gw = 1;
     fs_put("/data/wifi-calling", "on\n");
     boot();
     do_busy("knob=wifi-calling:1");
@@ -1855,13 +1856,13 @@ static void busy_wifi_calling_refused_without_epdg(void)
     env_default();
     boot();
     do_busy("knob=wifi-calling:1");
-    CHECK_TRACE("status[error] <Wi-Fi calling is not offered for this carrier>\n");
+    CHECK_TRACE("status[error] <Wi-Fi calling is not offered: no ePDG gateway found for this network>\n");
 }
 
 static void busy_wifi_calling_call_active(void)
 {
     env_default();
-    fs_put("/data/epdg-42", "x\n");
+    g_fake_epdg_gw = 1;
     boot();
     set_call(1);
     do_busy("knob=wifi-calling:1");
@@ -2000,10 +2001,11 @@ int main(void)
     RUN(init_writes_status);
     RUN(init_status_other_state);
     RUN(init_unknown_carrier_knobs);
+    RUN(init_unknown_carrier_wifi_with_gateway);
     RUN(init_carrier_zero_knobs);
     RUN(knobs_line_all_on);
     RUN(knobs_line_other_carrier_files);
-    RUN(knobs_line_no_epdg_hides_wifi);
+    RUN(knobs_line_no_gateway_hides_wifi);
     RUN(init_unlinks_old_request);
     RUN(init_rtcp_flag_sets_global);
 
@@ -2090,8 +2092,7 @@ int main(void)
     RUN(knob_unknown_name_before_carrier_check);
     RUN(knob_bad_value_before_call_check);
     RUN(knob_wifi_refused_without_epdg);
-    RUN(knob_wifi_epdg_of_another_carrier);
-    RUN(knob_wifi_available_with_epdg);
+    RUN(knob_wifi_available_with_gateway);
     RUN(knob_per_carrier_file_name);
     RUN(knob_data_path_is_used);
     RUN(knob_dca_sees_sip_learned);

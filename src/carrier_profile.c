@@ -583,24 +583,174 @@ int carrier_profile_build(int carrier_id, const char *mcc, const char *mnc, cons
     return status;
 }
 
-/* ims/EPDGConfiguration/SupportedService. With false, cellular-control drops the whole ePDG block, and the
-   ims service stays a plain LTE PDN instead of going through an interworking alias. */
-static int set_epdg(xmlDocPtr doc, xmlNodePtr data, int on)
-{
-    const char *want = on ? "true" : "false";
-    xmlNodePtr ims = find_named(data, "ServiceConfiguration", "ims");
-    xmlNodePtr epdg = ims ? find_child(ims, "EPDGConfiguration") : NULL;
-    xmlNodePtr supported = epdg ? find_child(epdg, "SupportedService") : NULL;
-    xmlChar *now = supported ? xmlNodeGetContent(supported) : NULL;
-    int changed = now && xmlStrcmp(now, (const xmlChar *)want) != 0;
+/*
+ * The ePDG block every profile gets while Wi-Fi calling is on; the gateways go in after gwPerimeter. The rest
+ * is the hand-written Koodo block that carried the first Wi-Fi calls. cellular-control's profile parser takes
+ * only cipher aes-128 or aes-256, hash and prf sha1 (anything else means sha256) and DH groups 1, 2, 5, 14
+ * and 19-26. iked sends every entry as its own proposal in one IKE_SA_INIT (about 44 bytes each, no
+ * fragmentation, so keep it to 16 or fewer); the key exchange uses the first entry's group, DH14, and iked
+ * retries with the group a gateway asks for (INVALID_KE_PAYLOAD). The list covers about 94% of the ePDGs in
+ * a public scan (vowifi.mobileatlas.eu, 2026-12-10); entry 4 is Telus/Koodo's.
+ */
+#define IKE(cipher, hash, prf, dh)                                                                                \
+    "<ikeProposals><cipher>" cipher "</cipher><hash>" hash "</hash><prf>" prf "</prf><dhgroup>" dh "</dhgroup>" \
+    "</ikeProposals>"
+#define ESP(cipher, hash) "<ipsecProposals><cipher>" cipher "</cipher><hash>" hash "</hash></ipsecProposals>"
 
-    if (changed)
-        set_text(doc, supported, want);
-    xmlFree(now);
-    return changed;
+static const char k_epdg_template[] =
+    "<EPDGConfiguration xmlns=\"" RIM_CARRIER_NS "\">"
+    "<SupportedService>true</SupportedService>"
+    "<IDR>aW1z</IDR>"
+    "<AccessConfiguration>WifiAndCellular</AccessConfiguration>"
+    "<AddressContinuity>true</AddressContinuity>"
+    "<DisableCellularWhenConnected>true</DisableCellularWhenConnected>"
+    "<VPNConfiguration>"
+    "<pfsFlag>false</pfsFlag>"
+    "<routingDomain>epdg</routingDomain>"
+    "<gwAuth>pki</gwAuth>"
+    "<gwLabel>rim_trusted</gwLabel>"
+    "<gwPerimeter>global</gwPerimeter>"
+    "<gwReqIdType>fqdn</gwReqIdType>"
+    "<localAuth>eap_aka</localAuth>"
+    "<localIdType>rfc822</localIdType>"
+    "<epdgType>verizon-cisco</epdgType>"
+    IKE("aes-256", "sha256", "sha256", "14")
+    IKE("aes-128", "sha256", "sha256", "14")
+    IKE("aes-128", "sha1", "sha1", "14")
+    IKE("aes-128", "sha1", "sha256", "14")
+    IKE("aes-256", "sha256", "sha1", "14")
+    IKE("aes-256", "sha1", "sha1", "14")
+    IKE("aes-128", "sha1", "sha1", "2")
+    IKE("aes-256", "sha256", "sha256", "2")
+    IKE("aes-256", "sha1", "sha1", "2")
+    IKE("aes-128", "sha256", "sha256", "2")
+    IKE("aes-256", "sha256", "sha256", "5")
+    IKE("aes-256", "sha256", "sha1", "5")
+    ESP("aes-256", "sha256")
+    ESP("aes-128", "sha256")
+    ESP("aes-256", "sha1")
+    ESP("aes-128", "sha1")
+    "</VPNConfiguration>"
+    "</EPDGConfiguration>";
+
+#undef IKE
+#undef ESP
+
+struct epdg_edit
+{
+    int on;
+    const char *const *ips;
+    int n_ips;
+};
+
+/* The generic block with these gateways, in the profile's namespace. NULL on error. */
+static xmlNodePtr new_epdg_block(xmlDocPtr doc, xmlNsPtr ns, const struct epdg_edit *e)
+{
+    xmlDocPtr tmpl = xmlReadMemory(k_epdg_template, (int)sizeof(k_epdg_template) - 1, "epdg.xml", NULL,
+                                   XML_PARSE_NONET | XML_PARSE_NOBLANKS);
+    xmlNodePtr root = tmpl ? xmlDocGetRootElement(tmpl) : NULL;
+    xmlNodePtr block = root ? xmlDocCopyNode(root, doc, 1) : NULL;
+    if (tmpl)
+        xmlFreeDoc(tmpl);
+    if (!block)
+        return NULL;
+
+    /* Profiles the data service reads declare one namespace: the copy takes the profile's. */
+    xmlFreeNsList(block->nsDef);
+    block->nsDef = NULL;
+    block->ns = ns;
+    use_namespace(block->children, ns);
+
+    xmlNodePtr vpn = find_child(block, "VPNConfiguration");
+    xmlNodePtr after = vpn ? find_child(vpn, "gwPerimeter") : NULL;
+    for (int i = 0; after && i < e->n_ips; i++)
+    {
+        xmlNodePtr ip = xmlNewDocNode(doc, ns, (const xmlChar *)"gwIp", NULL);
+        set_text(doc, ip, e->ips[i]);
+        after = xmlAddNextSibling(after, ip);
+    }
+    if (!after)
+    {
+        xmlFreeNode(block);
+        return NULL;
+    }
+    return block;
 }
 
-static int edit_profile(const char *path, int (*edit)(xmlDocPtr, xmlNodePtr, int), int value)
+static int same_node(xmlDocPtr doc, xmlNodePtr a, xmlNodePtr b)
+{
+    xmlBufferPtr buf_a = xmlBufferCreate(), buf_b = xmlBufferCreate();
+    int same = buf_a && buf_b && xmlNodeDump(buf_a, doc, a, 0, 0) >= 0 && xmlNodeDump(buf_b, doc, b, 0, 0) >= 0 &&
+               xmlStrcmp(xmlBufferContent(buf_a), xmlBufferContent(buf_b)) == 0;
+    if (buf_a)
+        xmlBufferFree(buf_a);
+    if (buf_b)
+        xmlBufferFree(buf_b);
+    return same;
+}
+
+/*
+ * On with gateways: the ims service gets exactly one ePDG block, the generic one with these gateways, in place
+ * of any it had. Otherwise only an existing block's SupportedService is set to false: with false,
+ * cellular-control drops the whole block, and the ims service stays a plain LTE PDN instead of going through
+ * an interworking alias that nothing repairs while Wi-Fi calling is off. Returns 1 on a change, 0 without
+ * one, -1 on error.
+ */
+static int set_epdg(xmlDocPtr doc, xmlNodePtr data, const void *arg)
+{
+    const struct epdg_edit *e = arg;
+    xmlNodePtr ims = find_named(data, "ServiceConfiguration", "ims");
+    xmlNodePtr old = ims ? find_child(ims, "EPDGConfiguration") : NULL;
+    if (!ims)
+        return 0;
+
+    if (!e->on || e->n_ips <= 0)
+    {
+        xmlNodePtr supported = old ? find_child(old, "SupportedService") : NULL;
+        xmlChar *now = supported ? xmlNodeGetContent(supported) : NULL;
+        int changed = now && xmlStrcmp(now, (const xmlChar *)"false") != 0;
+
+        if (changed)
+            set_text(doc, supported, "false");
+        xmlFree(now);
+        return changed;
+    }
+
+    xmlNodePtr block = new_epdg_block(doc, ims->ns, e);
+    if (!block)
+        return -1;
+
+    int changed = !old || !same_node(doc, old, block);
+    /* A second block would be a second gateway set; only the first one is kept, now the generic one. */
+    for (xmlNodePtr extra = old ? old->next : NULL, next; extra; extra = next)
+    {
+        next = extra->next;
+        if (extra->type == XML_ELEMENT_NODE && xmlStrcmp(extra->name, (const xmlChar *)"EPDGConfiguration") == 0)
+        {
+            xmlUnlinkNode(extra);
+            xmlFreeNode(extra);
+            changed = 1;
+        }
+    }
+
+    if (!changed)
+    {
+        xmlFreeNode(block);
+        return 0;
+    }
+    if (old)
+    {
+        xmlReplaceNode(old, block);
+        xmlFreeNode(old);
+    }
+    else
+    {
+        xmlAddChild(ims, block);
+    }
+    return 1;
+}
+
+static int edit_profile(const char *path, int (*edit)(xmlDocPtr, xmlNodePtr, const void *), const void *arg)
 {
     int status = -1;
 
@@ -611,19 +761,28 @@ static int edit_profile(const char *path, int (*edit)(xmlDocPtr, xmlNodePtr, int
 
     /* Only a real change is saved, so a hand profile keeps its layout and timestamp. */
     if (data)
-        status = edit(doc, data, value) ? (save_profile(doc, path) == 0 ? 1 : -1) : 0;
+    {
+        int changed = edit(doc, data, arg);
+        status = changed < 0 ? -1 : changed ? (save_profile(doc, path) == 0 ? 1 : -1) : 0;
+    }
 
     if (doc)
         xmlFreeDoc(doc);
     return status;
 }
 
-int carrier_profile_set_data_gate(const char *path, int without_data)
+static int edit_data_gate(xmlDocPtr doc, xmlNodePtr data, const void *arg)
 {
-    return edit_profile(path, set_data_gate, without_data);
+    return set_data_gate(doc, data, *(const int *)arg);
 }
 
-int carrier_profile_set_epdg(const char *path, int on)
+int carrier_profile_set_data_gate(const char *path, int without_data)
 {
-    return edit_profile(path, set_epdg, on);
+    return edit_profile(path, edit_data_gate, &without_data);
+}
+
+int carrier_profile_set_epdg(const char *path, int on, const char *const ips[], int n_ips)
+{
+    struct epdg_edit e = {on, ips, n_ips};
+    return edit_profile(path, set_epdg, &e);
 }

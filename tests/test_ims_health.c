@@ -241,6 +241,7 @@ static int g_polls;              /* app_requests_poll_busy() calls so far, and w
 static int g_stop_at_poll, g_off_at_poll, g_restart_at_poll, g_lte_off_at_poll;
 static int g_stop_in_stop_ims;
 static int g_pps_lte, g_pps_ims_idle, g_pps_phone_idle, g_radio_off;
+static int g_pps_wifi_off; /* Wi-Fi is not the default interface */
 static int g_alias_result;
 static const char *g_icon_text;  /* content of the navigator icon object, NULL: unreadable */
 
@@ -277,6 +278,8 @@ int pps_attr_contains(const char *pps_path, const char *attr_name, const char *e
         return g_pps_ims_idle;
     if (strcmp(attr_name, "phone_state") == 0 && strcmp(expected_val, "idle") == 0)
         return g_pps_phone_idle;
+    if (strcmp(attr_name, "default_interface") == 0 && strcmp(expected_val, "bcm") == 0)
+        return !g_pps_wifi_off;
     fprintf(stderr, "FAIL: unexpected PPS query %s %s %s\n", pps_path, attr_name, expected_val);
     _exit(1);
 }
@@ -332,6 +335,11 @@ void data_reattach_check(void) { ev("data_reattach_check"); }
 void ims_stats_on_drop(void) { ev("ims_stats_on_drop"); }
 void ims_stats_on_success(void) { ev("ims_stats_on_success"); }
 void ims_stats_on_failure(void) { ev("ims_stats_on_failure"); }
+int wifi_alias_raise(void)
+{
+    ev("wifi_alias_raise");
+    return 0;
+}
 int wifi_alias_repair(void)
 {
     ev("wifi_alias_repair");
@@ -356,7 +364,7 @@ int carrier_publish_reload(void)
 
 #define ATT(n)                                                                                                      \
     "verbose Attempting IMS reconnect (Attempt " #n "/6)...", "log [BBE] RECONNECT_ATTEMPT:" #n, "ims_service_stop",       \
-        "ims_service_allow_provisioning", "ims_routes_delete_stale", "ims_service_start"
+        "ims_service_allow_provisioning", "ims_service_start"
 #define FAILW(n, b)                                                                                                 \
     "log [BBE] RECONNECT_FAILED_WAITING:" #b "s", "verbose Reconnect attempt " #n " failed. Retrying in " #b " seconds..."
 #define S1 "app_requests_poll_busy", "sleep 1"
@@ -370,6 +378,7 @@ int carrier_publish_reload(void)
 #define GAVE_UP                                                                                                     \
     "log [BBE] RECONNECT_GAVE_UP", "verbose Exceeded maximum reconnect attempts. Retrying in 300 seconds."
 #define CONNECTED_1 "log [BBE] CONNECTED", "verbose IMS successfully connected on attempt 1"
+#define EPDG_RELOAD "sleep 3", "carrier_publish_reload", "wifi_alias_raise"
 
 #define RADIO_CTL "/pps/services/cellular/radioctrl/control"
 #define PWR(s) "append " RADIO_CTL " msg::power\nid::1\ndat:json:{\"state\":\"" s "\"}\n"
@@ -508,6 +517,15 @@ static void t_rec_first_attempt_ok(void)
     g_connected = 1;
     CHECK_INT("ret", ims_registration_reconnect(), 1);
     EXPECT_EVENTS(ATT(1), RT, CONNECTED_1);
+}
+
+/* With Wi-Fi calling on, a new ims_rrm has no ePDG until the carrier config is reloaded. */
+static void t_rec_wifi_calling_reloads(void)
+{
+    g_wifi_calling = 1;
+    g_connected = 1;
+    CHECK_INT("ret", ims_registration_reconnect(), 1);
+    EXPECT_EVENTS(ATT(1), EPDG_RELOAD, RT, CONNECTED_1);
 }
 
 static void t_rec_stop_in_stop_ims(void)
@@ -849,7 +867,7 @@ static void t_health_reconnect_success(void)
 /* ---- Wi-Fi calling ---- */
 #define WIFI_RESTART                                                                                                \
     "log [BBE] WIFI_CALLING_RESTART: interworking alias repaired", "ims_service_stop", "ims_service_start", "sleep 3",             \
-        "carrier_publish_reload"
+        "carrier_publish_reload", "wifi_alias_raise"
 
 static void t_health_wifi_alias(void)
 {
@@ -889,22 +907,136 @@ static void t_health_wifi_alias(void)
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "wifi_alias_repair", WIFI_RESTART);
 
-    /* Never a reconnect, however long it lasts. */
+    /* Never the reconnect path, however long it lasts (the stuck restart is tested below). */
     g_alias_result = 0;
+    g_pps_phone_idle = 1;
     for (int i = 0; i < 20; i++)
     {
         g_now += 30;
         ims_registration_check_health(&was_ready);
     }
     CHECK_INT("was_ready", was_ready, 0);
-    int reconnects = 0, stops = 0;
+    int reconnects = 0;
     for (int i = 0; i < g_nev; i++)
-    {
         reconnects += strstr(g_ev[i], "RECONNECT") != NULL || strstr(g_ev[i], "DROPPED") != NULL;
-        stops += strcmp(g_ev[i], "ims_service_stop") == 0;
-    }
     CHECK_INT("reconnect lines", reconnects, 0);
-    CHECK_INT("ims_service_stop", stops, 0);
+}
+
+#define WIFI_STUCK_RESTART                                                                                         \
+    "log [BBE] WIFI_CALLING_RESTART: IMS not registered", "ims_service_stop", "ims_service_start", "sleep 3",             \
+        "carrier_publish_reload", "wifi_alias_raise"
+
+static void t_health_wifi_stuck(void)
+{
+    int was_ready = 0;
+    g_radio_state = (radio_state_t){1, 1, 1};
+    g_wifi_calling = 1;
+    g_pps_phone_idle = 1;
+
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+
+    /* 180 s unregistered: the startup order again. */
+    g_now = T0 + 179;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = T0 + 180;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
+
+    /* Then twice as long each time, counted from the check. */
+    g_now = T0 + 539;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = T0 + 540;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
+
+    /* Not during a call. */
+    g_pps_phone_idle = 0;
+    g_now = T0 + 1260;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_pps_phone_idle = 1;
+    g_now = T0 + 1270;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
+
+    /* Capped at 30 min. */
+    for (int i = 0; i < 4; i++)
+    {
+        g_now += 1800;
+        ims_registration_check_health(&was_ready);
+        EXPECT_EVENTS(PDN, "wifi_alias_repair", WIFI_STUCK_RESTART);
+    }
+
+    /* A registration puts the wait back to 180 s. */
+    g_connected = 1;
+    g_now += 10;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_connected = 0;
+    g_now += 10;
+    time_t lost = g_now;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_now = lost + 170; /* checks every 10 s once was_ready is set */
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = lost + 180;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
+
+    /* LTE lost and back: the count starts over at 180 s. */
+    g_now += 100;
+    g_radio_state = (radio_state_t){0, 1, 1};
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_radio_state = (radio_state_t){1, 1, 1};
+    g_now += 10;
+    time_t back = g_now;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = back + 170;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = back + 180;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
+}
+
+static void t_health_wifi_stuck_without_wifi(void)
+{
+    /* Wi-Fi went away and ims_rrm sits unregistered on LTE: no ePDG attempt to wait for, so 60 s, then 120 s. */
+    int was_ready = 0;
+    g_radio_state = (radio_state_t){1, 1, 1};
+    g_wifi_calling = 1;
+    g_pps_phone_idle = 1;
+    g_pps_wifi_off = 1;
+
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = T0 + 59;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_now = T0 + 60;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", WIFI_STUCK_RESTART);
+    g_now = T0 + 179;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = T0 + 180;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
+
+    /* Wi-Fi back: the long wait again (now 720 s after two restarts), so an ePDG attempt is left alone. */
+    g_pps_wifi_off = 0;
+    g_now = T0 + 180 + 719;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = T0 + 180 + 720;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
 }
 
 static void t_health_wifi_healthy_skips_alias(void)
@@ -934,6 +1066,23 @@ static void t_health_wifi_rrm_not_running(void)
     g_now = T0 + 60;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, GAVE_UP, "ims_stats_on_failure");
+}
+
+static void t_health_wifi_rrm_gone_reconnect_reloads(void)
+{
+    /* ims_rrm died after a tunnel teardown; the one the reconnect starts registers on LTE and looks healthy,
+       so without the reload here nothing would ever give it the ePDG. */
+    int was_ready = 0;
+    g_radio_state = (radio_state_t){1, 1, 1};
+    g_wifi_calling = 1;
+    g_rrm_pid = 0;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_connect_on_start = 1;
+    g_now = T0 + 60;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, ATT(1), EPDG_RELOAD, RT, CONNECTED_1, "ims_stats_on_success");
+    CHECK_INT("was_ready", was_ready, 1);
 }
 
 static void t_health_wifi_clears_down_timer(void)
@@ -1170,6 +1319,7 @@ int main(void)
     RUN(t_rec_restart_pending);
     RUN(t_rec_monitor_not_running);
     RUN(t_rec_first_attempt_ok);
+    RUN(t_rec_wifi_calling_reloads);
     RUN(t_rec_stop_in_stop_ims);
     RUN(t_rec_second_attempt_already_connected);
     RUN(t_rec_second_attempt_connected_rrm_gone);
@@ -1193,8 +1343,11 @@ int main(void)
     RUN(t_health_rrm_crashed);
     RUN(t_health_reconnect_success);
     RUN(t_health_wifi_alias);
+    RUN(t_health_wifi_stuck);
+    RUN(t_health_wifi_stuck_without_wifi);
     RUN(t_health_wifi_healthy_skips_alias);
     RUN(t_health_wifi_rrm_not_running);
+    RUN(t_health_wifi_rrm_gone_reconnect_reloads);
     RUN(t_health_wifi_clears_down_timer);
 
     RUN(t_radio_power);

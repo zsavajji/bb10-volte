@@ -1,5 +1,7 @@
 #include "wifi_calling.h"
+#include "wifi_epdg_gateway.h"
 #include "switches.h"
+#include "sim_identity.h"
 #include "platform_paths.h"
 #include "platform_log.h"
 #include "platform_file.h"
@@ -11,23 +13,21 @@
 
 int g_wifi_calling = 0;
 
-bool wifi_calling_offered(int carrier_id)
+bool wifi_calling_offered(void)
 {
-    char path[512];
-
-    snprintf(path, sizeof(path), "%s/epdg-%d", g_data_path, carrier_id);
-    return carrier_id > 0 && access(path, F_OK) == 0;
+    epdg_ip_t ips[EPDG_GW_MAX];
+    return wifi_epdg_gateway_load(g_sim.mcc, g_sim.mnc, ips) > 0;
 }
 
-bool wifi_calling_write_dca(int carrier_id)
+bool wifi_calling_write_dca(void)
 {
-    /* The data/epdg-<id> file is the @epdg object for ims_rrm's rove manager: Enabled:b:true moves IMS onto
-       the ePDG tunnel over Wi-Fi, and RoveIn_Restriction::none is needed with it (a missing key means video
-       profiles only). The carrier file says a gateway exists; the data/wifi-calling switch says the user wants it. */
-    char epdg_path[600], epdg_cfg[512] = "";
-    snprintf(epdg_path, sizeof(epdg_path), "%s/epdg-%d", g_data_path, carrier_id);
-    int wifi = carrier_id > 0 && read_file(epdg_path, epdg_cfg, sizeof(epdg_cfg)) > 0 &&
-               strncmp(epdg_cfg, "@epdg\n", 6) == 0 && switch_on(SWITCH_WIFI_CALLING, 0);
+    /* The @epdg object is for ims_rrm's rove manager: Enabled:b:true moves IMS onto the ePDG tunnel over
+       Wi-Fi, and RoveIn_Restriction::none is needed with it (a missing key means video profiles only). A
+       gateway found in DNS for the SIM's network says Wi-Fi calling can work; the data/wifi-calling switch
+       says the user wants it. The lookup runs here so the profile written after it has fresh addresses. */
+    const char *epdg_cfg = "@epdg\nEnabled:b:true\nRoveIn_Restriction::none\n";
+    int n = wifi_epdg_gateway_refresh(g_sim.mcc, g_sim.mnc);
+    int wifi = n > 0 && switch_on(SWITCH_WIFI_CALLING, 0);
     g_wifi_calling = wifi;
 
     /* Written with its off value once it exists: a key left out may keep its old value in PPS. */

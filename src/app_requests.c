@@ -127,9 +127,9 @@ static void apply_knob(char *spec)
 
     if (!app_switch_available(id))
     {
-        app_status_write("error", id == SWITCH_WIFI_CALLING && g_dial.carrier_id > 0
-                                      ? "Wi-Fi calling is not offered for this carrier"
-                                      : "Carrier not known yet");
+        /* Wi-Fi calling depends on the SIM's network having an ePDG in DNS, not on the carrier ID. */
+        app_status_write("error", id == SWITCH_WIFI_CALLING ? "Wi-Fi calling is not offered: no ePDG gateway found for this network"
+                                                            : "Carrier not known yet");
         return;
     }
     if (switch_on(id, g_dial.carrier_id) == on)

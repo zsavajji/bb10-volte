@@ -17,6 +17,7 @@
 
 /* ---- The fake world ---- */
 static char g_root[300]; /* every path the code uses is prefixed with this */
+int g_wifi_calling;             /* off: the Wi-Fi-only ims_rrm site stays stock, as in the pinned bytes */
 static int g_fail_open_tmp;      /* open() of a ".tmp" for writing fails */
 static int g_fail_write;         /* 1: write() fails, 2: writes half, then nothing */
 static int g_fail_rename;

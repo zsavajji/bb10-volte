@@ -28,7 +28,6 @@
  * "msm0" here means the internet APN's interface, found by data_inet_iface(): it is msm1 when the ims
  * PDN came up first. A fixed msm0 would watch the ims PDN. */
 
-#define NET_STATUS_PATH "/pps/services/networking/status_public"
 #define PHONE_STATUS_PATH "/pps/services/phone/public/status"
 
 #define NET_SERVICE_DATA_LTE 0x200000UL

@@ -7,7 +7,9 @@
 #include <string.h>
 #include <sys/pps.h>
 
-/* Returns 1 when the IMS PPS buffer shows a connected LTE registration with a VoLTE device config. */
+/* Returns 1 when the IMS PPS buffer shows a connected registration with a VoLTE device config, over LTE or,
+   with Wi-Fi calling, over the ePDG (default_ran WIFI). Counting only LTE made the monitor restart a
+   working Wi-Fi registration as "IMS not registered". */
 int ims_status_parse(char *buf)
 {
     pps_decoder_t d;
@@ -15,7 +17,7 @@ int ims_status_parse(char *buf)
 
     if (pps_decode_init(&d, buf) &&
         pps_same_val(&d, "status", "connected") &&
-        pps_same_val(&d, "default_ran", "LTE") &&
+        (pps_same_val(&d, "default_ran", "LTE") || pps_same_val(&d, "default_ran", "WIFI")) &&
         pps_decoder_push_array(&d, "deviceConfig") == PPS_DECODER_OK)
     {
         int length = pps_decoder_length(&d);

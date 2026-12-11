@@ -99,12 +99,14 @@ static void *detailed_pps_monitor_thread(void *arg)
             break;
 
         /* The list is fetched once at start. If that failed (data off, no APN yet), nothing else asks
-           again, and without it the SIM gets no profile and IMS never registers. */
+           again, and without it the SIM gets no profile and IMS never registers. A reinstall deletes the list, and
+           Wi-Fi with mobile data off is a common setup, so Wi-Fi as the default interface counts too. */
         /* ponytail: the download blocks this thread for up to ~20 s offline, every 5 minutes; move it to its own thread if that matters. */
         static time_t last_db_try = 0;
         time_t now = time(NULL);
         if (!carrier_publish_list_present() && radio_state_ready(&g_radio_state) &&
-            pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON") &&
+            (pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON") ||
+             pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm")) &&
             (last_db_try == 0 || now - last_db_try >= CARRIER_DB_RETRY_SEC))
         {
             last_db_try = now;

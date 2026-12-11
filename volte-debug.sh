@@ -16,7 +16,7 @@ scrub() {
     sed -r \
         -e 's/(Authorization|WWW-Authenticate|Proxy-Authenticate|Authentication-Info)[ ]*:.*/\1: <hidden>/Ig' \
         -e 's/\b(nonce|cnonce|response|opaque|auts|rand|autn|ck|ik|res|kc)[ ]*=[ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
-        -e 's/\b(username|password|passwd|pwd|secret|token)"?[ ]*[=:][ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
+        -e 's/\b(username|password|passwd|pwd|secret|token|localid|localpsk|gwpsk)"?[ ]*[=: ][ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
         -e 's/\b(imsi|imei|imeisv|meid|iccid|msisdn|impi|impu|mdn)\b"?[ ]*[=:[][ ]*"?[^ ,;"<>]+/\1=<hidden>/Ig' \
         -e 's/\b(utran-cell-id-3gpp|lte_cell_id|cell_?id|cell_identity|lac|tac)"?[ ]*[=:][ ]*"?[0-9a-fx]+/\1=<hidden>/Ig' \
         -e 's/(tacLac|cellId)[ ]+[0-9]+/\1 <hidden>/g' \
@@ -29,6 +29,8 @@ scrub() {
         -e 's/[+0-9]*\*{3,}[0-9]*/<hidden>/g' \
         -e 's/[A-Za-z0-9._%+*-]+@/<hidden>@/g' \
         -e 's/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/<uuid>/g' \
+        -e 's/(^|[^0-9A-Fa-f:])[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}([^0-9A-Fa-f:]|$)/\1<mac>\3/g' \
+        -e 's/[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{0,2}ff:fe[0-9A-Fa-f]{2}:[0-9A-Fa-f]{1,4}/<eui64>/Ig' \
         -e 's/\b[0-9A-Fa-f]{16,}\b/<hex>/g' \
         -e 's/[0-9]{8}-[0-9]{6}-[0-9]{1,2}/<num>/g' \
         -e 's/\+?[0-9]{9,}/<num>/g' \
@@ -51,8 +53,9 @@ cat /var/log/installer.log 2>&1 |
     scrub > "$OUT/installer.log"
 
 save /var/run/bb10_volte_stats.txt stats.txt
+save /accounts/1000/shared/documents/volte-domain.status app-status.txt
 
-for name in provider ims-start dca-enable route; do
+for name in provider natt ims-start dca-enable route; do
     save "/var/tmp/bb10-volte/$name.log" "$name.log"
 done
 
@@ -102,15 +105,53 @@ if [ -n "$daemon" ]; then
         cat "$addon/MANIFEST"
         echo "--- data"
         ls -l "$addon/data"
+        echo "--- init"
+        ls -l "$addon/init"
     } > "$OUT/addon.txt" 2>&1
-    for xml in "$addon"/data/carrier-auto-*-volte.xml; do
+    # Every profile the daemon may edit (the ePDG block goes into hand-written ones too) and the ePDG gateways from DNS.
+    for xml in "$addon"/data/carrier-*-volte.xml "$addon"/data/epdg-gw-*; do
         [ -f "$xml" ] && save "$xml" "${xml##*/}"
     done
 else
     echo "ims_manager not found: it is not running, or this was not run as root." > "$OUT/addon.txt"
 fi
 
-slog2info -b bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr 2>&1 |
+# Wi-Fi calling: interfaces, routes and IPsec state as they are now. The SA dump loses its key lines.
+{
+    echo "--- ifconfig"
+    ifconfig -a
+    echo "--- IPv6 routes"
+    netstat -rn -f inet6
+    echo "--- IPsec policies"
+    setkey -DP
+    echo "--- IPsec SAs (keys removed)"
+    setkey -D | sed -r '/^[[:space:]]*[AE]:/d; /^[[:space:]]*([0-9a-f]{8} ?)+[[:space:]]*$/d'
+} 2>&1 | scrub > "$OUT/network.txt"
+
+# 20 s of packet headers (no payload) inside each IPsec interface and of the tunnel itself on Wi-Fi: shows
+# whether the protected REGISTER leaves, its size, and whether anything comes back. tcpdump flushes only
+# when it is stopped, so it runs in the background and is killed.
+pids=
+for ifc in $(ifconfig -l); do
+    case $ifc in
+    ipsec*) tcpdump -n -q -l -s 96 -c 400 -i "$ifc" > "$OUT/.tcpdump-$ifc" 2>&1 & pids="$pids $!" ;;
+    bcm0) tcpdump -n -q -l -s 96 -c 400 -i bcm0 udp port 500 or udp port 4500 > "$OUT/.tcpdump-$ifc" 2>&1 & pids="$pids $!" ;;
+    esac
+done
+# Protocol counters before and after the capture: the IPsec ones (no SA, bad authentication, blocked by policy)
+# that rise in between say why a packet was dropped.
+netstat -s 2>&1 | scrub > "$OUT/netstat-before.txt"
+if [ -n "$pids" ]; then
+    sleep 20
+    kill $pids 2>/dev/null
+    sleep 1
+    for raw in "$OUT"/.tcpdump-*; do
+        [ -f "$raw" ] && save "$raw" "tcpdump-${raw##*/.tcpdump-}.txt" && rm -f "$raw"
+    done
+fi
+netstat -s 2>&1 | scrub > "$OUT/netstat-after.txt"
+
+slog2info -b bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr,rovemgr,vpn_pps,iked 2>&1 |
     scrub > "$OUT/slog2info.txt"
 
 # Files are owned by root; this lets the normal user read and delete them.

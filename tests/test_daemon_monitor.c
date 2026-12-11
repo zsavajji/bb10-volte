@@ -30,7 +30,7 @@ typedef struct
 static struct
 {
     st3 state;
-    int ims_connected, rrm_pid, voice_off, db_present, data_on, refresh_ret, sim_changed, reconnect_ret;
+    int ims_connected, rrm_pid, voice_off, db_present, data_on, wifi_default, refresh_ret, sim_changed, reconnect_ret;
     time_t now;
     int health_ready; /* ims_registration_check_health() sets *was_ready to this when >= 0 */
     int force_flag; /* <data>/force-ims-voice exists */
@@ -277,6 +277,9 @@ int pps_attr_contains(const char *path, const char *attr, const char *expected)
 {
     if (strcmp(path, P_DATA) == 0 && strcmp(attr, "data_service_mode") == 0 && strcmp(expected, "ON") == 0)
         return w.data_on;
+    if (strcmp(path, "/pps/services/networking/status_public") == 0 && strcmp(attr, "default_interface") == 0 &&
+        strcmp(expected, "bcm") == 0)
+        return w.wifi_default;
     ev("pps_check_unexpected %s %s %s", path, attr, expected);
     return 0;
 }
@@ -928,6 +931,18 @@ static void t_db_not_retried_when_data_off(void)
                   "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
 }
+/* Mobile data off but Wi-Fi up (a reinstall deletes the list): the download goes over Wi-Fi. */
+static void t_db_retried_over_wifi_with_data_off(void)
+{
+    begin();
+    w.db_present = 0;
+    w.data_on = 0;
+    w.wifi_default = 1;
+    w.refresh_ret = 1;
+    run_monitor();
+    EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0",
+                  "log [BBE] CARRIER_DB_RETRY: downloaded, restarting", "kill self HUP", EXIT4);
+}
 static void t_db_not_retried_when_state_not_ready(void)
 {
     begin();
@@ -1184,6 +1199,7 @@ int main(void)
     RUN(t_db_retry_download_on_first_try);
     RUN(t_db_not_retried_when_present);
     RUN(t_db_not_retried_when_data_off);
+    RUN(t_db_retried_over_wifi_with_data_off);
     RUN(t_db_not_retried_when_state_not_ready);
     RUN(t_request_daemon_restart);
     RUN(t_exit_if_stopped_not_stopped);

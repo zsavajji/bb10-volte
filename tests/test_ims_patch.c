@@ -19,8 +19,10 @@ void log_msg(const char *fmt, ...);
 static int patch_wanted(const patch_t *p)
 {
     return p->use == PATCH_ALWAYS || (p->use == PATCH_HOME && g_ims_patch_home_domain) ||
-           (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw);
+           (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw) || (p->use == PATCH_WIFI && g_wifi_calling);
 }
+
+int g_wifi_calling;
 
 char g_init_path[512];
 
@@ -58,6 +60,7 @@ static void check_buffer(void)
 
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
+    g_wifi_calling = 1;
     unsigned char *copy = calloc(1, SIZE);
 
     assert(buf && copy);
@@ -93,6 +96,12 @@ static void check_buffer(void)
     assert(memcmp(buf + 0x3156da, "\x02\xe0", 2) == 0); /* Wi-Fi reconnect: always ask the VPN profile again */
     assert(memcmp(buf + 0x3138e0, "\x0a\x23\xa3\x65", 4) == 0); /* ePDG connected: retry count back to 10 */
     assert(memcmp(buf + 0xc5768, "\x00\xbf\x00\xbf", 4) == 0); /* ifcSwitch: Wi-Fi uses the same-interface compare */
+    assert(memcmp(buf + 0x3179b2, "\x3c\xe0", 2) == 0); /* register_wifi_interface: no ePDG, no rove-in */
+    assert(memcmp(buf + 0x25692a, "\x00\xbf", 2) == 0); /* getLocalAddress: IFF_UP not required */
+    /* ePDG profile: private_ipv6_override = the request string kept in r6, never the published local_ip */
+    assert(memcmp(buf + 0x314402, "\xd0\xb1", 2) == 0 && memcmp(buf + 0x31440a, "\x06\x46\xa8\xb1", 4) == 0);
+    assert(memcmp(buf + 0x314414, "\x32\x46\x46\xf5\xb4\xef\x00\xbf", 8) == 0);
+    assert(memcmp(buf + 0x314430, "\x32\x46\x00\xbf", 4) == 0);
     assert(memcmp(buf + 0x315360, "\xf0\xb5\x0a\x46\x01\xf1\x80\x01", 8) == 0); /* localid = base64(NAI) */
     assert(*(unsigned *)(buf + 0x316614) + 0x3261b0 == 0x1435f); /* IKE hash: sha256, not none */
 
@@ -150,6 +159,18 @@ static void check_real_binary(void)
 
     assert(ims_patch_file(REAL_BINARY, "build/ims_rrm_patched") == 1);
     assert(access("build/ims_rrm_patched", X_OK) == 0);
+    {
+        /* The whole ePDG-profile block after patching, checked by disassembly when the patch was made */
+        static const char block[] = "\xe0\x68\x01\x21\xf9\xf7\xcf\xf8\xd0\xb1\xe0\x68\xf9\xf7\x3f\xfe\x06\x46\xa8\xb1\x85\x49\x10\xa8\x79\x44\x32\x46\x46\xf5\xb4\xef\x00\xbf\x00\xbf\x00\xbf\x00\xbf\x00\xbf\x00\xbf\x00\xbf\x00\xbf\x00\xbf\x7f\x49\x10\xa8\x32\x46\x00\xbf\x79\x44\x46\xf5\xa4\xef";
+        unsigned char got[64];
+        FILE *f = fopen("build/ims_rrm_patched", "rb");
+        assert(f && fseek(f, 0x3143fa, SEEK_SET) == 0 && fread(got, 1, 64, f) == 64);
+        assert(memcmp(got, block, 64) == 0);
+        /* getLocalAddress: ldr r3,[r5,#8]; lsls r3,r3,#31; nop (was bpl: skip an interface without IFF_UP) */
+        assert(fseek(f, 0x256926, SEEK_SET) == 0 && fread(got, 1, 6, f) == 6);
+        fclose(f);
+        assert(memcmp(got, "\xab\x68\xdb\x07\x00\xbf", 6) == 0);
+    }
 
     /* Already patched: reported, dst left alone */
     assert(ims_patch_file("build/ims_rrm_patched", "build/ims_rrm_again") == 0);
@@ -209,6 +230,7 @@ static void check_home_toggle(void)
     /* Off: the home-domain site and the retired ones are stock, the four old patches stay. */
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
+    g_wifi_calling = 0;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
         assert(memcmp(buf + patches[i].off,
@@ -219,6 +241,7 @@ static void check_home_toggle(void)
 
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
+    g_wifi_calling = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
         assert(memcmp(buf + patches[i].off,
@@ -226,6 +249,33 @@ static void check_home_toggle(void)
     assert(memcmp(buf + 0x8d176, "\x02\x0e", 2) == 0);
     assert(memcmp(buf + 0x1d9c1c, "\xef\x15", 2) == 0);
     assert(memcmp(buf + 0x1d9b16, "\x00\xbf", 2) == 0);
+
+    free(buf);
+}
+
+/* The two Wi-Fi calling sites follow the Wi-Fi calling switch and nothing else. */
+static void check_wifi_toggle(void)
+{
+    unsigned char *buf = calloc(1, SIZE);
+
+    assert(buf);
+    for (size_t i = 0; i < COUNT; i++)
+        put(buf, i, 0);
+
+    g_ims_patch_home_domain = 0;
+    g_ims_patch_rtcp_bw = 0;
+    g_wifi_calling = 1;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + 0x1fc032, "\x00\xbf", 2) == 0);
+    assert(memcmp(buf + 0xf2ed4, "\x33\x43", 2) == 0);
+    assert(memcmp(buf + 0x1d9b16, "\x55\xdd", 2) == 0);
+    assert(ims_patch_buffer(buf, SIZE) == 0);
+
+    g_wifi_calling = 0;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + 0x1fc032, "\x53\xd1", 2) == 0);
+    assert(memcmp(buf + 0xf2ed4, "\xb3\x42", 2) == 0);
+    assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
 
     free(buf);
 }
@@ -302,6 +352,13 @@ static void check_epdg_adapter(void)
     /* the literals resolve to them: lit + 0x1394a and lit + 0x13974, image base 0x10000 */
     assert(*(unsigned *)(buf + 0x3ac4) + 0x1394a == 0x10000 + 0xa949);
     assert(*(unsigned *)(buf + 0x3acc) + 0x13974 == 0x10000 + 0xa95c);
+    /* gwidtype's default is the empty string after "ipv4" (add r3,pc at 0x8238) */
+    assert(memcmp(buf + 0x8f7a, "\x00\x28\x7f\xf4\x54\xa9", 6) == 0);
+    assert(*(uint32_t *)(buf + 0x8a20) + 0x823c == 0xbc91 && buf[0xbc91] == 0 && memcmp(buf + 0xbc8d, "ipv4", 4) == 0);
+    /* private_ipv6_override: prefix up to /128 accepted, as for the request */
+    assert(memcmp(buf + 0x6be8, "\x80\x28\x88\xbf\x16\x24", 6) == 0);
+    /* a missing iked no longer sends the load down the launch path */
+    assert(memcmp(buf + 0x369a, "\x00\x28\x00\xbf\x80\x4b", 6) == 0);
     assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 0) == 0);
     free(buf);
 }
@@ -311,6 +368,7 @@ int main(void)
     check_buffer();
     check_home_toggle();
     check_rtcp_toggle();
+    check_wifi_toggle();
     check_real_binary();
     check_epdg_adapter();
     check_vpn_pps();

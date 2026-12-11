@@ -88,6 +88,8 @@ static int g_voice_off, g_off_after = -1, g_busy_polls, g_starts;
 static int g_restart_after = -1, g_restart_polls;
 /* A SIGTERM from start.sh, inside ims_service_stop or after g_stop_after polls (-1: never). */
 static int g_stop_in_stop_ims, g_stop_after = -1, g_stop_polls;
+/* ims_service_stop() could not stop ims_rrm and asked for the daemon to start over. */
+static int g_restart_in_stop_ims;
 int dial_state_voice_off(void) { return g_voice_off; }
 void app_requests_poll_busy(void)
 {
@@ -104,6 +106,8 @@ void ims_service_stop(void)
     g_stops++;
     if (g_stop_in_stop_ims)
         g_stop_requested = 1;
+    if (g_restart_in_stop_ims)
+        g_restart_requested = 1;
 }
 void ims_service_start(void) { g_starts++; }
 void ims_service_allow_provisioning(void) {}
@@ -229,6 +233,16 @@ int main(void)
     assert(g_power_writes == 0);
     g_stop_in_stop_ims = 0;
     g_stop_requested = 0;
+
+    /* The stop itself failed and asked for a restart: no second ims_rrm next to the one still running. */
+    arm_reset();
+    g_restart_in_stop_ims = 1;
+    g_starts = 0;
+    assert(ims_registration_reconnect() == 0);
+    assert(g_starts == 0);
+    assert(g_power_writes == 0);
+    g_restart_in_stop_ims = 0;
+    g_restart_requested = 0;
 
     /* It arrives during the registration wait: no radio reset for a wait that was cut short. */
     arm_reset();

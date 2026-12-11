@@ -501,6 +501,15 @@ static void t_stop_error(void)
     EXPECT_EVENTS("slay ims_rrm 15000", "exit IMS_STOP_FAILED 1");
 }
 
+/* With the monitor running nothing would start the daemon again, so it starts over instead of exiting. */
+static void t_stop_error_while_monitoring(void)
+{
+    g_slay_ret = -1;
+    g_lte_monitor_running = 1;
+    CHECK_INT("exited", guarded(ims_service_stop), 0);
+    EXPECT_EVENTS("slay ims_rrm 15000", "log [BBE] ERROR: IMS_STOP_FAILED, starting over", "restart requested");
+}
+
 static void t_provider_ok(void)
 {
     snprintf(g_init_path, sizeof(g_init_path), "/some/init");
@@ -564,6 +573,7 @@ int main(void)
     RUN(t_stop_slayed);
     RUN(t_stop_slayed_several);
     RUN(t_stop_error);
+    RUN(t_stop_error_while_monitoring);
     RUN(t_provider_ok);
     RUN(t_provider_fails);
     RUN(t_provider_fails_negative);

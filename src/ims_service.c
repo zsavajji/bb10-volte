@@ -3,6 +3,7 @@
 #include "ims_routes.h"
 #include "ims_patch.h"
 #include "platform_paths.h"
+#include "platform_lifecycle.h"
 #include "carrier_ims_config.h"
 #include "sim_identity.h"
 #include "platform_proc.h"
@@ -41,7 +42,16 @@ void ims_service_stop(void)
     int stopped = slay_by_name_graceful("ims_rrm", 15000);
 
     if (stopped < 0)
-        bbe_exit_fail("IMS_STOP_FAILED", 1);
+    {
+        /* Only reading /proc or malloc can fail here. During the start that ends the enable, as any failed
+           step does. Once the monitor runs nothing would start the daemon again, so it starts over in a
+           fresh process, whose own stop decides. */
+        if (!g_lte_monitor_running)
+            bbe_exit_fail("IMS_STOP_FAILED", 1);
+        log_msg("[BBE] ERROR: IMS_STOP_FAILED, starting over");
+        lifecycle_request_restart();
+        return;
+    }
     if (stopped > 0)
         sleep(2);
 }

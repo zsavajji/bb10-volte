@@ -164,8 +164,9 @@ int ims_registration_reconnect(void)
         log_msg("[BBE] RECONNECT_ATTEMPT:%d", attempt);
 
         ims_service_stop();
-        /* A stop that arrives while ims_rrm is stopping must not start an ims_rrm that the next daemon has to kill. */
-        if (g_stop_requested)
+        /* A stop that arrives while ims_rrm is stopping must not start an ims_rrm that the next daemon has to
+           kill. Nor must a restart: it may be ims_service_stop() saying the old one could not be stopped. */
+        if (g_stop_requested || g_restart_requested)
             return 0;
         ims_service_allow_provisioning();
         ims_service_start();
@@ -214,6 +215,8 @@ static void wifi_calling_restart(const char *why)
 {
     log_msg("[BBE] WIFI_CALLING_RESTART: %s", why);
     ims_service_stop();
+    if (g_restart_requested)
+        return; /* the stop failed, or the app asked: the start that follows does all of this */
     ims_service_start();
     ims_registration_configure_epdg();
 }

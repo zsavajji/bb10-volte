@@ -661,6 +661,13 @@ void bbe_exit_fail(const char *err_msg, int code)
     longjmp(g_exit_jmp, 1);
 }
 
+/* platform_lifecycle.c: whether the monitor runs, and the restart in place. */
+volatile int g_lte_monitor_running;
+void lifecycle_request_restart(void)
+{
+    ev("restart requested");
+}
+
 /* Runs fn; 1 if it ended in bbe_exit_fail(). */
 static int guarded(void (*fn)(void))
 {

@@ -5,117 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <dirent.h>
 
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <libxml/xpath.h>
-
-typedef struct
-{
-    const char *target_mcc;
-    int target_mnc_num;
-
-    int current_carrier_id;
-    char current_mcc[8];
-    char current_mnc[8];
-    char current_text[128];
-
-    int in_row;
-    int matched_carrier_id;
-} carrier_parse_ctx_t;
-
-static void sax_start_element_cb(void *ctx, const xmlChar *name, const xmlChar **attrs)
-{
-    carrier_parse_ctx_t *pctx = (carrier_parse_ctx_t *)ctx;
-    (void)attrs;
-
-    if (pctx->matched_carrier_id > 0)
-        return;
-
-    if (xmlStrcmp(name, (const xmlChar *)"row") == 0)
-    {
-        pctx->in_row = 1;
-        pctx->current_carrier_id = -1;
-        pctx->current_mcc[0] = '\0';
-        pctx->current_mnc[0] = '\0';
-    }
-    pctx->current_text[0] = '\0';
-}
-
-static void sax_characters_cb(void *ctx, const xmlChar *ch, int len)
-{
-    carrier_parse_ctx_t *pctx = (carrier_parse_ctx_t *)ctx;
-    if (!pctx->in_row || pctx->matched_carrier_id > 0)
-        return;
-
-    size_t cur_len = strlen(pctx->current_text);
-    if (cur_len + (size_t)len < sizeof(pctx->current_text))
-    {
-        strncat(pctx->current_text, (const char *)ch, (size_t)len);
-    }
-}
-
-static void sax_end_element_cb(void *ctx, const xmlChar *name)
-{
-    carrier_parse_ctx_t *pctx = (carrier_parse_ctx_t *)ctx;
-    if (!pctx->in_row || pctx->matched_carrier_id > 0)
-        return;
-
-    if (xmlStrcmp(name, (const xmlChar *)"carrier_id") == 0)
-    {
-        pctx->current_carrier_id = atoi(pctx->current_text);
-    }
-    else if (xmlStrcmp(name, (const xmlChar *)"mcc") == 0)
-    {
-        snprintf(pctx->current_mcc, sizeof(pctx->current_mcc), "%s", pctx->current_text);
-    }
-    else if (xmlStrcmp(name, (const xmlChar *)"mnc") == 0)
-    {
-        snprintf(pctx->current_mnc, sizeof(pctx->current_mnc), "%s", pctx->current_text);
-    }
-    else if (xmlStrcmp(name, (const xmlChar *)"row") == 0)
-    {
-        pctx->in_row = 0;
-
-        if (pctx->current_carrier_id > 0 &&
-            strcmp(pctx->current_mcc, pctx->target_mcc) == 0)
-        {
-            if (atoi(pctx->current_mnc) == pctx->target_mnc_num)
-            {
-                pctx->matched_carrier_id = pctx->current_carrier_id;
-            }
-        }
-    }
-}
-
-int carrier_plain_id_from(const char *ids_path, const char *mcc, const char *mnc)
-{
-    if (!ids_path || !mcc || !mnc || mcc[0] == '\0' || mnc[0] == '\0')
-        return -1;
-
-    carrier_parse_ctx_t ctx;
-    memset(&ctx, 0, sizeof(ctx));
-    ctx.target_mcc = mcc;
-    ctx.target_mnc_num = atoi(mnc);
-    ctx.current_carrier_id = -1;
-    ctx.matched_carrier_id = -1;
-
-    xmlSAXHandler sax_handler;
-    memset(&sax_handler, 0, sizeof(sax_handler));
-    sax_handler.startElement = sax_start_element_cb;
-    sax_handler.endElement = sax_end_element_cb;
-    sax_handler.characters = sax_characters_cb;
-
-    xmlInitParser();
-
-    if (xmlSAXUserParseFile(&sax_handler, &ctx, ids_path) < 0)
-    {
-        return -1;
-    }
-
-    return ctx.matched_carrier_id;
-}
 
 int carrier_home_domain(const char *data_dir, int carrier_id, char *out, size_t max_len)
 {
@@ -238,36 +131,6 @@ int carrier_ims_config_allow_provisioning(const char *xml_path)
     xmlFreeDoc(doc);
 
     return status;
-}
-int carrier_find_profile(const char *data_dir, int carrier_id, char *out_path, size_t max_len)
-{
-    if (!data_dir || !out_path || max_len == 0)
-        return -1;
-
-    if (carrier_id > 0)
-    {
-        snprintf(out_path, max_len, "%s/carrier-%d-volte.xml", data_dir, carrier_id);
-        if (access(out_path, F_OK) == 0)
-            return 0;
-    }
-
-    DIR *dir = opendir(data_dir);
-    if (!dir)
-        return -1;
-
-    struct dirent *ent;
-    int found = -1;
-    while ((ent = readdir(dir)) != NULL)
-    {
-        if (strncmp(ent->d_name, "carrier-", 8) == 0 && strstr(ent->d_name, ".xml"))
-        {
-            snprintf(out_path, max_len, "%s/%s", data_dir, ent->d_name);
-            found = 0;
-            break;
-        }
-    }
-    closedir(dir);
-    return found;
 }
 
 int carrier_load_ir92(const char *data_dir, int carrier_id, const char *default_cfg,

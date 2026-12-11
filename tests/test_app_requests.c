@@ -14,7 +14,7 @@
     "ims_registration_reconnect\n"                    \
     "status[idle] <Saved; VoLTE restarted>\n"
 #define TURN_OFF_TRACE                                                                        \
-    "write_file(/data/dial-auto,42 forced\\n)\n"                                              \
+    "write_file_replace(/data/dial-auto,42 forced\\n)\n"                                              \
     "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G\n"               \
     "ims_service_stop\n"                                                                              \
     "status[idle] <VoLTE is off; calls use 3G or 2G>\n"
@@ -502,7 +502,7 @@ static void restart_normal(void)
     boot();
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n" APPLY_TAIL("IMS restarted"));
     CHECK_FILE("/data/dial-modes", "42 tel\n");
@@ -519,7 +519,7 @@ static void restart_keeps_stored_mode_and_selection(void)
     boot();
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" APPLY_TAIL("IMS restarted"));
     CHECK_FILE("/data/dial-auto", "42 manual\n");
@@ -532,7 +532,7 @@ static void restart_reconnect_fails(void)
     g_reconnect_ok = 0;
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
@@ -548,7 +548,7 @@ static void restart_push_fails(void)
     g_push_rc = 1;
     do_request("action=restart");
     CHECK_TRACE("log [BBE] RESTART_IMS: requested from the settings app\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n"
                 "status[error] <Could not load the new config (dca failed)>\n");
@@ -616,8 +616,8 @@ static void mode_tel(void)
 {
     mode_env();
     do_request("mode=tel");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n" APPLY_TAIL("Applied"));
     CHECK_STR(dial_format_name(dial_state_format()), "tel");
@@ -634,8 +634,8 @@ static void mode_sip_imsi(void)
 {
     mode_env();
     do_request("mode=sip-imsi");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" APPLY_TAIL("Applied"));
     CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
@@ -647,8 +647,8 @@ static void mode_sip_learned(void)
 {
     mode_env();
     do_request("mode=sip-learned");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 sip-learned\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-learned\\n)\n"
                 "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
                 "ims_dca_push\n" APPLY_TAIL("Applied"));
     CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
@@ -694,8 +694,8 @@ static void mode_push_fails(void)
     mode_env();
     g_push_rc = 1;
     do_request("mode=sip-imsi");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n"
                 "status[error] <Could not load the new config (dca failed)>\n");
@@ -709,8 +709,8 @@ static void mode_reconnect_fails(void)
     mode_env();
     g_reconnect_ok = 0;
     do_request("mode=sip-imsi");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
@@ -725,8 +725,8 @@ static void mode_reconnect_fails_and_voice_turned_off_meanwhile(void)
     g_reconnect_ok = 0;
     g_reconnect_hook = hook_mode_off;
     do_request("mode=tel");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
@@ -742,8 +742,8 @@ static void mode_reconnect_ok_but_voice_turned_off_meanwhile(void)
     mode_env();
     g_reconnect_hook = hook_mode_off;
     do_request("mode=tel");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
@@ -756,8 +756,8 @@ static void mode_beats_knob_and_debug(void)
 {
     mode_env();
     do_request("mode=tel\nknob=data-reattach:1\ndebug=1");
-    CHECK_TRACE("write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n" APPLY_TAIL("Applied"));
 }
@@ -833,7 +833,7 @@ static void mode_auto_when_on(void)
     fs_put("/data/dial-auto", "42 manual\n");
     boot();
     do_request("mode=auto");
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "status[idle] <Automatic selection on>\n");
     CHECK_STR(dial_selection_name(dial_state_selection()), "auto");
     CHECK_ST("selection", "auto");
@@ -866,7 +866,7 @@ static void mode_auto_when_off_by_user(void)
     boot();
     CHECK(dial_state_voice_off());
     do_request("mode=auto");
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
                 "ims_registration_reset_radio_budget\n"
                 "ims_registration_reconnect\n"
@@ -882,7 +882,7 @@ static void mode_auto_when_off_by_network(void)
     boot();
     CHECK(dial_state_voice_off());
     do_request("mode=auto");
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
                 "ims_registration_reset_radio_budget\n"
                 "ims_registration_reconnect\n"
@@ -897,7 +897,7 @@ static void mode_auto_when_off_reconnect_fails(void)
     boot();
     g_reconnect_ok = 0;
     do_request("mode=auto");
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
                 "ims_registration_reset_radio_budget\n"
                 "ims_registration_reconnect\n"
@@ -913,7 +913,7 @@ static void mode_auto_when_off_reconnect_fails_and_turned_off_again(void)
     g_reconnect_ok = 0;
     g_reconnect_hook = hook_mode_off;
     do_request("mode=auto");
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
                 "ims_registration_reset_radio_budget\n"
                 "ims_registration_reconnect\n" TURN_OFF_TRACE);
@@ -927,7 +927,7 @@ static void mode_auto_when_off_reconnect_ok_and_turned_off_again(void)
     boot();
     g_reconnect_hook = hook_mode_off;
     do_request("mode=auto");
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "status[applying] <Turning VoLTE back on...>\n"
                 "ims_registration_reset_radio_budget\n"
                 "ims_registration_reconnect\n" TURN_OFF_TRACE);
@@ -941,7 +941,7 @@ static void mode_auto_allowed_during_call(void)
     boot();
     set_call(1);
     do_request("mode=auto");
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "status[idle] <Automatic selection on>\n");
 }
 

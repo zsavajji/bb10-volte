@@ -77,7 +77,8 @@ static int write_kv(const char *path, int id, const char *value)
     if (n < 0 || (size_t)n >= sizeof(out) - used)
         return -1;
     used += (size_t)n;
-    return write_file(path, out, 0644);
+    /* Replaced whole: the file holds every carrier's line, and a write cut short would lose them all. */
+    return write_file_replace(path, out, 0644);
 }
 
 /* dial-auto holds "<carrier_id> <token>": manual | forced (VoLTE turned off by the user) | ok (confirmed) |

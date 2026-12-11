@@ -299,7 +299,7 @@ static void imsi_domain_is_the_sip_imsi_comparison(void)
     app_requests_phone_changed();
     app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 ok\\n)\n"
+                "write_file_replace(/data/dial-auto,42 ok\\n)\n"
                 "status[idle] <>\n");
     CHECK_ST("auto_note", "Calls connect with sip-imsi");
 }
@@ -315,7 +315,7 @@ static void learned_domain_found_at_init(void)
     env_default();
     g_slog = LEARNED_LINE;
     app_requests_init();
-    CHECK_TRACE("write_file(/data/learned-domains,42 ims.telekom.de\\n)\n" INIT_TRACE);
+    CHECK_TRACE("write_file_replace(/data/learned-domains,42 ims.telekom.de\\n)\n" INIT_TRACE);
     CHECK_FILE("/data/learned-domains", "42 ims.telekom.de\n");
     CHECK_ST("learned_domain", "ims.telekom.de");
     CHECK_STR(dial_format_name(dial_state_format()), "tel"); /* the format is not changed by learning */
@@ -350,7 +350,7 @@ static void learned_domain_replaces_the_stored_one_and_keeps_other_lines(void)
     fs_put("/data/learned-domains", "7 x.example\n42 old.example\n9 y.example\n");
     g_slog = LEARNED_LINE;
     app_requests_init();
-    CHECK_TRACE("write_file(/data/learned-domains,7 x.example\\n9 y.example\\n42 ims.telekom.de\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/learned-domains,7 x.example\\n9 y.example\\n42 ims.telekom.de\\n)\n"
                 INIT_TRACE);
 }
 
@@ -370,7 +370,7 @@ static void learned_domain_found_on_a_request(void)
     boot();
     g_slog = LEARNED_LINE;
     do_request("");
-    CHECK_TRACE("write_file(/data/learned-domains,42 ims.telekom.de\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/learned-domains,42 ims.telekom.de\\n)\n"
                 "status[idle] <>\n");
     CHECK_ST("learned_domain", "ims.telekom.de");
     /* A second look finds the same domain: nothing more is written. */
@@ -388,9 +388,9 @@ static void learned_domain_makes_sip_learned_selectable(void)
     g_slog = LEARNED_LINE;
     trace_clear();
     do_request("mode=sip-learned");
-    CHECK_TRACE("write_file(/data/learned-domains,42 ims.telekom.de\\n)\n"
-                "write_file(/data/dial-auto,42 manual\\n)\n"
-                "write_file(/data/dial-modes,42 sip-learned\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/learned-domains,42 ims.telekom.de\\n)\n"
+                "write_file_replace(/data/dial-auto,42 manual\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-learned\\n)\n"
                 "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
                 "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
@@ -523,10 +523,10 @@ static void token_failed_letters_truncate_to_three(void)
     setup("auto-xyti", NULL, NULL);
     call_ends('t', 1, 503); /* tel is in the list already */
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-xyt\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-xyt\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
 }
@@ -605,7 +605,7 @@ static void sim_off_without_hash_records_it(void)
     g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 off\n");
     app_requests_init();
-    CHECK_TRACE("write_file(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
     CHECK(dial_state_voice_off());
     CHECK_ST("auto_state", "off");
     CHECK_ST("auto_note", "");
@@ -617,7 +617,7 @@ static void sim_done_token_records_the_hash_too(void)
     g_sim.id = 0x1234;
     fs_put("/data/dial-auto", "42 done\n");
     app_requests_init();
-    CHECK_TRACE("write_file(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 off-00001234\\n)\n" INIT_TRACE);
     CHECK(dial_state_voice_off());
 }
 
@@ -627,7 +627,7 @@ static void sim_changed_turns_voice_back_on(void)
     g_sim.id = 0x5678;
     fs_put("/data/dial-auto", "42 off-00001234\n");
     app_requests_init();
-    CHECK_TRACE("write_file(/data/dial-auto,42 auto\\n)\n"
+    CHECK_TRACE("write_file_replace(/data/dial-auto,42 auto\\n)\n"
                 "log [BBE] DIAL_AUTO: new SIM, VoLTE back on\n" INIT_TRACE);
     CHECK(!dial_state_voice_off());
     CHECK_ST("auto_state", "testing");
@@ -726,7 +726,7 @@ static void call_confirms_the_mode(void)
     setup(NULL, NULL, NULL);
     call_ends('t', 1, 1);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 ok\\n)\n"
+                "write_file_replace(/data/dial-auto,42 ok\\n)\n"
                 "status[idle] <>\n");
     CHECK_ST("auto_state", "confirmed");
     CHECK_ST("auto_note", "Calls connect with tel");
@@ -741,7 +741,7 @@ static void call_confirms_sip_imsi(void)
     setup(NULL, "sip-imsi", NULL);
     call_ends('i', 1, 1);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 ok\\n)\n"
+                "write_file_replace(/data/dial-auto,42 ok\\n)\n"
                 "status[idle] <>\n");
     CHECK_ST("auto_note", "Calls connect with sip-imsi");
 }
@@ -751,7 +751,7 @@ static void call_confirms_sip_learned(void)
     setup(NULL, "sip-learned", "ims.telekom.de");
     call_ends('l', 1, 1);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 ok\\n)\n"
+                "write_file_replace(/data/dial-auto,42 ok\\n)\n"
                 "status[idle] <>\n");
     CHECK_ST("auto_note", "Calls connect with sip-learned");
 }
@@ -781,10 +781,10 @@ static void refused_call_moves_tel_to_sip_imsi(void)
     setup(NULL, NULL, NULL);
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
     CHECK_ST("auto_note", "Network refused a call with 503 using tel; switched to sip-imsi");
@@ -803,10 +803,10 @@ static void refused_call_moves_tel_to_sip_learned_when_it_differs(void)
     setup(NULL, NULL, "ims.telekom.de");
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-learned\n"
-                "write_file(/data/dial-modes,42 sip-learned\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-learned\\n)\n"
                 "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
     CHECK_STR(dial_format_name(dial_state_format()), "sip-learned");
@@ -819,10 +819,10 @@ static void refused_sip_learned_moves_to_sip_imsi(void)
     setup("auto-t", "sip-learned", "ims.telekom.de");
     call_ends('l', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-tl\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-tl\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using sip-learned; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
     CHECK(g_ims_patch_home_domain == 0);
@@ -833,10 +833,10 @@ static void refused_sip_imsi_first_moves_to_tel(void)
     setup(NULL, "sip-imsi", NULL);
     call_ends('i', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-i\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-i\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using sip-imsi; switched to "
                 "tel\n"
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
 }
@@ -849,8 +849,8 @@ static void learned_format_is_skipped_when_it_is_the_imsi_one(void)
     trace_clear();
     call_ends('i', 2, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+                "write_file_replace(/data/dial-auto,42 off\\n)\n" OFF_LOG
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n"
                 "ims_service_stop\n"
@@ -879,11 +879,11 @@ static void learned_domain_found_in_the_same_log_is_tried(void)
     app_requests_phone_changed();
     app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/learned-domains,42 ims.telekom.de\\n)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/learned-domains,42 ims.telekom.de\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-learned\n"
-                "write_file(/data/dial-modes,42 sip-learned\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-learned\\n)\n"
                 "ims_dca_write(mode=sip-learned,domain=ims.telekom.de)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
 }
@@ -894,10 +894,10 @@ static void switch_push_fails(void)
     g_push_rc = 1;
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n"
                 "status[error] <Could not load the new config (dca failed)>\n");
@@ -910,10 +910,10 @@ static void switch_reconnect_fails(void)
     g_reconnect_ok = 0;
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n"
                 "status[applying] <Restarting IMS...>\n"
@@ -945,8 +945,8 @@ static void every_format_refused_turns_voice_off(void)
     trace_clear();
     call_ends('i', 3, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+                "write_file_replace(/data/dial-auto,42 off\\n)\n" OFF_LOG
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n"
                 "ims_service_stop\n"
@@ -983,8 +983,8 @@ static void every_format_refused_restores_the_first_format_tried(void)
     trace_clear();
     call_ends('l', 3, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-auto,42 off\\n)\n" OFF_LOG
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n"
                 "ims_service_stop\n"
@@ -1000,7 +1000,7 @@ static void every_format_refused_when_already_on_the_first_format(void)
     setup("auto-ti", NULL, NULL);
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
+                "write_file_replace(/data/dial-auto,42 off\\n)\n" OFF_LOG
                 "ims_service_stop\n"
                 "status[idle] <>\n");
     CHECK(dial_state_voice_off());
@@ -1015,8 +1015,8 @@ static void every_format_refused_dca_fails(void)
     trace_clear();
     call_ends('i', 3, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 off\\n)\n" OFF_LOG
-                "write_file(/data/dial-modes,42 tel\\n)\n"
+                "write_file_replace(/data/dial-auto,42 off\\n)\n" OFF_LOG
+                "write_file_replace(/data/dial-modes,42 tel\\n)\n"
                 "ims_dca_write(mode=tel,domain=)\n"
                 "ims_dca_push\n"
                 "log [BBE] DCA_FAILED: VoLTE off\n"
@@ -1116,10 +1116,10 @@ static void call_still_in_progress_is_ignored_until_it_ends(void)
     /* The same call, now over: it counts. */
     call_ends('t', 1, 503);
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
 }
@@ -1219,10 +1219,10 @@ static void no_call_check_while_the_call_is_active(void)
     set_call(0);
     app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" SWITCH_TAIL);
 }
@@ -1313,10 +1313,10 @@ static void request_in_the_same_poll_runs_after_the_check(void)
     put_request("");
     app_requests_poll();
     CHECK_TRACE("sleep(1)\n"
-                "write_file(/data/dial-auto,42 auto-t\\n)\n"
+                "write_file_replace(/data/dial-auto,42 auto-t\\n)\n"
                 "log [BBE] DIAL_AUTO: Network refused a call with 503 using tel; switched to "
                 "sip-imsi\n"
-                "write_file(/data/dial-modes,42 sip-imsi\\n)\n"
+                "write_file_replace(/data/dial-modes,42 sip-imsi\\n)\n"
                 "ims_dca_write(mode=sip-imsi,domain=)\n"
                 "ims_dca_push\n" SWITCH_TAIL
                 "status[idle] <>\n");

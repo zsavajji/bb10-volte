@@ -429,6 +429,11 @@ static int g_status_writes;
 int write_file_replace(const char *path, const char *content, mode_t mode)
 {
     (void)mode;
+    if (g_write_fail && strstr(path, g_write_fail))
+    {
+        tr_file("write_file_replace FAILED", path, content);
+        return -1;
+    }
     fs_put(path, content);
     if (strcmp(path, T_STATUS) == 0)
     {

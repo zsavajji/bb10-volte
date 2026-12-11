@@ -142,6 +142,9 @@ int daemon_startup_run(int force_refresh)
     daemon_ready_wait();
     LOG_VERBOSE("Ready check passed successfully");
 
+    /* LTE is up, so the ePDG gateways can be looked up: this decides Wi-Fi calling for the whole run. */
+    wifi_calling_decide(true);
+
     carrier_publish_refresh_list(0);
 
     ims_service_enable_crypto_provider();

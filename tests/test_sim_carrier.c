@@ -49,6 +49,12 @@ void carrier_publish_fix_before_lte(void)
 {
 }
 
+bool wifi_calling_decide(bool lookup)
+{
+    (void)lookup;
+    return false;
+}
+
 static const char *g_slog_last = "";
 
 int run_cmd_capture(const char *cmd, char *out, size_t max_len)

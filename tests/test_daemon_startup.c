@@ -165,7 +165,7 @@ volatile int g_lte_monitor_running; /* unused: daemon_monitor.h only declares it
 static int g_connected, g_incoming[3] = {0, 0, 0}, g_voice_off, g_daemon_pid;
 static dial_selection_t g_selection = DIAL_SELECT_AUTO;
 static int g_wc[2] = {1, 1}, g_wc_n;
-static int g_push_ret, g_axml_ret = 1, g_refresh_ret, g_run_ret, g_wfc_written;
+static int g_push_ret, g_axml_ret = 1, g_refresh_ret, g_run_ret, g_wifi_decided;
 static int g_start_ims_n; /* ims_status_incoming_ready() answers g_incoming[ims_service_start calls so far] */
 static int g_self_test_ret, g_voice_self_test_ret, g_berry_check_ret;
 static void (*g_ready_hook)(void);
@@ -267,13 +267,15 @@ int carrier_publish_refresh_list(int force)
 }
 void carrier_publish_link_list(void) { ev("carrier_publish_link_list"); }
 void daemon_ready_wait(void) { ev("daemon_ready_wait"); }
+bool wifi_calling_decide(bool lookup)
+{
+    ev("wifi_calling_decide %d", lookup);
+    g_wifi_calling = g_wifi_decided;
+    return g_wifi_calling;
+}
 void ims_service_enable_crypto_provider(void) { ev("ims_service_enable_crypto_provider"); }
 void app_requests_init(void) { ev("app_requests_init"); }
-void ims_dca_write(void)
-{
-    ev("ims_dca_write");
-    g_wifi_calling = g_wfc_written;
-}
+void ims_dca_write(void) { ev("ims_dca_write"); }
 int ims_dca_push(void)
 {
     ev("ims_dca_push");
@@ -353,8 +355,8 @@ static int go(const char *a0, ...)
 #define OPEN_FD "init_slog2_logging bb10_volte"
 #define PRE OPEN_FD, "init_addon_paths", "setenv LD_LIBRARY_PATH=" LDP " overwrite=1", "mkdir /var/tmp/bb10-volte 0755"
 /* An enable run up to settings init, appid 1 */
-#define EN_PRE PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init"
-#define EN_PRE_N 10 /* events in EN_PRE */
+#define EN_PRE PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init"
+#define EN_PRE_N 11 /* events in EN_PRE */
 #define APPEND "append /pps/services/escreens/config voice_domain_preference_EUTRAN_override::5\\n"
 #define APPLYING "log [BBE] APPLYING", "ims_dca_write", "ims_service_allow_provisioning", "ims_dca_push"
 #define MONITOR_END "daemon_monitor_start", "daemon_monitor_run_until_stopped 1", "return 0"
@@ -750,7 +752,7 @@ static void t_voice_off_with_wifi_calling_skips_wifi_steps(void)
 {
     g_voice_off = 1;
     g_selection = DIAL_SELECT_OFF;
-    g_wfc_written = 1;
+    g_wifi_decided = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
                   "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
@@ -796,13 +798,15 @@ static void t_already_connected_xml_result_ignored(void)
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, ALREADY);
 }
-static void t_already_connected_wifi_calling_untouched(void)
+/* No DCA write on this path: g_wifi_calling is still decided, so the monitor and the profile see it. */
+static void t_already_connected_wifi_calling_decided(void)
 {
     g_connected = 1;
     g_incoming[0] = 1;
-    g_wifi_calling = 1; /* left from an earlier pass: not consulted here */
+    g_wifi_decided = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, ALREADY);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
 }
 
 #define NORMAL_OK_TAIL                                                                                      \
@@ -908,10 +912,10 @@ static void t_normal_never_connects(void)
                   "daemon_monitor_exit_if_stopped", "log [BBE] NOT_CONNECTED: monitor will retry", MONITOR_END);
 }
 
-/* Normal path, Wi-Fi calling on: written by ims_dca_write() */
+/* Normal path, Wi-Fi calling on: decided by wifi_calling_decide() */
 static void t_wifi_calling_on(void)
 {
-    g_wfc_written = 1;
+    g_wifi_decided = 1;
     g_incoming[0] = 0;
     g_incoming[1] = g_incoming[2] = 1;
     go("ims_manager", "-a", "enable", END);
@@ -920,7 +924,7 @@ static void t_wifi_calling_on(void)
 }
 static void t_wifi_calling_on_retry(void)
 {
-    g_wfc_written = 1;
+    g_wifi_decided = 1;
     g_xml_exists = 1;
     g_incoming[0] = g_incoming[1] = g_incoming[2] = 0;
     go("ims_manager", "-a", "enable", END);
@@ -931,7 +935,7 @@ static void t_wifi_calling_on_retry(void)
 }
 static void t_wifi_calling_on_xml_not_found(void)
 {
-    g_wfc_written = 1;
+    g_wifi_decided = 1;
     g_axml_ret = 0;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, APPLYING, "wifi_epdg_vpn_natt_fix", "wifi_alias_repair", "wifi_alias_add_fib", "ims_service_stop", "ims_service_start", "sleep 3", "carrier_publish_reload",
@@ -940,12 +944,44 @@ static void t_wifi_calling_on_xml_not_found(void)
 }
 static void t_wifi_calling_stale_flag_is_rewritten(void)
 {
-    /* g_wifi_calling is what ims_dca_write() left, even if it was 1 before */
+    /* g_wifi_calling is what wifi_calling_decide() set, even if it was 1 before */
     g_wifi_calling = 1;
-    g_wfc_written = 0;
+    g_wifi_decided = 0;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, APPLYING, "carrier_publish_apply", APPEND, "ims_service_stop", "ims_service_start", "daemon_indicator_start", "ims_registration_wait",
                   "daemon_monitor_exit_if_stopped", "log [BBE] CONNECTED", "log [BBE] INCOMING_NOT_READY", MONITOR_END);
+}
+
+/* On every start path Wi-Fi calling is decided once, with a lookup, right after the ready wait (LTE is up),
+   before the settings app is answered and before the DCA write or the profile read it.
+   g_case: 0 VoLTE off, 1 already connected, 2 start and register. */
+static int ev_at(const char *line)
+{
+    for (int i = 0; i < g_nev; i++)
+        if (strcmp(g_ev[i], line) == 0)
+            return i;
+    return g_nev; /* absent: after everything */
+}
+static void t_wifi_decided_after_ready_wait(void)
+{
+    g_wifi_decided = 1;
+    if (g_case == 0)
+        g_voice_off = 1;
+    else if (g_case == 1)
+        g_connected = g_incoming[0] = 1;
+    go("ims_manager", "-a", "enable", END);
+    int decisions = 0;
+    for (int i = 0; i < g_nev; i++)
+        decisions += strncmp(g_ev[i], "wifi_calling_decide", 19) == 0;
+    int at = ev_at("wifi_calling_decide 1");
+    CHECK_INT("decided once", decisions, 1);
+    CHECK_INT("right after the ready wait", at, ev_at("daemon_ready_wait") + 1);
+    CHECK_INT("before the settings app", at < ev_at("app_requests_init"), 1);
+    CHECK_INT("before the DCA write", at < ev_at("ims_dca_write"), 1);
+    CHECK_INT("before the profile", at < ev_at("carrier_publish_apply") && at < ev_at("carrier_publish_reload"), 1);
+    static const char *const path_marker[] = {"daemon_monitor_run_until_stopped 0", "log [BBE] ALREADY_CONNECTED",
+                                              "log [BBE] APPLYING"};
+    CHECK_INT("path taken", ev_at(path_marker[g_case]) < g_nev, 1);
 }
 
 static void t_push_fails_on_normal_path(void)
@@ -999,7 +1035,7 @@ static void t_appid_boot(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
+    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
                   "app_requests_init", ALREADY);
 }
 static void t_appid_own_pid(void)
@@ -1033,7 +1069,7 @@ static void t_appid_other_spawn_fails(void)
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "spawnattr_setxflags NEWAPP|SETSID|NOZOMBIE",
                   "spawn ims_manager [ims_manager][-a][enable] env=inherit", "spawnattr_destroy",
-                  "log [BBE] NEWAPP_FAILED: No such file or directory", "carrier_publish_link_list", "daemon_ready_wait",
+                  "log [BBE] NEWAPP_FAILED: No such file or directory", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1",
                   "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_other_setxflags_fails(void)
@@ -1044,7 +1080,7 @@ static void t_appid_other_setxflags_fails(void)
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "spawnattr_setxflags NEWAPP|SETSID|NOZOMBIE", "spawnattr_destroy",
-                  "log [BBE] NEWAPP_FAILED: Invalid argument", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0",
+                  "log [BBE] NEWAPP_FAILED: Invalid argument", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0",
                   "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_other_attr_init_fails(void)
@@ -1054,7 +1090,7 @@ static void t_appid_other_attr_init_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0",
+    EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0",
                   "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_proc_open_fails(void)
@@ -1064,7 +1100,7 @@ static void t_appid_proc_open_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init",
+    EXPECT_EVENTS(PRE, "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init",
                   ALREADY);
 }
 static void t_appid_devctl_fails(void)
@@ -1074,7 +1110,7 @@ static void t_appid_devctl_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
+    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
                   "app_requests_init", ALREADY);
 }
 static void t_appid_not_checked_for_check_probe_provision(void)
@@ -1142,7 +1178,7 @@ int main(void)
     RUN(t_already_connected_positional_dash_r_ignored);
     RUN(t_already_connected_positional_other_word);
     RUN(t_already_connected_xml_result_ignored);
-    RUN(t_already_connected_wifi_calling_untouched);
+    RUN(t_already_connected_wifi_calling_decided);
     RUN(t_already_connected_with_refresh_short);
     RUN(t_already_connected_with_refresh_long);
     RUN(t_already_connected_with_refresh_positional);
@@ -1159,6 +1195,8 @@ int main(void)
     RUN(t_wifi_calling_on_retry);
     RUN(t_wifi_calling_on_xml_not_found);
     RUN(t_wifi_calling_stale_flag_is_rewritten);
+    for (g_case = 0; g_case < 3; g_case++)
+        RUN(t_wifi_decided_after_ready_wait);
     RUN(t_push_fails_on_normal_path);
     RUN(t_apply_carrier_xml_zero);
     RUN(t_apply_carrier_xml_zero_other_carrier);

@@ -180,6 +180,13 @@ void daemon_monitor_exit_if_stopped(void) { ev("daemon_monitor_exit_if_stopped")
 void app_requests_init(void) { ev("app_requests_init"); }
 void app_requests_poll_busy(void) { ev("app_requests_poll_busy"); }
 void carrier_publish_fix_before_lte(void) { ev("carrier_publish_fix_before_lte"); }
+static char g_decided_for[16]; /* the SIM network wifi_calling_decide() saw */
+bool wifi_calling_decide(bool lookup)
+{
+    ev("wifi_calling_decide %d", lookup);
+    snprintf(g_decided_for, sizeof(g_decided_for), "%s/%s", g_sim.mcc, g_sim.mnc);
+    return false;
+}
 
 /* Fake PPS objects, one text per path (NULL: unreadable). */
 static const char *g_radio, *g_uicc, *g_data, *g_phone, *g_ims, *g_ir92;
@@ -769,7 +776,7 @@ static void t_wait_ready_at_once(void)
 {
     world();
     daemon_ready_wait();
-    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "carrier_publish_fix_before_lte");
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
 }
 
 static void t_wait_failures_logged_on_change(void)
@@ -786,7 +793,7 @@ static void t_wait_failures_logged_on_change(void)
         "app_requests_poll_busy", ES3,                               /* init only once, poll every pass */
         "log [BBE] NOT_READY: SIM_NOT_READY", ES3,                     /* no poll for the other failures */
         "log [BBE] NOT_READY: DATA_OFF", "app_requests_poll_busy", ES3, /* logged again, no second init */
-        "daemon_monitor_exit_if_stopped", "sleep 5", "carrier_publish_fix_before_lte");
+        "daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
 }
 
 static void t_wait_busy_until(void)
@@ -796,7 +803,7 @@ static void t_wait_busy_until(void)
     g_busy_until = 14;
     daemon_ready_wait();
     EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", ES3, ES3, ES3,
-                  "log [BBE] CARRIER_MGR_DONE: waited 9s", "carrier_publish_fix_before_lte");
+                  "log [BBE] CARRIER_MGR_DONE: waited 9s", "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
 }
 
 #define X5 ES3, ES3, ES3, ES3, ES3
@@ -810,7 +817,7 @@ static void t_wait_busy_timeout(void)
     g_busy_until = 1000000;
     daemon_ready_wait();
     EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", X60,
-                  "log [BBE] CARRIER_MGR_WAIT_TIMEOUT", "carrier_publish_fix_before_lte");
+                  "log [BBE] CARRIER_MGR_WAIT_TIMEOUT", "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
     CHECK_INT("clock", g_now, 5 + 180);
 }
 
@@ -821,7 +828,7 @@ static void t_wait_busy_ends_at_limit(void)
     g_busy_until = 5 + 180;
     daemon_ready_wait();
     EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", X60,
-                  "log [BBE] CARRIER_MGR_DONE: waited 180s", "carrier_publish_fix_before_lte");
+                  "log [BBE] CARRIER_MGR_DONE: waited 180s", "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
 }
 
 static void order_world(int n)
@@ -843,7 +850,7 @@ static void t_wait_whole_order(void)
     daemon_ready_wait();
     EXPECT_EVENTS("log [BBE] NOT_READY: DATA_OFF", "app_requests_init", "app_requests_poll_busy", ES3,
                   "daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", ES3,
-                  "log [BBE] CARRIER_MGR_DONE: waited 3s", "carrier_publish_fix_before_lte",
+                  "log [BBE] CARRIER_MGR_DONE: waited 3s", "wifi_calling_decide 0", "carrier_publish_fix_before_lte",
                   "verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
                   ES3, ES3, "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
 }
@@ -855,7 +862,7 @@ static void t_wait_data_knob(void)
     g_data = DATA_OFF_TXT;
     g_flag = FLAG_PATH;
     daemon_ready_wait();
-    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "carrier_publish_fix_before_lte");
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
 }
 
 static void t_wait_carrier_filled(void)
@@ -867,6 +874,7 @@ static void t_wait_carrier_filled(void)
     CHECK_STR("mnc", g_sim.mnc, "30");
     CHECK_STR("gid1", g_sim.gid1, "eeff");
     CHECK_INT("sim id", g_sim.id, sim_identity_hash(UICC_OK));
+    CHECK_STR("Wi-Fi calling decided for the new SIM", g_decided_for, "234/30");
 }
 
 /* ====================================================================================== */

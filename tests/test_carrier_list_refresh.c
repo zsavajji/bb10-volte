@@ -1,6 +1,6 @@
 /* Characterization test for the carrier list code of src/carrier_publish.c that test_carrier_reload.c
  * leaves uncovered: carrier_publish_refresh_list(), carrier_publish_link_list(), carrier_publish_list_present(),
- * the per-carrier switch lookups and carrier_publish_fix_before_lte().
+ * the per-carrier switch lookups, carrier_publish_fix_before_lte() and the ePDG block of carrier_publish_apply().
  *
  * It pins today's behaviour so the file can be split without changing it: what is downloaded and
  * when, the links made and removed, the files written, the PPS text appended, the arguments handed
@@ -223,19 +223,24 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
 
 int carrier_profile_set_epdg(const char *path, int on, const char *const ips[], int n_ips)
 {
-    (void)path;
-    (void)on;
-    (void)ips;
-    (void)n_ips;
+    char line[200];
+    int off = snprintf(line, sizeof(line), "epdg %s %d", path, on);
+    for (int i = 0; i < n_ips; i++)
+        off += snprintf(line + off, sizeof(line) - off, " %s", ips[i]);
+    ev("%s", line);
     return 0;
 }
+
+int g_wifi_calling;
+static int g_epdg_gw; /* gateways in the cache */
 
 int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_GW_MAX])
 {
     (void)mcc;
     (void)mnc;
-    (void)ips;
-    return 0;
+    for (int i = 0; i < g_epdg_gw && i < EPDG_GW_MAX; i++)
+        snprintf(ips[i], sizeof(epdg_ip_t), "192.0.2.%d", i + 1);
+    return g_epdg_gw;
 }
 
 int carrier_list_save_stock(const char *src, const char *dst)
@@ -674,7 +679,7 @@ static void t_fix_lte_down_default_xml(void)
     add_exist(DEFAULT_XML);
     g_lte_up = 0;
     carrier_publish_fix_before_lte();
-    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0", E_PUBLISH_DEFAULT);
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0", "epdg " DEFAULT_XML " 0", E_PUBLISH_DEFAULT);
 }
 
 static void t_fix_lte_down_nothing_to_apply(void)
@@ -692,7 +697,8 @@ static void t_fix_lte_down_hand_written_xml(void)
     g_lte_up = 0;
     carrier_publish_fix_before_lte();
     /* The carrier manager object has no home carrier to publish, so the override stays as the way out. */
-    EXPECT_EVENTS("data_gate /data/carrier-70-volte.xml 0", "chmod /data/carrier-70-volte.xml 644",
+    EXPECT_EVENTS("data_gate /data/carrier-70-volte.xml 0", "epdg /data/carrier-70-volte.xml 0",
+                  "chmod /data/carrier-70-volte.xml 644",
                   "symlink /base/etc/carrier/config/70.xml -> /data/carrier-70-volte.xml",
                   "log [BBE] CARRIER_LINK_FAILED: id=70", "chmod /data/carrier-70-volte.xml 644",
                   "verbose Carrier XML resolved to: /data/carrier-70-volte.xml",
@@ -706,7 +712,7 @@ static void t_fix_lte_down_without_data(void)
     add_exist("/data/ims-without-data");
     g_lte_up = 0;
     carrier_publish_fix_before_lte();
-    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 1", E_PUBLISH_DEFAULT);
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 1", "epdg " DEFAULT_XML " 0", E_PUBLISH_DEFAULT);
 }
 
 /* ---- The built XML gets the carrier's switches ---- */
@@ -720,6 +726,32 @@ static void t_flags_reach_build(void)
     CHECK_INT("one build", count_ev("build "), 1);
     CHECK_STR("args", g_ev[0],
               "build 70 621/50/ " CARRIER_CONFIG_DIR " /data/carrier-apns.tsv /data/carrier-auto-70-volte.xml ip=IPv6 sig=1 nodata=1");
+}
+
+/* ---- The ePDG block follows g_wifi_calling, decided at start, not the switch file ---- */
+static void apply_default_xml(void)
+{
+    g_carrier_id = -1;
+    add_exist(DEFAULT_XML);
+    g_epdg_gw = 2;
+    CHECK_INT("apply", carrier_publish_apply(), 1);
+}
+
+static void t_epdg_on_without_switch_file(void)
+{
+    g_wifi_calling = 1;
+    apply_default_xml();
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0",
+                  "epdg " DEFAULT_XML " 1 192.0.2.1 192.0.2.2", E_PUBLISH_DEFAULT);
+}
+
+static void t_epdg_off_with_switch_file(void)
+{
+    g_wifi_calling = 0;
+    add_exist("/data/wifi-calling");
+    apply_default_xml();
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0",
+                  "epdg " DEFAULT_XML " 0 192.0.2.1 192.0.2.2", E_PUBLISH_DEFAULT);
 }
 
 int main(void)
@@ -770,6 +802,8 @@ int main(void)
     RUN(t_fix_lte_down_hand_written_xml);
     RUN(t_fix_lte_down_without_data);
     RUN(t_flags_reach_build);
+    RUN(t_epdg_on_without_switch_file);
+    RUN(t_epdg_off_with_switch_file);
     printf("%d of %d scenarios failed\n", g_failed, g_run);
     if (!g_failed)
         printf("carrier_list_refresh: all ok\n");

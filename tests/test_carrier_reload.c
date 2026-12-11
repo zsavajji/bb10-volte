@@ -35,6 +35,7 @@ static int fake_unlink(void);
 sim_identity_t g_sim = {"621", "50", "", 0};
 char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
+int g_wifi_calling;
 
 static char g_home[256];
 static char g_override[600];

@@ -3,6 +3,7 @@
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "carrier_publish.h"
+#include "wifi_calling.h"
 #include "daemon_monitor.h"
 #include "app_requests.h"
 #include "platform_log.h"
@@ -136,6 +137,7 @@ void daemon_ready_wait(void)
     }
 
     wait_carrier_mgr_idle();
+    wifi_calling_decide(false);
     carrier_publish_fix_before_lte();
     wait_for_lte();
 }

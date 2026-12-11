@@ -483,8 +483,9 @@ static int fake_spawnp(pid_t *pid, const char *file, const void *actions, const 
 #include "../src/wifi_epdg_vpn.c"
 #include "../src/switches.c"
 
-/* The ePDG gateway module resolves DNS: replaced by a count the scenario sets. */
-int g_fake_epdg_gw;
+/* The ePDG gateway module resolves DNS: replaced by a count the scenario sets. A lookup is an event and adds
+   g_fake_epdg_found gateways to the cache. */
+int g_fake_epdg_gw, g_fake_epdg_found;
 
 int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_GW_MAX])
 {
@@ -497,8 +498,8 @@ int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_
 
 int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc)
 {
-    (void)mcc;
-    (void)mnc;
+    ev("epdg_lookup %s %s", mcc, mnc);
+    g_fake_epdg_gw += g_fake_epdg_found;
     return g_fake_epdg_gw;
 }
 

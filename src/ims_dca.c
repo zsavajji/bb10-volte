@@ -64,7 +64,8 @@ void ims_dca_write(void)
        its old value in PPS); a CSFB timer of 0 or less starts no timer. */
     int no_cs = switch_on(SWITCH_NO_CS, carrier_id);
 
-    bool wifi = wifi_calling_write_dca();
+    wifi_calling_write_dca();
+    bool wifi = g_wifi_calling;
     /* Wi-Fi first: the order sets the rove priorities, and with Wi-Fi ranked below LTE ims_rrm ignores the ePDG interface. */
     const char *networks = wifi ? "\"WIFI\",\"LTE\"" : "\"LTE\"";
 

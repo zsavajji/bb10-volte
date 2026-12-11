@@ -1,5 +1,6 @@
 /* Characterization test for src/ims_service.c: ims_dca_write(), ims_dca_push(),
- * ims_service_allow_provisioning(), ims_service_stop() and ims_service_enable_crypto_provider().
+ * ims_service_allow_provisioning(), ims_service_stop() and ims_service_enable_crypto_provider(); and for
+ * src/wifi_calling.c: wifi_calling_decide() and wifi_calling_write_dca().
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
  * written, the log lines, the arguments handed to other modules, and the order of all of it. It only
@@ -81,8 +82,7 @@
 #define E_HEAD                                                                                                      \
 "mkdir " IMS_DIR " 0755", "write " P_IR92 " 0644"
 #define E_HEAD_NOLOAD "mkdir " IMS_DIR " 0755", "write " P_IR92 " 0644"
-#define E_WIFI_ON                                                                                                   \
-    "mkdir " EPDG_DIR " 0755", "log [BBE] WIFI_CALLING: on", "write " P_EPDG " 0644", "write " P_WFC " 0644"
+#define E_WIFI_ON "mkdir " EPDG_DIR " 0755", "write " P_EPDG " 0644", "write " P_WFC " 0644"
 #define E_TAIL                                                                                                      \
     "mkdir " D "ims/services/carrier_config/radio_common 0755", "write " P_CELL("ims") " 0644",                    \
         "mkdir " D "ims_defaults/services/carrier_config/radio_common 0755", "write " P_CELL("ims_defaults") " 0644", \
@@ -118,7 +118,6 @@ static void check_absent_at(const char *path)
 /* ====================================================================================== */
 static void t_defaults(void)
 {
-    g_wifi_calling = 7;
     ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -214,13 +213,12 @@ static void t_sms_over_ims(void)
 }
 
 /* ====================================================================================== */
-/* 6. Wi-Fi calling                                                                        */
+/* 6. Wi-Fi calling: the DCA objects follow g_wifi_calling, with no lookup                 */
 /* ====================================================================================== */
+/* Neither the switch nor a gateway: the objects follow g_wifi_calling alone, which stays as it was. */
 static void t_wifi_on(void)
 {
-    g_fake_epdg_gw = 1;
-    fs_put("/data/wifi-calling", "");
-    g_wifi_calling = 0;
+    g_wifi_calling = 1;
     ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", E_WIFI_ON, "write " P_IMS " 0644", E_TAIL);
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_WIFI G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
@@ -232,8 +230,7 @@ static void t_wifi_on(void)
 /* The epdg object exists from an earlier run: it is overwritten with the on object. */
 static void t_wifi_on_epdg_object_exists(void)
 {
-    g_fake_epdg_gw = 1;
-    fs_put("/data/wifi-calling", "");
+    g_wifi_calling = 1;
     fs_put(P_EPDG, G_EPDG_OFF);
     fs_put(P_WFC, "stale");
     ims_dca_write();
@@ -243,12 +240,11 @@ static void t_wifi_on_epdg_object_exists(void)
     CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
 }
 
-/* The gateway comes from the SIM's network, so a SIM with no carrier ID gets Wi-Fi calling too. */
+/* A SIM with no carrier ID gets the objects too: they do not depend on the carrier. */
 static void t_wifi_on_without_carrier_id(void)
 {
     g_carrier_id = 0;
-    g_fake_epdg_gw = 1;
-    fs_put("/data/wifi-calling", "");
+    g_wifi_calling = 1;
     ims_dca_write();
     EXPECT_EVENTS(E_HEAD_NOLOAD, "verbose DIAL_MODE: tel", E_WIFI_ON, "write " P_IMS " 0644", E_TAIL);
     CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_ON);
@@ -265,18 +261,12 @@ static void expect_wifi_off_plain(void)
     CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
 }
 
-static void t_wifi_off_gateway_no_switch(void)
+/* Switch on and a gateway cached (or found by a lookup) change nothing once the start decided off. */
+static void t_wifi_off_switch_and_gateway(void)
 {
     g_fake_epdg_gw = 1;
-    g_wifi_calling = 1;
-    ims_dca_write();
-    expect_wifi_off_plain();
-}
-
-static void t_wifi_off_switch_no_gateway(void)
-{
+    g_fake_epdg_found = 1;
     fs_put("/data/wifi-calling", "");
-    g_wifi_calling = 1;
     ims_dca_write();
     expect_wifi_off_plain();
 }
@@ -286,7 +276,6 @@ static void t_wifi_off_epdg_object_exists(void)
 {
     fs_put(P_EPDG, G_EPDG_ON);
     fs_put(P_WFC, G_WFC);
-    g_wifi_calling = 1;
     ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "write " P_EPDG " 0644", "unlink " P_WFC,
                   "write " P_IMS " 0644", E_TAIL);
@@ -303,6 +292,102 @@ static void t_wifi_off_epdg_object_absent(void)
     ims_dca_write();
     check_absent_at(P_EPDG);
     CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
+}
+
+/* wifi_calling_write_dca() alone: the same objects, no lookup, g_wifi_calling left as it was. */
+static void t_wifi_write_dca_on(void)
+{
+    g_wifi_calling = 1;
+    wifi_calling_write_dca();
+    EXPECT_EVENTS(E_WIFI_ON);
+    CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_ON);
+    CHECK_STR("wfc object", fs_get(P_WFC), G_WFC);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
+}
+
+static void t_wifi_write_dca_off(void)
+{
+    g_fake_epdg_gw = 1;
+    g_fake_epdg_found = 1;
+    fs_put("/data/wifi-calling", "");
+    fs_put(P_EPDG, G_EPDG_ON);
+    fs_put(P_WFC, G_WFC);
+    wifi_calling_write_dca();
+    EXPECT_EVENTS("write " P_EPDG " 0644", "unlink " P_WFC);
+    CHECK_STR("epdg object", fs_get(P_EPDG), G_EPDG_OFF);
+    check_absent_at(P_WFC);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
+}
+
+/* ====================================================================================== */
+/* 6b. wifi_calling_decide()                                                               */
+/* ====================================================================================== */
+/* From the cache: no lookup, no log; on only with the switch on and a cached gateway. */
+static void decide_cached(int gateways, int switch_file, int was, int want)
+{
+    g_fake_epdg_gw = gateways;
+    g_fake_epdg_found = 1; /* a lookup would find one: it must not run */
+    if (switch_file)
+        fs_put("/data/wifi-calling", "");
+    g_wifi_calling = was;
+    CHECK_INT("result", wifi_calling_decide(false), want);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, want);
+    CHECK_INT("events", g_nev, 0);
+}
+
+static void t_decide_cached_on(void) { decide_cached(1, 1, 0, 1); }
+static void t_decide_cached_switch_no_gateway(void) { decide_cached(0, 1, 1, 0); }
+static void t_decide_cached_gateway_no_switch(void) { decide_cached(2, 0, 1, 0); }
+static void t_decide_cached_neither(void) { decide_cached(0, 0, 1, 0); }
+
+/* With a lookup: on only with the switch on and gateways after it; the log line only then. */
+static void t_decide_lookup_on(void)
+{
+    g_fake_epdg_gw = 2;
+    fs_put("/data/wifi-calling", "");
+    CHECK_INT("result", wifi_calling_decide(true), 1);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
+    EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: on");
+}
+
+/* The lookup finds the first gateway: the cache alone said off. */
+static void t_decide_lookup_finds_gateway(void)
+{
+    g_fake_epdg_found = 1;
+    fs_put("/data/wifi-calling", "");
+    CHECK_INT("cache only", wifi_calling_decide(false), 0);
+    CHECK_INT("with the lookup", wifi_calling_decide(true), 1);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 1);
+    EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: on");
+}
+
+static void t_decide_lookup_switch_no_gateway(void)
+{
+    fs_put("/data/wifi-calling", "");
+    g_wifi_calling = 1;
+    CHECK_INT("result", wifi_calling_decide(true), 0);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
+    EXPECT_EVENTS("epdg_lookup 262 01");
+}
+
+static void t_decide_lookup_gateway_no_switch(void)
+{
+    g_fake_epdg_gw = 1;
+    g_fake_epdg_found = 1;
+    g_wifi_calling = 1;
+    CHECK_INT("result", wifi_calling_decide(true), 0);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
+    EXPECT_EVENTS("epdg_lookup 262 01");
+}
+
+/* The network's own gateway: a SIM with no carrier ID is decided the same way. */
+static void t_decide_lookup_without_carrier_id(void)
+{
+    g_carrier_id = 0;
+    g_fake_epdg_gw = 1;
+    fs_put("/data/wifi-calling", "");
+    CHECK_INT("result", wifi_calling_decide(true), 1);
+    EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: on");
 }
 
 /* ====================================================================================== */
@@ -366,8 +451,7 @@ static void t_combination(void)
     g_ir92_out = "@ir92\nUsePreconditions:b:true\namr_modeset_list::none\namrwb_modeset_list::none\n";
     fs_put("/data/sip-udp", "");
     fs_put("/data/sms-over-ims", "");
-    g_fake_epdg_gw = 1;
-    fs_put("/data/wifi-calling", "");
+    g_wifi_calling = 1;
     ims_dca_write();
     EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: sip-learned, domain ims.example.net", E_WIFI_ON,
                   "log [BBE] SIP_TRANSPORT: UDP", "write " P_IMS " 0644", "log [BBE] SMS_OVER_IMS: on", E_TAIL);
@@ -549,10 +633,20 @@ int main(void)
     RUN(t_wifi_on);
     RUN(t_wifi_on_epdg_object_exists);
     RUN(t_wifi_on_without_carrier_id);
-    RUN(t_wifi_off_gateway_no_switch);
-    RUN(t_wifi_off_switch_no_gateway);
+    RUN(t_wifi_off_switch_and_gateway);
     RUN(t_wifi_off_epdg_object_exists);
     RUN(t_wifi_off_epdg_object_absent);
+    RUN(t_wifi_write_dca_on);
+    RUN(t_wifi_write_dca_off);
+    RUN(t_decide_cached_on);
+    RUN(t_decide_cached_switch_no_gateway);
+    RUN(t_decide_cached_gateway_no_switch);
+    RUN(t_decide_cached_neither);
+    RUN(t_decide_lookup_on);
+    RUN(t_decide_lookup_finds_gateway);
+    RUN(t_decide_lookup_switch_no_gateway);
+    RUN(t_decide_lookup_gateway_no_switch);
+    RUN(t_decide_lookup_without_carrier_id);
     RUN(t_ir92_carrier_config);
     RUN(t_ir92_loader_fails);
     RUN(t_ir92_carrier_id_zero);

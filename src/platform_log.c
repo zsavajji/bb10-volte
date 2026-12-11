@@ -34,7 +34,8 @@ void init_slog2_logging(const char *app_name)
 void log_msg(const char *fmt, ...)
 {
     time_t now = time(NULL);
-    struct tm *t = localtime(&now);
+    struct tm tm_buf;
+    struct tm *t = localtime_r(&now, &tm_buf); /* the main, monitor and berry threads all log */
     char time_str[32];
     if (t)
     {

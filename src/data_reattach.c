@@ -127,7 +127,7 @@ reattach_action_t data_reattach_decide(const reattach_in_t *in, reattach_state_t
         return REATTACH_NONE;
     }
     long backoff = st->attempts == 1 ? SECOND_BACKOFF_SEC : BACKOFF_SEC;
-    if (st->attempts && now - st->cycle_end < backoff)
+    if (st->attempts && (long)(now - st->cycle_end) < backoff)
     {
         say(st, in, "back-off, %lds left", (long)(backoff - (now - st->cycle_end)));
         return REATTACH_NONE;

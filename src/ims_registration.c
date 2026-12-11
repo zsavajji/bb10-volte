@@ -304,7 +304,7 @@ void ims_registration_check_health(int *was_ready)
                        ? wifi_wait
                        : wifi_wait / (WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC);
         /* A reload drops mobile data for a few seconds, so not during a call. */
-        if (now - wifi_down_since >= wait &&
+        if ((long)(now - wifi_down_since) >= wait &&
             pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
         {
             wifi_calling_restart("IMS not registered");
@@ -317,7 +317,7 @@ void ims_registration_check_health(int *was_ready)
         down_since = now;
         wifi_down_since = 0; /* this path restarts ims_rrm, and a new one gets the full WIFI_STUCK_SEC */
     }
-    else if (now - down_since >= retry_wait)
+    else if ((long)(now - down_since) >= retry_wait)
     {
         if (*was_ready)
         {

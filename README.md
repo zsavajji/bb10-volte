@@ -175,7 +175,7 @@ The app can also replace the mobile DNS servers (carrier, Google, Cloudflare or 
 
 ## 🧪 Tests
 
-`make test` builds and runs the host-side unit tests with the native compiler, libxml2 and libcurl. They cover the carrier helpers, the parsers and the daemon's decision logic (carrier reload, radio reset, patches, DNS, data re-attach), which run against a fake PPS.
+`make test` builds and runs the host-side unit tests with the native compiler, libxml2 and libcurl, under AddressSanitizer and UndefinedBehaviorSanitizer (`make test SAN=` leaves them out). They cover the carrier helpers, the parsers and the daemon's decision logic (carrier reload, radio reset, patches, DNS, data re-attach), which run against a fake PPS.
 
 ## ⚠️ Disclaimer
 

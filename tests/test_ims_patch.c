@@ -152,6 +152,9 @@ static void check_real_binary(void)
         return;
     }
 
+    /* On: the blocks checked below are Wi-Fi calling sites. */
+    g_wifi_calling = 1;
+
     unlink("build/ims_rrm_patched");
     unlink("build/ims_rrm_again");
     unlink("build/ims_rrm_bad");
@@ -206,6 +209,19 @@ static void check_real_binary(void)
     free(stock);
     free(patched);
 
+    /* Wi-Fi calling off: its sites keep the stock bytes, so a VoLTE-only phone runs none of them. */
+    g_wifi_calling = 0;
+    assert(ims_patch_file(REAL_BINARY, "build/ims_rrm_nowifi") == 1);
+    stock = slurp(REAL_BINARY, &len);
+    other = slurp("build/ims_rrm_nowifi", &len);
+    assert(len == IMS_RRM_SIZE);
+    for (size_t i = 0; i < COUNT; i++)
+        if (patches[i].use == PATCH_WIFI)
+            assert(memcmp(other + patches[i].off, stock + patches[i].off, patches[i].len) == 0);
+    free(other);
+    free(stock);
+    g_wifi_calling = 1;
+
     /* Not the known build, or a copy a reinstall emptied */
     assert(ims_patch_file("build/test_ims_patch", "build/ims_rrm_bad") == -1);
     assert(access("build/ims_rrm_bad", F_OK) != 0);
@@ -227,7 +243,7 @@ static void check_home_toggle(void)
     for (size_t i = 0; i < COUNT; i++)
         put(buf, i, patches[i].use != PATCH_HOME);
 
-    /* Off: the home-domain site and the retired ones are stock, the four old patches stay. */
+    /* Off: every switched site and the retired ones are stock, the always-on patches stay. */
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
     g_wifi_calling = 0;
@@ -253,7 +269,7 @@ static void check_home_toggle(void)
     free(buf);
 }
 
-/* The two Wi-Fi calling sites follow the Wi-Fi calling switch and nothing else. */
+/* Every Wi-Fi calling site follows the Wi-Fi calling switch and nothing else. */
 static void check_wifi_toggle(void)
 {
     unsigned char *buf = calloc(1, SIZE);
@@ -270,11 +286,18 @@ static void check_wifi_toggle(void)
     assert(memcmp(buf + 0xf2ed4, "\x33\x43", 2) == 0);
     assert(memcmp(buf + 0x1d9b16, "\x55\xdd", 2) == 0);
     assert(ims_patch_buffer(buf, SIZE) == 0);
+    for (size_t i = 0; i < COUNT; i++)
+        if (patches[i].use == PATCH_WIFI)
+            assert(memcmp(buf + patches[i].off, patches[i].to, patches[i].len) == 0);
 
     g_wifi_calling = 0;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x1fc032, "\x53\xd1", 2) == 0);
     assert(memcmp(buf + 0xf2ed4, "\xb3\x42", 2) == 0);
+    assert(memcmp(buf + 0x25692a, "\x5f\xd5", 2) == 0); /* getLocalAddress: stock */
+    for (size_t i = 0; i < COUNT; i++)
+        if (patches[i].use == PATCH_WIFI)
+            assert(memcmp(buf + patches[i].off, patches[i].from, patches[i].len) == 0);
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
 
     free(buf);

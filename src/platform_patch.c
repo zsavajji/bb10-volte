@@ -1,6 +1,7 @@
 #include "platform_patch.h"
 #include "platform_log.h"
 #include "platform_proc.h"
+#include "platform_file.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -79,7 +80,6 @@ unsigned char *platform_patch_read(const char *path, size_t size)
 int platform_patch_write(const char *dst, const unsigned char *buf, size_t len)
 {
     char tmp[PATH_BUF];
-    size_t done = 0;
     int ok;
     int fd;
 
@@ -90,27 +90,27 @@ int platform_patch_write(const char *dst, const unsigned char *buf, size_t len)
     if (fd < 0)
         return -1;
 
-    while (done < len)
-    {
-        ssize_t n = write(fd, buf + done, len - done);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            break;
-        done += n;
-    }
-
-    ok = (close(fd) == 0 && done == len && rename(tmp, dst) == 0);
+    ok = write_all(fd, buf, len) == 0;
+    ok = (close(fd) == 0 && ok && rename(tmp, dst) == 0);
     if (!ok)
         unlink(tmp);
     return ok ? 0 : -1;
 }
 
-/* Writes dst as the patched src and trusts it. Runtime-written files cannot run untrusted, and trust
-   is per inode until reboot, so this runs before each use. Returns 0 and logs under tag on failure. */
-int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag)
+/* Trusts a file written at runtime, so it can be executed or loaded. Trust is per inode until reboot. 0 on success. */
+int platform_patch_trust(const char *path)
 {
     char trust[PATH_BUF + 1];
+    char *argv[] = {"/proc/boot/pathtrust", trust, NULL};
+
+    snprintf(trust, sizeof(trust), "!%s", path);
+    return run_cmd_spawn(argv, NULL);
+}
+
+/* Writes dst as the patched src and trusts it. Runtime-written files cannot run untrusted, and trust
+   is per inode until reboot, so this runs before each use. Returns 1 when dst is in place, 0 after logging the failure under tag. */
+int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag)
+{
     unsigned char *buf = platform_patch_read(src, size);
     int rc = buf ? platform_patch_apply(t, n, buf, size, 0) : -1;
 
@@ -122,9 +122,7 @@ int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, 
     }
     free(buf);
 
-    snprintf(trust, sizeof(trust), "!%s", dst);
-    char *argv[] = {"/proc/boot/pathtrust", trust, NULL};
-    if (run_cmd_spawn(argv, NULL) != 0)
+    if (platform_patch_trust(dst) != 0)
     {
         log_msg("[BBE] %s: trust failed", tag);
         return 0;

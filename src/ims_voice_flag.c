@@ -8,10 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* network_service bits, as tested by ims_rrm. */
-#define NET_SERVICE_DATA_LTE 0x200000UL
-#define NET_SERVICE_IMS_VOICE 0x2000000UL
-
 int g_force_ims_voice = 0;
 
 /* ims_rrm refuses IMS calls without this bit. Some networks serve them anyway. */

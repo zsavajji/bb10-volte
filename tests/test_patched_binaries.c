@@ -129,6 +129,7 @@ static int fake_unlink(const char *path)
 #define unlink fake_unlink
 #include "../src/ims_patch.c"
 #include "../src/platform_patch.c"
+#include "../src/platform_file.c"
 #include "../src/wifi_patches.c"
 #undef open
 #undef write

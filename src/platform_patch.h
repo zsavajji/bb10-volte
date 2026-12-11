@@ -27,8 +27,11 @@ unsigned char *platform_patch_read(const char *path, size_t size);
 /* Writes <dst>.tmp, then renames it over dst, so dst is never half written. */
 int platform_patch_write(const char *dst, const unsigned char *buf, size_t len);
 
+/* Trusts a file written at runtime, so it can be executed or loaded. Trust is per inode until reboot. 0 on success. */
+int platform_patch_trust(const char *path);
+
 /* Writes dst as the patched src and trusts it. Runtime-written files cannot run untrusted, and trust
-   is per inode until reboot, so this runs before each use. Returns 0 and logs under tag on failure. */
+   is per inode until reboot, so this runs before each use. Returns 1 when dst is in place, 0 after logging the failure under tag. */
 int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag);
 
 #endif /* PLATFORM_PATCH_H */

@@ -13,6 +13,7 @@ void log_msg(const char *fmt, ...);
 
 #include "ims_patch.c"
 #include "platform_patch.c"
+#include "platform_file.c"
 #include "wifi_patches.c"
 
 /* What the old ims_patch.c asked of each site: the same as the mask ims_patch_buffer() builds. */

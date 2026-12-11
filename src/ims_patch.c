@@ -2,7 +2,6 @@
 #include "platform_patch.h"
 #include "platform_paths.h"
 #include "platform_log.h"
-#include "platform_proc.h"
 #include "wifi_calling.h"
 
 #include <errno.h>
@@ -196,7 +195,6 @@ int ims_patch_file(const char *src, const char *dst)
 const char *ims_patch_rrm_binary(void)
 {
     static char path[PATH_BUF];
-    char trust[PATH_BUF + 1];
     int rc;
 
     snprintf(path, sizeof(path), "%s/ims_rrm", g_init_path);
@@ -223,9 +221,7 @@ const char *ims_patch_rrm_binary(void)
 
     /* Files written at runtime are untrusted and can't be executed.
        The addon installer trusts its own files the same way. */
-    snprintf(trust, sizeof(trust), "!%s", path);
-    char *argv[] = {"/proc/boot/pathtrust", trust, NULL};
-    if (run_cmd_spawn(argv, NULL) != 0)
+    if (platform_patch_trust(path) != 0)
     {
         log_msg("[BBE] IMS_RRM: unpatched (trust failed)");
         return SYSTEM_PATH;

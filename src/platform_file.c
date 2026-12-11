@@ -27,6 +27,23 @@ int read_file(const char *path, char *buf, size_t max_len)
     return (int)r;
 }
 
+int write_all(int fd, const void *buf, size_t len)
+{
+    const char *p = buf;
+
+    while (len > 0)
+    {
+        ssize_t n = write(fd, p, len);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return -1;
+        p += n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
+
 int write_file(const char *path, const char *content, mode_t mode)
 {
     if (!path || !content)
@@ -37,24 +54,9 @@ int write_file(const char *path, const char *content, mode_t mode)
     if (fd < 0)
         return -1;
 
-    size_t len = strlen(content);
-    ssize_t written = 0;
-
-    while ((size_t)written < len)
-    {
-        ssize_t res = write(fd, content + written, len - written);
-        if (res < 0)
-        {
-            if (errno == EINTR)
-                continue;
-            close(fd);
-            return -1;
-        }
-        written += res;
-    }
-
+    int rc = write_all(fd, content, strlen(content));
     close(fd);
-    return 0;
+    return rc;
 }
 
 /* For folders other apps can write: the temp file is created fresh (O_EXCL), and rename() replaces
@@ -62,7 +64,6 @@ int write_file(const char *path, const char *content, mode_t mode)
 int write_file_replace(const char *path, const char *content, mode_t mode)
 {
     char tmp[PATH_MAX];
-    size_t len, written = 0;
     int fd;
 
     if (!path || !content || snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp))
@@ -71,19 +72,11 @@ int write_file_replace(const char *path, const char *content, mode_t mode)
     fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode ? mode : 0644);
     if (fd < 0)
         return -1;
-    len = strlen(content);
-    while (written < len)
+    if (write_all(fd, content, strlen(content)) != 0)
     {
-        ssize_t res = write(fd, content + written, len - written);
-        if (res < 0 && errno == EINTR)
-            continue;
-        if (res < 0)
-        {
-            close(fd);
-            unlink(tmp);
-            return -1;
-        }
-        written += (size_t)res;
+        close(fd);
+        unlink(tmp);
+        return -1;
     }
     close(fd);
     if (rename(tmp, path) != 0)
@@ -103,24 +96,9 @@ int append_file(const char *path, const char *content)
     if (fd < 0)
         return -1;
 
-    size_t len = strlen(content);
-    ssize_t written = 0;
-
-    while ((size_t)written < len)
-    {
-        ssize_t res = write(fd, content + written, len - written);
-        if (res < 0)
-        {
-            if (errno == EINTR)
-                continue;
-            close(fd);
-            return -1;
-        }
-        written += res;
-    }
-
+    int rc = write_all(fd, content, strlen(content));
     close(fd);
-    return 0;
+    return rc;
 }
 
 int mkdir_p(const char *path, mode_t mode)

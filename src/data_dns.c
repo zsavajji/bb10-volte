@@ -2,6 +2,7 @@
 #include "platform_paths.h"
 #include "platform_log.h"
 #include "platform_file.h"
+#include "platform_clock.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -226,13 +227,6 @@ int data_inet_iface(char *name, size_t name_n, char *text, size_t text_n)
     return 0;
 }
 
-static time_t now_sec(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec;
-}
-
 static int same(dns_pair_t p, dns_pair_t q)
 {
     return strcmp(p[0], q[0]) == 0 && strcmp(p[1], q[1]) == 0;
@@ -312,7 +306,7 @@ static int is_ours(dns_pair_t p)
 static int send_pair(const char *ifname, dns_pair_t p)
 {
     char msg[256];
-    time_t now = now_sec();
+    time_t now = monotonic_sec();
 
     if (!same(p, g_dns.sent))
         g_dns.tries = 0;

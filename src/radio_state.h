@@ -9,6 +9,10 @@
 #define NET_STATUS_PATH "/pps/services/networking/status_public"
 #define PPS_CARRIER_MGR_PATH "/pps/services/carriermanager/status_private"
 
+/* network_service bits, as tested by ims_rrm. */
+#define NET_SERVICE_DATA_LTE 0x200000UL
+#define NET_SERVICE_IMS_VOICE 0x2000000UL
+
 typedef struct
 {
     int lte_ok;

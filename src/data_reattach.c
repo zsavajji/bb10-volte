@@ -7,6 +7,7 @@
 #include "switches.h"
 #include "platform_log.h"
 #include "platform_file.h"
+#include "platform_clock.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,21 +31,12 @@
 
 #define PHONE_STATUS_PATH "/pps/services/phone/public/status"
 
-#define NET_SERVICE_DATA_LTE 0x200000UL
-
 #define HOLD_SEC 30          /* every condition held this long before a cycle */
 #define BOOT_GRACE_SEC 300   /* no cycle this soon after the daemon starts */
 #define SECOND_BACKOFF_SEC 120
 #define BACKOFF_SEC 300      /* before the third cycle and every later one */
 #define UP_RESET_SEC 60      /* msm0 up this long starts the back-off over */
 #define VERIFY_SEC 60        /* how long a cycle gets to bring msm0 back */
-
-static time_t monotonic_sec(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec;
-}
 
 /* Logs a decision taken while msm0 is down, once until the decision changes. */
 static void say(reattach_state_t *st, const reattach_in_t *in, const char *fmt, long n)

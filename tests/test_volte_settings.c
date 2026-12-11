@@ -371,6 +371,21 @@ static void test_write_replace(void)
     unlink(victim);
 }
 
+/* write() returning 0 can't be faked here (platform_file.c is linked, not included); test_patched_binaries
+   covers it through platform_patch_write(). */
+static void test_write_all(void)
+{
+    int p[2];
+    char buf[16] = "";
+
+    assert(pipe(p) == 0);
+    assert(write_all(p[1], "abc", 3) == 0);
+    close(p[1]);
+    assert(read(p[0], buf, sizeof(buf)) == 3 && strcmp(buf, "abc") == 0);
+    close(p[0]);
+    assert(write_all(-1, "x", 1) == -1);
+}
+
 int main(void)
 {
     test_request();
@@ -381,6 +396,7 @@ int main(void)
     test_apn();
     test_zip();
     test_write_replace();
+    test_write_all();
     test_drop_lines();
     printf("test_volte_settings: OK\n");
     return 0;

@@ -151,6 +151,7 @@ test: $(TEST_BINS)
 	sh tests/test_start.sh
 	sh tests/test_update.sh
 	sh tests/test_cleanup.sh
+	sh tests/test_scrub.sh
 
 # Clean object files, dependency files, binaries, and archive
 clean:

@@ -18,17 +18,19 @@ scrub() {
         -e 's/\b(nonce|cnonce|response|opaque|auts|rand|autn|ck|ik|res|kc)[ ]*=[ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
         -e 's/\b(username|password|passwd|pwd|secret|token|localid|localpsk|gwpsk)"?[ ]*[=: ][ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
         -e 's/\b(imsi|imei|imeisv|meid|iccid|msisdn|impi|impu|mdn)\b"?[ ]*[=:[][ ]*"?[^ ,;"<>]+/\1=<hidden>/Ig' \
-        -e 's/\b(utran-cell-id-3gpp|lte_cell_id|cell_?id|cell_identity|lac|tac)"?[ ]*[=:][ ]*"?[0-9a-fx]+/\1=<hidden>/Ig' \
+        -e 's/\b(utran-cell-id-3gpp|i-wlan-node-id|lte_cell_id|cell_?id|cell_identity|lac|tac)"?[ ]*[=:][ ]*"?[0-9a-fx]+/\1=<hidden>/Ig' \
         -e 's/(tacLac|cellId)[ ]+[0-9]+/\1 <hidden>/g' \
         -e 's/(call to ).*( changes state)/\1<hidden>\2/g' \
         -e 's/(RP-[A-Z]+|[RT]X Text)[ ]*:.*/\1: <hidden>/g' \
         -e 's/(Addr\[[^]]*\]=|asciiToDtmf: \[[^]]*\]:).*/\1 <hidden>/g' \
         -e 's/(urn:gsma:imei:|urn:uuid:)[^ ;">]+/\1<hidden>/Ig' \
         -e 's/"[^"]*"[ ]*<(sips?|tel):/"<hidden>" <\1:/Ig' \
+        -e 's/\b(From|To|Contact|P-Asserted-Identity|P-Preferred-Identity|P-Called-Party-ID|Referred-By|Refer-To|Remote-Party-ID|Diversion|History-Info)[ ]*:[ ]*[^<" ][^<"]*<(sips?|tel):/\1: <hidden> <\2:/Ig' \
         -e 's/\btel:[^ ;">]+/tel:<hidden>/Ig' \
         -e 's/[+0-9]*\*{3,}[0-9]*/<hidden>/g' \
-        -e 's/[A-Za-z0-9._%+*-]+@/<hidden>@/g' \
+        -e 's/[A-Za-z0-9._%+*;=-]+@/<hidden>@/g' \
         -e 's/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/<uuid>/g' \
+        -e 's/(^|[^0-9A-Fa-f:])[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}([^0-9A-Fa-f:]|$)/\1<mac>\3/g' \
         -e 's/(^|[^0-9A-Fa-f:])[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}([^0-9A-Fa-f:]|$)/\1<mac>\3/g' \
         -e 's/[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{0,2}ff:fe[0-9A-Fa-f]{2}:[0-9A-Fa-f]{1,4}/<eui64>/Ig' \
         -e 's/\b[0-9A-Fa-f]{16,}\b/<hex>/g' \

@@ -300,6 +300,7 @@ static void check_wifi_toggle(void)
         if (patches[i].use == PATCH_WIFI)
             assert(memcmp(buf + patches[i].off, patches[i].from, patches[i].len) == 0);
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
+    assert(memcmp(buf + 0x1afb14, "\x00\x21", 2) == 0);
 
     free(buf);
 }
@@ -323,6 +324,7 @@ static void check_rtcp_toggle(void)
     assert(memcmp(buf + 0x1d9c1c, "\xe7\x15", 2) == 0);
     assert(memcmp(buf + 0x1d9b16, "\x55\xdd", 2) == 0);
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
+    assert(memcmp(buf + 0x1afb14, "\x00\x21", 2) == 0);
 
     free(buf);
 }

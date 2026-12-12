@@ -75,6 +75,15 @@ static const patch_t patches[] = {
     {0xeb2c8, 16, {0x05, 0xdd, 0x28, 0x46, 0xb9, 0x69, 0x1a, 0x46, 0xfd, 0xf7, 0xb6, 0xfd, 0x14, 0xe0, 0xdf, 0xf8},
      {0x1a, 0xdd, 0x05, 0xeb, 0x43, 0x00, 0x29, 0x46, 0xba, 0x69, 0xa2, 0xeb, 0x43, 0x02, 0x6f, 0xf7}, PATCH_ALWAYS},
     {0xeb2d8, 4, {0x10, 0x0a, 0x78, 0x44}, {0x74, 0xed, 0x11, 0xe0}, PATCH_ALWAYS},
+    /* Incoming calls: answer with SDP while ringing when the INVITE has no precondition tag, as for one that has
+       it. The stack is set up for it (MediaDialog.EarlySdp 2, Send183Before180 1: a 183 with the SDP answer, then
+       the 180), but onDialogStart passes sendEarlyProgressMessage its "preconditions disabled" flag for such an
+       INVITE, and that flag skips both steps: the answer went out in the 200 OK, so the voice bearer and the
+       caller's codec were only set up after answer. On Koodo a third of the incoming calls were dropped at
+       answer that way and none of the first 16 with this patch; why the network minds is not known. The flag
+       becomes 0; the precondition state of such a call is the null policy's, always 0, so the
+       180 is still sent, about 1.2 s after the 183. Media still starts at answer. */
+    {0x1afb14, 2, {0x01, 0x21}, {0x00, 0x21}, PATCH_ALWAYS},
     /* Every Wi-Fi calling site is PATCH_WIFI: with Wi-Fi calling off they keep the stock bytes, as in 2.50. */
     /* Wi-Fi calling: swap the MCC and MNC arguments of the NAI realm. */
     {0x315318, 4, {0x00, 0x97, 0x01, 0x90}, {0x00, 0x90, 0x01, 0x97}, PATCH_WIFI},

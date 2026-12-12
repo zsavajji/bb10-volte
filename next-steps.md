@@ -2,6 +2,8 @@
 
 Written 2026-12-11. Background and sources: `reports/SIP 500 cause 111 at answer.md`. Case details: `agent-memory/koodo-epdg.md`.
 
+**Status, 2026-12-12: resolved by a patch that was not on this list.** The phone now sends its SDP answer while ringing (step 3 below, "new candidate"), and the tester has had no dropped call since. The full write-up, with the possible causes, the tradeoffs and what is still open, is in `reports/Calls dropped at answer on Koodo - the fix.md`. The rest of this file is the plan as it stood, kept for the record; items 6 to 8 were not needed.
+
 ## The problem
 
 Incoming calls to the BlackBerry on Koodo are released by the network about a second after answer, intermittently. Our SIP is the same on good and failed calls. Outgoing calls always work. It happens over LTE and over Wi-Fi calling, with callers on Koodo, Telus (iPhone on Wi-Fi calling) and Bell.
@@ -52,6 +54,26 @@ Leave these alone, the specifications allow them: `a=maxptime:240`, `b=AS:38`, t
 - Time from ringing to answer does not separate good from failed calls.
 - The Pixel logcat holds no SIP or SDP and does not pass up the `X.int` reason code. Getting those needs a modem-level trace.
 - Our logs do not hold the SDP origin (`o=`) or media address (`c=`) lines, so node identity cannot be compared further from them.
+
+## Results, 2026-12-11 evening
+
+Three BlackBerry bundles and two Pixel logcats, all on test build 2.51-75. Details: `agent-memory/koodo-epdg.md`.
+
+- **Item 5 is answered: the Wi-Fi patches are cleared.** With the Wi-Fi calling switch off, 3 of 11 incoming calls over LTE failed, plus one more earlier the same evening. With the switch on and the phone registered over Wi-Fi, 5 of 8 failed. The two rates are not significantly different.
+- **Item 3 is done.** For one failed call we have both sides. Our SIP is byte-identical to a good call from the same caller ten minutes later, once call identifiers, ports and addresses are normalised.
+- The BYE we receive on a failed call from the Bell caller now carries `Reason: X.int;reasoncode=0x00000870;add-info=05EA.0248.01C7` and `Q.850;cause=31`. The Pixel gets its 500 with `X.int` in the same tenth of a second. One node releases both legs.
+- The caller's leg is updated from our second answer (the send-receive one), not the first. In a good call the Pixel switches to wideband 0.42 s after our second 200 OK; in a failed call the 500 arrives 0.42 s after it. The failure is an immediate rejection at that update, not a timeout.
+- Not separating good from failed: the Telus entry node, the media gateway address, ring time, answer time, and when the voice bearer comes up.
+
+Tester's answers, 2026-12-12:
+
+- **Item 1 is open again.** The tester first reported that the Koodo SIM in the Pixel takes every incoming call, then that those calls were falling back to 3G. A call on 3G does not test the line's VoLTE path, so the result says nothing yet. It needs VoLTE switched on for that SIM in the Pixel, or another VoLTE phone.
+- **Item 4: Call Control is not active.**
+- Item 2 (iPhone console log) is still open.
+
+New candidate for step 3, ahead of the others: let `ims_rrm` send its SDP answer during ringing (183 before 180, no SDP in the 200 OK). The stack is configured for it and skips it only because the Telus INVITE has no `precondition` tag. Two bytes at file offset `0x1afb14`; details in `agent-memory/binary-patch-sites.md`. Tested on Koodo in 2.51-76 behind a per-carrier file; applied to every carrier from test build 2.51-78.
+
+First result, 2026-12-12: the patched build answered 16 incoming calls over LTE and Wi-Fi and none was dropped (10 of them with the Pixel log alongside). The evening before, unpatched, 8 of 19 were. The voice bearer now comes up during ringing. Still to do before calling it fixed: 20 or more calls over two sessions and from more than one caller.
 
 ## Proposed order
 

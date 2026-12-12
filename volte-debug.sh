@@ -91,6 +91,9 @@ save_fields /pps/services/phone/public/status \
     pidin -f an
     echo "--- /var/tmp/bb10-volte"
     ls -l /var/tmp/bb10-volte
+    # Names and times only: a core from io-pkt or ims_rrm dates a crash that a reboot wiped from slog.
+    echo "--- core dumps"
+    ls -l /var/log/*.core
 } 2>&1 | scrub > "$OUT/system.txt"
 
 # The addon's folder is only known from the running daemon's path.

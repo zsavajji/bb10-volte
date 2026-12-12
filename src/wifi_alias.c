@@ -151,7 +151,8 @@ static int fault_listed(const struct alias_fault *f, const struct alias_fault *l
 /* cellular-control never marks an alias up, but ims_rrm's getLocalAddress (file 0x256746) takes the local
    address from getifaddrs() and skips interfaces without IFF_UP. On a down alias it found none, built the
    IPsec SAs with garbage (68.129.0.92 instead of 10.115.8.8, CoopVoce 2026-12-09) and the protected
-   REGISTER was never sent. ims_rrm retries every 5 s, so an alias raised late still works. */
+   REGISTER was never sent. ims_rrm does not recover from that by itself: it stays in Registering until a
+   restart, so an alias raised too late does not help (see the 0x25692a entry in ims_patch.c). */
 static int raise_aliases(unsigned units)
 {
     int raised = 0;

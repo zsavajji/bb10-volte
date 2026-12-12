@@ -146,6 +146,12 @@ static void test_load(void)
     write_file(path, "10.1.0.1\n2001:db8::1\nbogus\n10.1.0.2\r\n10.1.0.3\n10.1.0.4\n10.1.0.5\n", 0644);
     assert(wifi_epdg_gateway_load("255", "01", ips) == 4);
     assert(strcmp(ips[0], "10.1.0.1") == 0 && strcmp(ips[1], "10.1.0.2") == 0 && strcmp(ips[3], "10.1.0.4") == 0);
+
+    /* A placeholder address cached by an older build is no gateway. */
+    write_file(path, "127.0.0.1\n0.0.0.0\n10.1.0.9\n", 0644);
+    assert(wifi_epdg_gateway_load("255", "01", ips) == 1 && strcmp(ips[0], "10.1.0.9") == 0);
+    write_file(path, "127.0.0.1\n", 0644);
+    assert(wifi_epdg_gateway_load("255", "01", ips) == 0);
     unlink(path);
 }
 
@@ -191,6 +197,15 @@ static void test_refresh(void)
     g_answer = "198.51.100.1";
     assert(wifi_epdg_gateway_refresh("302", "220") == 1);
     assert(strcmp(cache_text("epdg-gw-302-220"), "198.51.100.1\n") == 0);
+
+    /* A name that resolves to a placeholder (CoopVoce's gives 127.0.0.1) is no gateway: nothing cached. */
+    g_answer = "127.0.0.1";
+    assert(wifi_epdg_gateway_refresh("222", "53") == 0);
+    assert(strstr(g_log, "epdg.epc.mnc053.mcc222.pub.3gppnetwork.org -> none (kept 0 cached)"));
+    assert(cache_text("epdg-gw-222-053") == NULL);
+    g_answer = "127.0.0.1 198.51.100.7 0.0.0.0";
+    assert(wifi_epdg_gateway_refresh("222", "53") == 1);
+    assert(strcmp(cache_text("epdg-gw-222-053"), "198.51.100.7\n") == 0);
 
     /* No lookup and no cache for a SIM with no network yet. */
     g_log[0] = '\0';

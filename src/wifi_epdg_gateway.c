@@ -43,6 +43,14 @@ static int cache_path(const char *mcc, const char *mnc, char *out, size_t len)
     return 0;
 }
 
+/* Some networks publish the ePDG name with a placeholder: CoopVoce's (222/53) resolves to 127.0.0.1. Such an
+   answer is no gateway, and counting it would offer Wi-Fi calling where there is none. */
+static int usable_gateway(struct in_addr addr)
+{
+    unsigned first = ntohl(addr.s_addr) >> 24;
+    return first != 0 && first != 127;
+}
+
 int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_GW_MAX])
 {
     char path[600], buf[256], *save = NULL;
@@ -55,7 +63,7 @@ int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_
     /* Only plain IPv4 addresses reach the profile: cellular-control's gwIp holds at most 31 characters. */
     for (char *line = strtok_r(buf, "\r\n", &save); line && n < EPDG_GW_MAX; line = strtok_r(NULL, "\r\n", &save))
     {
-        if (strlen(line) < sizeof(epdg_ip_t) && inet_pton(AF_INET, line, &addr) == 1)
+        if (strlen(line) < sizeof(epdg_ip_t) && inet_pton(AF_INET, line, &addr) == 1 && usable_gateway(addr))
             snprintf(ips[n++], sizeof(epdg_ip_t), "%s", line);
     }
     return n;
@@ -125,7 +133,7 @@ static void *lookup_thread(void *arg)
         for (struct addrinfo *ai = res; ai && n < LOOKUP_MAX; ai = ai->ai_next)
         {
             int dup = 0;
-            if (ai->ai_family != AF_INET ||
+            if (ai->ai_family != AF_INET || !usable_gateway(((struct sockaddr_in *)ai->ai_addr)->sin_addr) ||
                 !inet_ntop(AF_INET, &((struct sockaddr_in *)ai->ai_addr)->sin_addr, ips[n], sizeof(epdg_ip_t)))
                 continue;
             for (int i = 0; i < n && !dup; i++)

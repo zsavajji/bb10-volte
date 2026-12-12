@@ -57,9 +57,10 @@
         "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/usr/sbin/iked][-F][-v3] env=inherit"
 #define EV_IKED(pid) EV_IKED_SPAWN, "sleep 2", "find iked 0", "waitpid " #pid " status WNOHANG"
 
-/* The ims_rrm spawn that ends every ims_service_start(). */
-#define EV_RRM_OPEN                                                                                                \
-    "ims_routes_clear", "open " RRMLOG " wronly|creat|trunc|cloexec 0644", "fa adddup2 50 1", "fa adddup2 50 2", "fa addclose 50"
+/* The ims_rrm spawn that ends every ims_service_start(), after the stale IPsec SAs are cleared (no ims_rrm runs). */
+#define EV_IPSEC_CLEAR "find ims_rrm 0", "ims_ipsec_clear"
+#define EV_RRM_LOG "ims_routes_clear", "open " RRMLOG " wronly|creat|trunc|cloexec 0644"
+#define EV_RRM_OPEN EV_IPSEC_CLEAR, EV_RRM_LOG, "fa adddup2 50 1", "fa adddup2 50 2", "fa addclose 50"
 #define EV_RRM_ATTR "attr sigdefault INT TERM", "unblock_stop_signals", "attr flags SETSIGDEF|SETSIGMASK|SETSID"
 #define EV_RRM_SPAWN                                                                                               \
     "spawnp on [on][-d][/radio/bin/ims_rrm][-U][453:31,80,387,427,521,1001] env=none"
@@ -802,7 +803,7 @@ static void t_rrm_log_open_fails(void)
     g_open_fail = RRMLOG;
     pids("vpn_pps", 1, 500);
     start_with_wifi(0);
-    EXPECT_EVENTS("find vpn_pps 0", "ims_routes_clear", "open " RRMLOG " wronly|creat|trunc|cloexec 0644", EV_RRM_ATTR, "ims_patch_rrm_binary",
+    EXPECT_EVENTS("find vpn_pps 0", EV_IPSEC_CLEAR, EV_RRM_LOG, EV_RRM_ATTR, "ims_patch_rrm_binary",
                   EV_RRM_SPAWN, "verbose Spawned ims_rrm successfully with PID 1001");
 }
 
@@ -820,11 +821,22 @@ static void t_rrm_second_start_reaps_first(void)
 {
     pids("vpn_pps", 1, 500);
     start_with_wifi(0);
-    CHECK_INT("events after first", g_nev, 13);
+    CHECK_INT("events after first", g_nev, 15);
     g_nev = 0;
     start_with_wifi(0);
     EXPECT_EVENTS("find vpn_pps 0", EV_RRM_OPEN, EV_RRM_ATTR, "ims_patch_rrm_binary", "waitpid 1001 NULL WNOHANG",
                   EV_RRM_SPAWN, "verbose Spawned ims_rrm successfully with PID 1002", "close 50");
+}
+
+/* An ims_rrm that is still running may be using its SAs: they are left alone. */
+static void t_rrm_running_keeps_ipsec(void)
+{
+    pids("vpn_pps", 1, 500);
+    pids("ims_rrm", 1, 700);
+    start_with_wifi(0);
+    EXPECT_EVENTS("find vpn_pps 0", "find ims_rrm 0", EV_RRM_LOG, "fa adddup2 50 1", "fa adddup2 50 2", "fa addclose 50",
+                  EV_RRM_ATTR, "ims_patch_rrm_binary", EV_RRM_SPAWN, "verbose Spawned ims_rrm successfully with PID 1001",
+                  "close 50");
 }
 
 /* A start that failed to spawn leaves nothing to reap. */
@@ -974,6 +986,7 @@ int main(void)
     RUN(t_rrm_log_open_fails);
     RUN(t_rrm_spawn_fails);
     RUN(t_rrm_second_start_reaps_first);
+    RUN(t_rrm_running_keeps_ipsec);
     RUN(t_rrm_second_start_after_failed_spawn_reaps_nothing);
     printf("%d of %d scenarios failed\n", g_failed, g_run);
     if (!g_failed)

@@ -238,6 +238,12 @@ int mkdir_p(const char *path, mode_t mode)
 
 /* ims_service_start() clears the P-CSCF routes first; ims_routes.c has its own test. */
 void ims_routes_clear(void) { ev("ims_routes_clear"); }
+/* ... and the stale IPsec SAs; ims_ipsec.c has its own test. */
+int ims_ipsec_clear(void)
+{
+    ev("ims_ipsec_clear");
+    return 0;
+}
 
 /* ---- The libc calls ims_service.c makes ---- */
 static jmp_buf g_exit_jmp;

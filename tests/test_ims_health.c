@@ -244,6 +244,7 @@ static int g_pps_lte, g_pps_ims_idle, g_pps_phone_idle, g_radio_off;
 static int g_pps_wifi_off; /* Wi-Fi is not the default interface */
 static int g_alias_result;
 static const char *g_icon_text;  /* content of the navigator icon object, NULL: unreadable */
+static int g_sa_count;           /* transport-mode IPsec SAs in the kernel */
 
 /* Queries. */
 int ims_status_registered(void) { return g_connected || (g_connect_at && g_now >= g_connect_at); }
@@ -258,6 +259,7 @@ int find_pid_by_name(const char *name, int strict)
     return g_rrm_pid;
 }
 int dial_state_voice_off(void) { return g_voice_off; }
+int ims_ipsec_sa_count(void) { return g_sa_count; }
 
 radio_state_t radio_state_read(void)
 {
@@ -1111,6 +1113,82 @@ static void t_health_wifi_clears_down_timer(void)
     EXPECT_EVENTS(PDN, GAVE_UP, "ims_stats_on_failure");
 }
 
+/* ---- Stale IPsec SAs while registered ---- */
+#define SA_LOG(n) "log [BBE] IPSEC_SA: " #n " in the kernel, restarting IMS"
+#define SA_RESTART(n) SA_LOG(n), "ims_service_stop", "ims_service_start"
+
+static void t_health_ipsec_restart(void)
+{
+    int was_ready = 1;
+    g_connected = 1;
+    g_sa_count = 24;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, SA_RESTART(24));
+    CHECK_INT("was_ready", was_ready, 1);
+}
+
+static void t_health_ipsec_restart_wifi(void)
+{
+    int was_ready = 1;
+    g_wifi_calling = 1;
+    g_connected = 1;
+    g_sa_count = 24;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, SA_LOG(24), "log [BBE] WIFI_CALLING_RESTART: stale IPsec SAs", "ims_service_stop",
+                  "ims_service_start", EPDG_RELOAD);
+}
+
+static void t_health_ipsec_below_limit(void)
+{
+    int was_ready = 1;
+    g_connected = 1;
+    g_sa_count = 23;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+}
+
+/* Not during a call, and the next look is 600 s after the last one. */
+static void t_health_ipsec_call_then_interval(void)
+{
+    int was_ready = 1;
+    g_connected = 1;
+    g_sa_count = 24;
+    g_pps_phone_idle = 0;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_pps_phone_idle = 1;
+    g_now = T0 + 590; /* the last health pass before 600 s, which run every 10 s */
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_now = T0 + 600;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, SA_RESTART(24));
+}
+
+/* Three restarts in a row at most while the count stays high; a pass with a low count allows three more. */
+static void t_health_ipsec_three_restarts(void)
+{
+    int was_ready = 1;
+    g_connected = 1;
+    g_sa_count = 30;
+    for (int i = 0; i < 3; i++)
+    {
+        ims_registration_check_health(&was_ready);
+        EXPECT_EVENTS(PDN, SA_RESTART(30));
+        g_now += 600;
+    }
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_sa_count = 8;
+    g_now += 600;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_sa_count = 24;
+    g_now += 600;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, SA_RESTART(24));
+}
+
 /* ====================================================================================== */
 /* 4. radio_power_set()                                                                    */
 /* ====================================================================================== */
@@ -1349,6 +1427,11 @@ int main(void)
     RUN(t_health_wifi_rrm_not_running);
     RUN(t_health_wifi_rrm_gone_reconnect_reloads);
     RUN(t_health_wifi_clears_down_timer);
+    RUN(t_health_ipsec_restart);
+    RUN(t_health_ipsec_restart_wifi);
+    RUN(t_health_ipsec_below_limit);
+    RUN(t_health_ipsec_call_then_interval);
+    RUN(t_health_ipsec_three_restarts);
 
     RUN(t_radio_power);
 

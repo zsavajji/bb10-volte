@@ -80,6 +80,7 @@ int read_file(const char *path, char *buf, size_t max_len)
 int ims_status_registered(void) { return g_connected; }
 int daemon_indicator_icon_state(char *buf) { (void)buf; return 0; }
 int find_pid_by_name(const char *name, int strict) { (void)name; (void)strict; return 1; }
+int ims_ipsec_sa_count(void) { return 0; }
 int radio_state_ready(const radio_state_t *st) { (void)st; return 1; }
 radio_state_t radio_state_read(void) { return g_radio_state; }
 /* The app's "VoLTE off" arrives through the busy poll after g_off_after polls (-1: never). */

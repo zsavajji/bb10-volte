@@ -1,5 +1,6 @@
 #include "ims_service.h"
 #include "wifi_epdg_vpn.h"
+#include "ims_ipsec.h"
 #include "ims_routes.h"
 #include "ims_patch.h"
 #include "platform_paths.h"
@@ -59,6 +60,11 @@ void ims_service_stop(void)
 void ims_service_start(void)
 {
     wifi_epdg_vpn_prepare();
+    /* The kernel holds 32 IPsec SAs and a registration needs 4. A vpn_pps restart (just above) and some
+       re-registrations leave theirs behind, and once the table is full ims_rrm registers with half its SAs:
+       calls then stop arriving over IMS. Nothing uses a transport-mode SA while ims_rrm is stopped. */
+    if (find_pid_by_name("ims_rrm", 0) == 0)
+        ims_ipsec_clear();
     /* Before the log below is truncated: it lists the routes the last ims_rrm asked for. */
     ims_routes_clear();
 

@@ -6,6 +6,7 @@
 #include "carrier_publish.h"
 #include "ims_stats.h"
 #include "ims_service.h"
+#include "ims_ipsec.h"
 #include "wifi_calling.h"
 #include "ims_routes.h"
 #include "data_reattach.h"
@@ -33,6 +34,9 @@
 #define ALIAS_CHECK_INTERVAL_SEC 60
 #define WIFI_STUCK_SEC 180      /* An ePDG attempt (IKE, EAP-AKA, REGISTER) takes well under a minute */
 #define WIFI_STUCK_MAX_SEC 1800 /* Each restart reloads the carrier config, which drops mobile data for seconds */
+#define IPSEC_SA_CHECK_SEC 600
+/* Of the kernel's 32, tunnel SAs included: room left for one registration and one re-registration. */
+#define IPSEC_SA_HIGH 24
 
 static int g_radio_reset_spent = 0;
 
@@ -237,6 +241,8 @@ void ims_registration_check_health(int *was_ready)
     static time_t last_alias_check = 0;
     static time_t wifi_down_since = 0;
     static int wifi_wait = WIFI_STUCK_SEC;
+    static time_t last_sa_check = 0;
+    static int sa_restarts = 0;
 
     ims_routes_log_pdn_prefixes();
 
@@ -270,6 +276,29 @@ void ims_registration_check_health(int *was_ready)
         down_since = 0;
         retry_wait = IMS_DOWN_GRACE_SEC;
         wifi_down_since = 0;
+
+        /* Stale SAs build up slowly while one ims_rrm stays registered (seen over Wi-Fi); a restart clears them
+           in ims_service_start(). At most three times in a row, in case clearing does not work on this phone. */
+        if (now - last_sa_check >= IPSEC_SA_CHECK_SEC)
+        {
+            last_sa_check = now;
+            int stale = ims_ipsec_sa_count();
+            if (stale < IPSEC_SA_HIGH)
+                sa_restarts = 0;
+            else if (sa_restarts < 3 && pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
+            {
+                sa_restarts++;
+                log_msg("[BBE] IPSEC_SA: %d in the kernel, restarting IMS", stale);
+                if (g_wifi_calling)
+                    wifi_calling_restart("stale IPsec SAs");
+                else
+                {
+                    ims_service_stop();
+                    if (!g_restart_requested)
+                        ims_service_start();
+                }
+            }
+        }
     }
     else if (g_wifi_calling && find_pid_by_name("ims_rrm", 0) > 0)
     {

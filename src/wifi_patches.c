@@ -149,7 +149,8 @@ const char *wifi_patches_vpn_pps_binary(void)
 /* iked asks for and reads the P-CSCF as private configuration attributes 0x4005 (IPv4) and 0x4006 (IPv6, 17 bytes:
    address and prefix length), a pre-standard form. RFC 7651 / TS 24.302 ePDGs use P_CSCF_IP4_ADDRESS (20, 4 bytes)
    and P_CSCF_IP6_ADDRESS (21, 16 bytes), and ignore the private ones. Two range checks keep the attribute API to the
-   private range (0x4000-0x7fff), and a third, in the list both use, drops the rest. The address is handed
+   private range (0x4000-0x7fff), as do the list both use and the CP payload encoder. The list free routine still
+   frees value buffers only for private types, so a type-20/21 reply value (4-16 bytes) leaks once per login. The address is handed
    on as "%s/%d"; with 16 bytes there is no prefix, so the format ends after the address, the form rovemgr passes to
    ims_rrm from an LTE bearer. */
 #define IKED_SYSTEM "/usr/sbin/iked"
@@ -168,6 +169,10 @@ static const patch_t iked_patches[] = {
        / bcs -> four nops: every type goes in. The reply list's consumer skips types it does not know. */
     {0x42838, 8, {0x28, 0xbf, 0x47, 0xf2, 0x03, 0x57, 0x50, 0xd2}, {0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf},
      PATCH_ALWAYS},
+    /* CP payload encoder (file 0x44190): a type from 0x10 up outside the private range fails with 0x7503, so IKE_AUTH
+       was never built or sent (2.51-81, Spark NZ and Vodafone UA: "Ignoring error 0x8002", then a 30 s session
+       timeout). bhi -> nop: the attribute goes out as type, length and value. */
+    {0x44336, 2, {0x31, 0xd8}, {0x00, 0xbf}, PATCH_ALWAYS},
     /* Reply formatter (file 0x2a000): types 20 / 21, and a 16-byte IPv6 value (cmp r3,#17 -> #16). */
     {0x2a04a, 4, {0x44, 0xf2, 0x05, 0x03}, {0x40, 0xf2, 0x14, 0x03}, PATCH_ALWAYS},
     {0x2a05c, 4, {0x44, 0xf2, 0x06, 0x03}, {0x40, 0xf2, 0x15, 0x03}, PATCH_ALWAYS},

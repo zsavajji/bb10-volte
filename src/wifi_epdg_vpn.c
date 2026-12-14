@@ -226,13 +226,9 @@ static void vpn_pps_drop_epdg(void)
                                                 : "[BBE] VPN_PPS: down, a reboot restores it");
 }
 
-/* iked is started here because vpn_pps cannot spawn it (EPERM, probably the ability it denies after
-   init); the adapter attaches to the running one. */
-/* ponytail: started once; if iked dies the adapter cannot start another until the next ims_service_start(). */
-static void start_iked(void)
+/* Spawns iked once. Returns 1 if it is running 2 s later. */
+static int spawn_iked(void)
 {
-    if (find_pid_by_name("iked", 0) > 0)
-        return;
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     spawnattr_unblock_stop_signals(&attr);
@@ -244,7 +240,7 @@ static void start_iked(void)
     if (status != 0)
     {
         log_msg("[BBE] IKED: start failed: %s", strerror(status));
-        return;
+        return 0;
     }
     sleep(2);
     int started = find_pid_by_name("iked", 0) > 0;
@@ -252,10 +248,28 @@ static void start_iked(void)
     if (started)
     {
         log_msg("[BBE] IKED: started");
-        return;
+        return 1;
     }
     log_msg("[BBE] IKED: exited at start");
     log_vpn_start_output("IKED");
+    return 0;
+}
+
+/* iked is started here because vpn_pps cannot spawn it (EPERM, probably the ability it denies after
+   init); the adapter attaches to the running one. Right after an install the new iked was once gone
+   within 2 s with no output (Vodafone UA, 2026-12-13: Wi-Fi calling dead until a reboot), so a failed
+   start gets one more try a few seconds later. */
+/* ponytail: two tries; if iked dies later the adapter cannot start another until the next ims_service_start(). */
+#define IKED_RETRY_SEC 5
+static void start_iked(void)
+{
+    if (find_pid_by_name("iked", 0) > 0)
+        return;
+    if (spawn_iked())
+        return;
+    sleep(IKED_RETRY_SEC);
+    log_msg("[BBE] IKED: second try");
+    spawn_iked();
 }
 
 /* io-pkt drops the P-CSCF's SIP IPsec replies inside a NAT-T tunnel (see devnp-volte-natt.c); this module's input

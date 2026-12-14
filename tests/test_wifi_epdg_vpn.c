@@ -56,6 +56,8 @@
         "fa addopen 0 /dev/null rdonly 0000", "fa addopen 1 " VLOG " wronly|creat|append 0644", "fa adddup2 1 2",  \
         "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/init/iked_patched][-F][-v3] env=inherit"
 #define EV_IKED(pid) EV_IKED_SPAWN, "sleep 2", "find iked 0", "waitpid " #pid " status WNOHANG"
+/* A failed start gets one more try. */
+#define EV_IKED_RETRY "sleep 5", "log [BBE] IKED: second try"
 
 /* The ims_rrm spawn that ends every ims_service_start(), after the stale IPsec SAs are cleared (no ims_rrm runs). */
 #define EV_IPSEC_CLEAR "find ims_rrm 0", "ims_ipsec_clear"
@@ -442,7 +444,8 @@ static void t_iked_spawn_error(void)
     fs_put(PIDF, "500");
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_IKED_SPAWN, "log [BBE] IKED: start failed: Operation not permitted",
-                  EV_RRM(1002));
+                  EV_IKED_RETRY, EV_IKED(1002), "log [BBE] IKED: exited at start",
+                  "log [BBE] IKED: start output: --- iked\n--- iked\n", EV_RRM(1003));
 }
 
 static void t_iked_exits_at_start(void)
@@ -455,7 +458,9 @@ static void t_iked_exits_at_start(void)
     fs_put(PIDF, "500");
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_IKED(1001), "log [BBE] IKED: exited with status 1",
-                  "log [BBE] IKED: exited at start", "log [BBE] IKED: start output: --- iked\nboom\n", EV_RRM(1002));
+                  "log [BBE] IKED: exited at start", "log [BBE] IKED: start output: --- iked\nboom\n", EV_IKED_RETRY,
+                  EV_IKED(1002), "log [BBE] IKED: exited with status 1", "log [BBE] IKED: exited at start",
+                  "log [BBE] IKED: start output: --- iked\nboom\n--- iked\n", EV_RRM(1003));
 }
 
 static void t_iked_killed_by_signal(void)
@@ -467,7 +472,9 @@ static void t_iked_killed_by_signal(void)
     fs_put(PIDF, "500");
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_IKED(1001), "log [BBE] IKED: killed by signal 9",
-                  "log [BBE] IKED: exited at start", "log [BBE] IKED: start output: --- iked\n", EV_RRM(1002));
+                  "log [BBE] IKED: exited at start", "log [BBE] IKED: start output: --- iked\n", EV_IKED_RETRY,
+                  EV_IKED(1002), "log [BBE] IKED: killed by signal 9", "log [BBE] IKED: exited at start",
+                  "log [BBE] IKED: start output: --- iked\n--- iked\n", EV_RRM(1003));
 }
 
 static void t_iked_gone_but_not_reaped(void)
@@ -477,7 +484,20 @@ static void t_iked_gone_but_not_reaped(void)
     fs_put(PIDF, "500");
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_IKED(1001), "log [BBE] IKED: exited at start",
-                  "log [BBE] IKED: start output: --- iked\n", EV_RRM(1002));
+                  "log [BBE] IKED: start output: --- iked\n", EV_IKED_RETRY, EV_IKED(1002),
+                  "log [BBE] IKED: exited at start", "log [BBE] IKED: start output: --- iked\n--- iked\n", EV_RRM(1003));
+}
+
+/* The first iked is gone at once (as after an install on Vodafone UA), the second stays. */
+static void t_iked_second_try_works(void)
+{
+    pids("vpn_pps", 1, 500);
+    pids("iked", 3, 0, 0, 700);
+    fs_put(PIDF, "500");
+    start_with_wifi(1);
+    EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_IKED(1001), "log [BBE] IKED: exited at start",
+                  "log [BBE] IKED: start output: --- iked\n", EV_IKED_RETRY, EV_IKED(1002), "log [BBE] IKED: started",
+                  EV_RRM(1003));
 }
 
 /* The start output in the log is its last 300 bytes: "--- iked\n" is 9, so 291 more is 300 whole. */
@@ -955,6 +975,7 @@ int main(void)
     RUN(t_iked_exits_at_start);
     RUN(t_iked_killed_by_signal);
     RUN(t_iked_gone_but_not_reaped);
+    RUN(t_iked_second_try_works);
     RUN(t_iked_output_exactly_300);
     RUN(t_iked_output_301_loses_first_byte);
     RUN(t_iked_output_long_keeps_tail);

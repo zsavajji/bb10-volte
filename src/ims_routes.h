@@ -10,4 +10,7 @@ void ims_routes_add_missing(void);
 void ims_routes_format_prefix48(const unsigned char addr[16], char *out, size_t size);
 void ims_routes_log_pdn_prefixes(void);
 
+/* 1 when an ePDG tunnel is up: an ipsecN interface that is up and holds a non-link-local address. */
+int ims_routes_tunnel_up(void);
+
 #endif /* IMS_ROUTES_H */

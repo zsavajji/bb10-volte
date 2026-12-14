@@ -115,6 +115,7 @@ void ims_service_allow_provisioning(void) {}
 void ims_routes_delete_stale(void) {}
 void ims_routes_add_missing(void) {}
 void ims_routes_log_pdn_prefixes(void) {}
+int ims_routes_tunnel_up(void) { return 0; }
 void ims_stats_on_drop(void) {}
 void ims_stats_on_success(void) {}
 void ims_stats_on_failure(void) {}

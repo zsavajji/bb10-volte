@@ -7,6 +7,7 @@
 #include <string.h>
 #include <errno.h>
 #include <ifaddrs.h>
+#include <net/if.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -152,6 +153,29 @@ void ims_routes_log_pdn_prefixes(void)
         snprintf(last, sizeof(last), "%s", now);
         log_msg("[BBE] PDN: %s", now);
     }
+}
+
+int ims_routes_tunnel_up(void)
+{
+    struct ifaddrs *list;
+    int up = 0;
+
+    if (getifaddrs(&list) != 0)
+        return 0;
+    for (struct ifaddrs *ifa = list; ifa && !up; ifa = ifa->ifa_next)
+    {
+        if (!ifa->ifa_addr || strncmp(ifa->ifa_name, "ipsec", 5) != 0 || !(ifa->ifa_flags & IFF_UP))
+            continue;
+        if (ifa->ifa_addr->sa_family == AF_INET)
+            up = 1;
+        else if (ifa->ifa_addr->sa_family == AF_INET6)
+        {
+            const unsigned char *a = ((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr.s6_addr;
+            up = !(a[0] == 0xfe && (a[1] & 0xc0) == 0x80);
+        }
+    }
+    freeifaddrs(list);
+    return up;
 }
 
 /* These static routes outlive an IP change: a carrier reload or a new bearer gives the IMS PDN a new address,

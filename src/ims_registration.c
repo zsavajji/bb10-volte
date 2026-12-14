@@ -34,6 +34,7 @@
 #define ALIAS_CHECK_INTERVAL_SEC 60
 #define WIFI_STUCK_SEC 180      /* An ePDG attempt (IKE, EAP-AKA, REGISTER) takes well under a minute */
 #define WIFI_STUCK_MAX_SEC 1800 /* Each restart reloads the carrier config, which drops mobile data for seconds */
+#define WIFI_TUNNEL_STUCK_SEC 45 /* With the tunnel up: a registration over it takes seconds, a lost UDP REGISTER 32 s */
 #define IPSEC_SA_CHECK_SEC 600
 /* Of the kernel's 32, tunnel SAs included: room left for one registration and one re-registration. */
 #define IPSEC_SA_HIGH 24
@@ -241,6 +242,7 @@ void ims_registration_check_health(int *was_ready)
     static time_t last_alias_check = 0;
     static time_t wifi_down_since = 0;
     static int wifi_wait = WIFI_STUCK_SEC;
+    static time_t tunnel_since = 0;
     static time_t last_sa_check = 0;
     static int sa_restarts = 0;
 
@@ -255,6 +257,7 @@ void ims_registration_check_health(int *was_ready)
         down_since = 0; /* The state-change path owns IMS while conditions are lost. */
         retry_wait = IMS_DOWN_GRACE_SEC;
         wifi_down_since = 0;
+        tunnel_since = 0;
         return;
     }
 
@@ -276,6 +279,7 @@ void ims_registration_check_health(int *was_ready)
         down_since = 0;
         retry_wait = IMS_DOWN_GRACE_SEC;
         wifi_down_since = 0;
+        tunnel_since = 0;
 
         /* Stale SAs build up slowly while one ims_rrm stays registered (seen over Wi-Fi); a restart clears them
            in ims_service_start(). At most three times in a row, in case clearing does not work on this phone. */
@@ -322,6 +326,7 @@ void ims_registration_check_health(int *was_ready)
             {
                 wifi_calling_restart("interworking alias repaired");
                 wifi_down_since = now;
+                tunnel_since = 0;
                 return;
             }
         }
@@ -332,12 +337,23 @@ void ims_registration_check_health(int *was_ready)
         int wait = pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm")
                        ? wifi_wait
                        : wifi_wait / (WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC);
+        /* With the tunnel up the ePDG attempt is over, and the long wait protects nothing. Seen on Vodafone UA
+           (2.51-82): the first REGISTER after the move to Wi-Fi left while the alias briefly had no address, its TCP
+           connection was reset, and ims_rrm sent no other. So a quarter of the wait, from when the tunnel is first
+           seen: 45 s, 90 s, ... A registration that fails over a working tunnel still backs off. */
+        if (!ims_routes_tunnel_up())
+            tunnel_since = 0;
+        else if (tunnel_since == 0)
+            tunnel_since = now;
+        int over_tunnel =
+            tunnel_since != 0 && (long)(now - tunnel_since) >= wifi_wait / (WIFI_STUCK_SEC / WIFI_TUNNEL_STUCK_SEC);
         /* A reload drops mobile data for a few seconds, so not during a call. */
-        if ((long)(now - wifi_down_since) >= wait &&
+        if (((long)(now - wifi_down_since) >= wait || over_tunnel) &&
             pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
         {
-            wifi_calling_restart("IMS not registered");
+            wifi_calling_restart(over_tunnel ? "IMS not registered over the tunnel" : "IMS not registered");
             wifi_down_since = now;
+            tunnel_since = 0;
             wifi_wait = wifi_wait * 2 > WIFI_STUCK_MAX_SEC ? WIFI_STUCK_MAX_SEC : wifi_wait * 2;
         }
     }
@@ -345,6 +361,7 @@ void ims_registration_check_health(int *was_ready)
     {
         down_since = now;
         wifi_down_since = 0; /* this path restarts ims_rrm, and a new one gets the full WIFI_STUCK_SEC */
+        tunnel_since = 0;
     }
     else if ((long)(now - down_since) >= retry_wait)
     {

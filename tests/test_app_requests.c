@@ -25,8 +25,8 @@
     "run_cmd_spawn(/bin/sh -c PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin; export PATH; "   \
     "cat \"/data/volte-debug.sh\" | sh -s \"/var/tmp/volte-debug-bundle\")\n"                 \
     "zip_directory(/var/tmp/volte-debug-bundle,"                                              \
-    "/accounts/1000/shared/documents/volte-debug-20231114.zip)\n"                             \
-    "status[idle] <Debug log saved: volte-debug-20231114.zip>\n"                              \
+    "/accounts/1000/shared/documents/volte-debug-20231114-2213.zip)\n"                             \
+    "status[idle] <Debug log saved: volte-debug-20231114-2213.zip>\n"                              \
     "run_cmd_spawn(rm -rf /var/tmp/volte-debug-bundle)\n"
 #define FETCH_TRACE_OK                                                                        \
     "status[applying] <Downloading the carrier list...>\n"                                    \
@@ -1581,9 +1581,9 @@ static void debug_succeeds(void)
     CHECK_TRACE(DEBUG_TRACE_OK);
     CHECK(g_hook_seen);
     CHECK_ST("debug_state", "done");
-    CHECK_ST("debug_file", "volte-debug-20231114.zip");
+    CHECK_ST("debug_file", "volte-debug-20231114-2213.zip");
     CHECK_ST("state", "idle");
-    CHECK_ST("message", "Debug log saved: volte-debug-20231114.zip");
+    CHECK_ST("message", "Debug log saved: volte-debug-20231114-2213.zip");
 }
 
 static void debug_collection_fails(void)
@@ -1615,20 +1615,20 @@ static void debug_zip_fails(void)
                 "run_cmd_spawn(/bin/sh -c PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin; export PATH; "
                 "cat \"/data/volte-debug.sh\" | sh -s \"/var/tmp/volte-debug-bundle\")\n"
                 "zip_directory(/var/tmp/volte-debug-bundle,"
-                "/accounts/1000/shared/documents/volte-debug-20231114.zip)\n"
+                "/accounts/1000/shared/documents/volte-debug-20231114-2213.zip)\n"
                 "status[error] <Debug log failed>\n");
     CHECK_ST("debug_state", "error");
     CHECK_ST("debug_file", "");
 }
 
-static void debug_name_follows_the_date(void)
+static void debug_name_follows_the_date_and_time(void)
 {
     env_default();
     boot();
     g_now = 1767225599; /* 2025-12-31 23:59:59 UTC */
     do_request("debug=1");
-    CHECK_ST("debug_file", "volte-debug-20251231.zip");
-    CHECK_ST("message", "Debug log saved: volte-debug-20251231.zip");
+    CHECK_ST("debug_file", "volte-debug-20251231-2359.zip");
+    CHECK_ST("message", "Debug log saved: volte-debug-20251231-2359.zip");
 }
 
 static void debug_again_after_failure_clears_the_file(void)
@@ -1636,7 +1636,7 @@ static void debug_again_after_failure_clears_the_file(void)
     env_default();
     boot();
     do_request("debug=1");
-    CHECK_ST("debug_file", "volte-debug-20231114.zip");
+    CHECK_ST("debug_file", "volte-debug-20231114-2213.zip");
     g_spawn_n = 0;
     g_spawn_rc[1] = 1;
     do_request("debug=1");
@@ -2109,7 +2109,7 @@ int main(void)
     RUN(debug_succeeds);
     RUN(debug_collection_fails);
     RUN(debug_zip_fails);
-    RUN(debug_name_follows_the_date);
+    RUN(debug_name_follows_the_date_and_time);
     RUN(debug_again_after_failure_clears_the_file);
     RUN(debug_during_call_runs);
     RUN(debug_zero_is_not_a_debug_request);

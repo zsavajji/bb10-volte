@@ -15,16 +15,16 @@ void app_debug_report_run(void)
     char zip[512];
     char name[64];
     char cmd[1024];
-    char date[16];
+    char date[16]; /* with the time: same-day bundles get different names, so an older one is not sent by mistake */
     time_t now = time(NULL);
     struct tm tm_buf;
     struct tm *tm = localtime_r(&now, &tm_buf);
     int rc;
 
     if (tm)
-        strftime(date, sizeof(date), "%Y%m%d", tm);
+        strftime(date, sizeof(date), "%Y%m%d-%H%M", tm);
     else
-        snprintf(date, sizeof(date), "00000000");
+        snprintf(date, sizeof(date), "00000000-0000");
     snprintf(name, sizeof(name), "volte-debug-%s.zip", date);
     snprintf(zip, sizeof(zip), "%s/%s", DOCS_DIR, name);
 

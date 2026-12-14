@@ -96,6 +96,24 @@ save_fields /pps/services/phone/public/status \
     ls -l /var/log/*.core
 } 2>&1 | scrub > "$OUT/system.txt"
 
+# Sockets on SIP ports only (ims_rrm's 500xx sec-agree ports, 5060-5069, the P-CSCF's 9900/9950): which one still holds a
+# port ims_rrm cannot bind ("Bind failed ... :50003"). Other ports stay out: they are other apps' connections. BB10's
+# netstat has no -p and cuts long IPv6 addresses; the port stays visible.
+{
+    echo "--- sip sockets $(date)"
+    netstat -an | grep -E '\.(500[0-9][0-9]|506[0-9]|99[05]0) '
+} 2>&1 | scrub > "$OUT/sockets.txt"
+
+# What keeps the CPU busy (a warm phone): each process's CPU time, twice 10 s apart, to diff. BB10 has no top.
+# procnto's share includes the idle threads (one per core).
+{
+    echo "--- times 1 $(date)"
+    pidin times
+    sleep 10
+    echo "--- times 2 $(date)"
+    pidin times
+} 2>&1 | scrub > "$OUT/cpu.txt"
+
 # The addon's folder is only known from the running daemon's path.
 daemon=
 for word in $(pidin arg 2>/dev/null | grep '[i]ms_manager'); do

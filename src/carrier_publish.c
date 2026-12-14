@@ -254,7 +254,17 @@ void carrier_publish_link_list(void)
     char path[] = CARRIER_IDS_PATH;
     snprintf(target, sizeof(target), "%s/" CARRIER_DB_NAME, g_data_path);
 
-    if (access(target, R_OK) != 0 || path_linked_to(path, target))
+    /* An install can empty data/ while our link stays until a reboot. Through the dead link the SIM is
+       found in no list and the stock copy for a new download cannot be made, so every fetch fails (Spark NZ,
+       twice on 2026-12-14: hours on no carrier profile, Wi-Fi calling with no ePDG). Removing it shows the
+       stock list again. */
+    if (access(target, R_OK) != 0)
+    {
+        if (path_linked_to(path, target) && unlink(path) == 0)
+            log_msg("[BBE] CARRIER_DB_DEAD_LINK_REMOVED");
+        return;
+    }
+    if (path_linked_to(path, target))
         return;
 
     log_msg(link_path(target, path) ? "[BBE] CARRIER_DB_LINKED" : "[BBE] CARRIER_DB_LINK_FAILED");

@@ -500,6 +500,24 @@ static void t_link_list_missing(void)
     CHECK_STR("no link", link_target(IDS), NULL);
 }
 
+/* An install emptied data/ while our link stayed: the dead link goes, so the stock list shows again. */
+static void t_link_dead_removed(void)
+{
+    set_link(IDS, DB);
+    carrier_publish_link_list();
+    EXPECT_EVENTS("unlink " IDS, "log [BBE] CARRIER_DB_DEAD_LINK_REMOVED");
+    CHECK_STR("no link", link_target(IDS), NULL);
+}
+
+/* A link to something else (a built XML, say) is not ours to drop while the list is missing. */
+static void t_link_missing_other_link_kept(void)
+{
+    set_link(IDS, "/data/old.xml");
+    carrier_publish_link_list();
+    EXPECT_NO_EVENTS();
+    CHECK_STR("kept", link_target(IDS), "/data/old.xml");
+}
+
 static void t_link_already_linked(void)
 {
     add_exist(DB);
@@ -779,6 +797,8 @@ int main(void)
     RUN(t_refresh_failure_keeps_built_xml);
     RUN(t_refresh_nothing_to_do_keeps_built_xml);
     RUN(t_link_list_missing);
+    RUN(t_link_dead_removed);
+    RUN(t_link_missing_other_link_kept);
     RUN(t_link_already_linked);
     RUN(t_link_stock_list);
     RUN(t_link_linked_elsewhere);

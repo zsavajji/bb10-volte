@@ -9,4 +9,8 @@ int wifi_patches_link_epdg_adapter(void);
    system binary on another build. */
 const char *wifi_patches_vpn_pps_binary(void);
 
+/* Path of a trusted copy of iked that asks the ePDG for the P-CSCF with the standard attributes, rewritten on
+   each call, or the system binary on another build. */
+const char *wifi_patches_iked_binary(void);
+
 #endif /* WIFI_PATCHES_H */

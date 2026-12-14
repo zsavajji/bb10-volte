@@ -237,7 +237,7 @@ static void start_iked(void)
     posix_spawnattr_init(&attr);
     spawnattr_unblock_stop_signals(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSID);
-    char *args[] = {"on", "-d", "-u", VPN_ID, "-A", "nonroot,allow", "/usr/sbin/iked", "-F", "-v3", NULL};
+    char *args[] = {"on", "-d", "-u", VPN_ID, "-A", "nonroot,allow", (char *)wifi_patches_iked_binary(), "-F", "-v3", NULL};
     pid_t pid;
     int status = spawn_as_vpn("iked", args, &attr, &pid);
     posix_spawnattr_destroy(&attr);

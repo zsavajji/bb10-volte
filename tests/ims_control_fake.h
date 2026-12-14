@@ -613,6 +613,11 @@ const char *wifi_patches_vpn_pps_binary(void)
     return "/init/vpn_pps_patched";
 }
 
+const char *wifi_patches_iked_binary(void)
+{
+    return "/init/iked_patched";
+}
+
 int wifi_patches_link_epdg_adapter(void)
 {
     ev("wifi_patches_link_epdg_adapter");

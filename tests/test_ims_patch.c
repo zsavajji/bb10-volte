@@ -385,7 +385,38 @@ static void check_epdg_adapter(void)
     assert(memcmp(buf + 0x6be8, "\x80\x28\x88\xbf\x16\x24", 6) == 0);
     /* a missing iked no longer sends the load down the launch path */
     assert(memcmp(buf + 0x369a, "\x00\x28\x00\xbf\x80\x4b", 6) == 0);
+    /* "set pcscf6 none" even with private_ipv6_request, and never pcscf4 (both branches are nops before the add r3,pc) */
+    assert(memcmp(buf + 0x8798, "\x04\x99\x00\xbf", 4) == 0);
+    assert(memcmp(buf + 0x87a0, "\xb9\xf1\x00\x0f\x00\xbf\xd3\x4b", 8) == 0);
     assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 0) == 0);
+    free(buf);
+}
+
+/* The iked patches on the real binary, when it is around. */
+static void check_iked(void)
+{
+    const char *path = "re/passport/iked";
+    if (access(path, R_OK) != 0)
+    {
+        printf("skipped iked\n");
+        return;
+    }
+    unsigned char *buf = platform_patch_read(path, IKED_SIZE);
+    size_t n = sizeof(iked_patches) / sizeof(iked_patches[0]);
+    assert(buf);
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 0) == 1);
+    /* movw rN,#21 / #20 at the request, formatter and publisher sites */
+    assert(memcmp(buf + 0x1624e, "\x40\xf2\x15\x02", 4) == 0 && memcmp(buf + 0x162a0, "\x40\xf2\x14\x02", 4) == 0);
+    assert(memcmp(buf + 0x2a04a, "\x40\xf2\x14\x03", 4) == 0 && memcmp(buf + 0x2a05c, "\x40\xf2\x15\x03", 4) == 0);
+    assert(memcmp(buf + 0x2d636, "\x40\xf2\x15\x02", 4) == 0 && memcmp(buf + 0x2d6a0, "\x40\xf2\x14\x02", 4) == 0);
+    /* each publisher site is followed by its bl to the formatter */
+    assert(memcmp(buf + 0x2d63a, "\xfc\xf7\x6d\xfd", 4) == 0 && memcmp(buf + 0x2d6a4, "\xfc\xf7\x38\xfd", 4) == 0);
+    /* private-range checks: cmp.w r3,#0x4000 then nop */
+    assert(memcmp(buf + 0x33d0e, "\xb3\xf5\x80\x4f\x00\xbf", 6) == 0);
+    assert(memcmp(buf + 0x2ed30, "\xb3\xf5\x80\x4f\x00\xbf", 6) == 0);
+    assert(memcmp(buf + 0x2a0a4, "\xf0\x20\x10\x2b", 4) == 0); /* movs r0,#240; cmp r3,#16 */
+    assert(strcmp((char *)buf + 0xa716a, "%s") == 0);
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 0) == 0);
     free(buf);
 }
 
@@ -397,6 +428,7 @@ int main(void)
     check_wifi_toggle();
     check_real_binary();
     check_epdg_adapter();
+    check_iked();
     check_vpn_pps();
     printf("test_ims_patch: OK\n");
     return 0;

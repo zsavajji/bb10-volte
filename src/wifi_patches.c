@@ -92,6 +92,13 @@ static const patch_t epdg_adapter_patches[] = {
        update, so the login goes out with no request and Vodafone UA hands out a new prefix. iked uses only the
        override's 16 address bytes. (it ne -> it hi after cmp r0,#0x80) */
     {0x6bea, 2, {0x18, 0xbf}, {0x88, 0xbf}, PATCH_ALWAYS},
+    /* P-CSCF: the adapter writes "set pcscf6 none" (iked then asks the ePDG for P-CSCF addresses) only when the
+       profile has no private_ipv6_request, i.e. never on a handover from LTE, where ims_rrm is expected to have
+       its LTE P-CSCFs already. It may have none (Spark NZ: Wi-Fi taken before any LTE registration, ims_rrm stuck
+       "Locating P-CSCF"), so always ask (cbnz -> nop), and always for IPv6, since the tunnel's inner address is
+       IPv6 while ipv6flag is unset in our profile (beq -> nop). */
+    {0x879a, 2, {0xb9, 0xb9}, {0x00, 0xbf}, PATCH_ALWAYS},
+    {0x87a4, 2, {0x02, 0xd0}, {0x00, 0xbf}, PATCH_ALWAYS},
 };
 
 /* vpn_pps loads libvpn_adapter_<name>_g.so instead of the stock adapter when it is a newer regular
@@ -136,5 +143,43 @@ const char *wifi_patches_vpn_pps_binary(void)
     if (!platform_patch_trusted_copy(VPN_PPS_SYSTEM, VPN_PPS_SIZE, vpn_pps_patches,
                             sizeof(vpn_pps_patches) / sizeof(vpn_pps_patches[0]), path, "VPN_PPS_BIN"))
         return VPN_PPS_SYSTEM;
+    return path;
+}
+
+/* iked asks for and reads the P-CSCF as private configuration attributes 0x4005 (IPv4) and 0x4006 (IPv6, 17 bytes:
+   address and prefix length), a pre-standard form. RFC 7651 / TS 24.302 ePDGs use P_CSCF_IP4_ADDRESS (20, 4 bytes)
+   and P_CSCF_IP6_ADDRESS (21, 16 bytes), and ignore the private ones. Two range checks keep the attribute API to the
+   private range (0x4000-0x7fff); the reply parser already stores any type it does not know. The address is handed
+   on as "%s/%d"; with 16 bytes there is no prefix, so the format ends after the address, the form rovemgr passes to
+   ims_rrm from an LTE bearer. */
+#define IKED_SYSTEM "/usr/sbin/iked"
+#define IKED_SIZE 729520
+static const patch_t iked_patches[] = {
+    /* Login (file 0x15f98): CFG_REQUEST attribute for pcscf6 / pcscf4, movw r2,#0x4006 / #0x4005 -> #21 / #20. */
+    {0x1624e, 4, {0x44, 0xf2, 0x06, 0x02}, {0x40, 0xf2, 0x15, 0x02}, PATCH_ALWAYS},
+    {0x162a0, 4, {0x44, 0xf2, 0x05, 0x02}, {0x40, 0xf2, 0x14, 0x02}, PATCH_ALWAYS},
+    /* Request builder: drop the private-range check (bcs -> nop). */
+    {0x33d12, 2, {0x1c, 0xd2}, {0x00, 0xbf}, PATCH_ALWAYS},
+    /* Reply getter: the same check. */
+    {0x2ed34, 2, {0x3a, 0xd2}, {0x00, 0xbf}, PATCH_ALWAYS},
+    /* Reply formatter (file 0x2a000): types 20 / 21, and a 16-byte IPv6 value (cmp r3,#17 -> #16). */
+    {0x2a04a, 4, {0x44, 0xf2, 0x05, 0x03}, {0x40, 0xf2, 0x14, 0x03}, PATCH_ALWAYS},
+    {0x2a05c, 4, {0x44, 0xf2, 0x06, 0x03}, {0x40, 0xf2, 0x15, 0x03}, PATCH_ALWAYS},
+    {0x2a0a6, 2, {0x11, 0x2b}, {0x10, 0x2b}, PATCH_ALWAYS},
+    /* Status for vpn_pps (file 0x2d04c): publish the pcscf6 / pcscf4 lists of types 21 / 20. */
+    {0x2d636, 4, {0x44, 0xf2, 0x06, 0x02}, {0x40, 0xf2, 0x15, 0x02}, PATCH_ALWAYS},
+    {0x2d6a0, 4, {0x44, 0xf2, 0x05, 0x02}, {0x40, 0xf2, 0x14, 0x02}, PATCH_ALWAYS},
+    /* "%s/%d" -> "%s": the address alone. Only the formatter above uses this string. */
+    {0xa716c, 1, {0x2f}, {0x00}, PATCH_ALWAYS},
+};
+
+const char *wifi_patches_iked_binary(void)
+{
+    static char path[PATH_BUF];
+
+    snprintf(path, sizeof(path), "%s/iked", g_init_path);
+    if (!platform_patch_trusted_copy(IKED_SYSTEM, IKED_SIZE, iked_patches, sizeof(iked_patches) / sizeof(iked_patches[0]),
+                                     path, "IKED_BIN"))
+        return IKED_SYSTEM;
     return path;
 }

@@ -54,7 +54,7 @@
 #define EV_IKED_SPAWN                                                                                              \
     "unblock_stop_signals", "attr flags SETSIGMASK|SETSID", "append " VLOG " --- iked\n",                          \
         "fa addopen 0 /dev/null rdonly 0000", "fa addopen 1 " VLOG " wronly|creat|append 0644", "fa adddup2 1 2",  \
-        "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/usr/sbin/iked][-F][-v3] env=inherit"
+        "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/init/iked_patched][-F][-v3] env=inherit"
 #define EV_IKED(pid) EV_IKED_SPAWN, "sleep 2", "find iked 0", "waitpid " #pid " status WNOHANG"
 
 /* The ims_rrm spawn that ends every ims_service_start(), after the stale IPsec SAs are cleared (no ims_rrm runs). */

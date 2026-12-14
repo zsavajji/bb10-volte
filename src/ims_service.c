@@ -63,7 +63,7 @@ void ims_service_start(void)
     /* The kernel holds 32 IPsec SAs and a registration needs 4. A vpn_pps restart (just above) and some
        re-registrations leave theirs behind, and once the table is full ims_rrm registers with half its SAs:
        calls then stop arriving over IMS. Nothing uses a transport-mode SA while ims_rrm is stopped. */
-    if (find_pid_by_name("ims_rrm", 0) == 0)
+    if (find_pid_by_name("ims_rrm", 0) <= 0)
         ims_ipsec_clear();
     /* Before the log below is truncated: it lists the routes the last ims_rrm asked for. */
     ims_routes_clear();

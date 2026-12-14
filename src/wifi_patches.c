@@ -149,7 +149,7 @@ const char *wifi_patches_vpn_pps_binary(void)
 /* iked asks for and reads the P-CSCF as private configuration attributes 0x4005 (IPv4) and 0x4006 (IPv6, 17 bytes:
    address and prefix length), a pre-standard form. RFC 7651 / TS 24.302 ePDGs use P_CSCF_IP4_ADDRESS (20, 4 bytes)
    and P_CSCF_IP6_ADDRESS (21, 16 bytes), and ignore the private ones. Two range checks keep the attribute API to the
-   private range (0x4000-0x7fff); the reply parser already stores any type it does not know. The address is handed
+   private range (0x4000-0x7fff), and a third, in the list both use, drops the rest. The address is handed
    on as "%s/%d"; with 16 bytes there is no prefix, so the format ends after the address, the form rovemgr passes to
    ims_rrm from an LTE bearer. */
 #define IKED_SYSTEM "/usr/sbin/iked"
@@ -162,6 +162,12 @@ static const patch_t iked_patches[] = {
     {0x33d12, 2, {0x1c, 0xd2}, {0x00, 0xbf}, PATCH_ALWAYS},
     /* Reply getter: the same check. */
     {0x2ed34, 2, {0x3a, 0xd2}, {0x00, 0xbf}, PATCH_ALWAYS},
+    /* Attribute list add (file 0x427f0), used for the request and by the reply parser: it takes types 8, 10, 11, 15
+       and the private range, and fails the rest with 0x7503 (2.51-80 on Vodafone UA: "Cannot set request for
+       private CP PCSCF_ADDR_V6" and no login; a type-21 reply would also have been dropped). it cs / movwcs r7,#0x7503
+       / bcs -> four nops: every type goes in. The reply list's consumer skips types it does not know. */
+    {0x42838, 8, {0x28, 0xbf, 0x47, 0xf2, 0x03, 0x57, 0x50, 0xd2}, {0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf},
+     PATCH_ALWAYS},
     /* Reply formatter (file 0x2a000): types 20 / 21, and a 16-byte IPv6 value (cmp r3,#17 -> #16). */
     {0x2a04a, 4, {0x44, 0xf2, 0x05, 0x03}, {0x40, 0xf2, 0x14, 0x03}, PATCH_ALWAYS},
     {0x2a05c, 4, {0x44, 0xf2, 0x06, 0x03}, {0x40, 0xf2, 0x15, 0x03}, PATCH_ALWAYS},

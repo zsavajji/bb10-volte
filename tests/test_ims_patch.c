@@ -414,6 +414,8 @@ static void check_iked(void)
     /* private-range checks: cmp.w r3,#0x4000 then nop */
     assert(memcmp(buf + 0x33d0e, "\xb3\xf5\x80\x4f\x00\xbf", 6) == 0);
     assert(memcmp(buf + 0x2ed30, "\xb3\xf5\x80\x4f\x00\xbf", 6) == 0);
+    /* list add: cmp.w r3,#0x4000 then four nops, the type in r7 kept */
+    assert(memcmp(buf + 0x42834, "\xb3\xf5\x80\x4f\x00\xbf\x00\xbf\x00\xbf\x00\xbf", 12) == 0);
     assert(memcmp(buf + 0x2a0a4, "\xf0\x20\x10\x2b", 4) == 0); /* movs r0,#240; cmp r3,#16 */
     assert(strcmp((char *)buf + 0xa716a, "%s") == 0);
     assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 0) == 0);

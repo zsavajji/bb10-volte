@@ -11,6 +11,7 @@
 #include "platform_lifecycle.h"
 #include "sim_identity.h"
 #include "platform_file.h"
+#include "platform_paths.h"
 #include "switches.h"
 #include "ims_patch.h"
 #include "ims_voice_flag.h"
@@ -61,6 +62,14 @@ static int read_request(char *text, size_t len)
     return r;
 }
 
+static int carrier_file(const char *name)
+{
+    char path[600];
+
+    snprintf(path, sizeof(path), "%s/%s-%d", g_data_path, name, g_dial.carrier_id);
+    return g_dial.carrier_id > 0 && access(path, F_OK) == 0;
+}
+
 void app_requests_init(void)
 {
     dial_state_load(carrier_lookup_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
@@ -72,6 +81,13 @@ void app_requests_init(void)
     g_ims_patch_rtcp_bw = switch_on(SWITCH_RTCP_BW, g_dial.carrier_id);
     if (g_ims_patch_rtcp_bw)
         log_msg("[BBE] RTCP_BW: patch on for carrier %d", g_dial.carrier_id);
+
+    g_ims_patch_reinit = carrier_file("ims-reinit");
+    g_ims_patch_pani = carrier_file("ims-pani");
+    g_ims_patch_ua = carrier_file("ims-ua");
+    if (g_ims_patch_reinit || g_ims_patch_pani || g_ims_patch_ua)
+        log_msg("[BBE] IMS_TEST: reinit=%d pani=%d ua=%d for carrier %d", g_ims_patch_reinit, g_ims_patch_pani,
+                g_ims_patch_ua, g_dial.carrier_id);
 
     /* A request left from before this start was already handled or is stale: only a newer one, written while
        the daemon runs, counts. This also stops a restart or fetch request from running again after the

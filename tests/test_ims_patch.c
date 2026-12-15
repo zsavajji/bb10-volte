@@ -20,7 +20,9 @@ void log_msg(const char *fmt, ...);
 static int patch_wanted(const patch_t *p)
 {
     return p->use == PATCH_ALWAYS || (p->use == PATCH_HOME && g_ims_patch_home_domain) ||
-           (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw) || (p->use == PATCH_WIFI && g_wifi_calling);
+           (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw) || (p->use == PATCH_WIFI && g_wifi_calling) ||
+           (p->use == PATCH_REINIT && g_ims_patch_reinit) || (p->use == PATCH_PANI && g_ims_patch_pani) ||
+           (p->use == PATCH_UA && g_ims_patch_ua);
 }
 
 int g_wifi_calling;
@@ -61,6 +63,9 @@ static void check_buffer(void)
 
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
+    g_ims_patch_reinit = 1;
+    g_ims_patch_pani = 1;
+    g_ims_patch_ua = 1;
     g_wifi_calling = 1;
     unsigned char *copy = calloc(1, SIZE);
 
@@ -274,6 +279,9 @@ static void check_home_toggle(void)
     /* Off: every switched site and the retired ones are stock, the always-on patches stay. */
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
+    g_ims_patch_reinit = 0;
+    g_ims_patch_pani = 0;
+    g_ims_patch_ua = 0;
     g_wifi_calling = 0;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
@@ -285,6 +293,9 @@ static void check_home_toggle(void)
 
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
+    g_ims_patch_reinit = 1;
+    g_ims_patch_pani = 1;
+    g_ims_patch_ua = 1;
     g_wifi_calling = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
@@ -308,6 +319,9 @@ static void check_wifi_toggle(void)
 
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
+    g_ims_patch_reinit = 0;
+    g_ims_patch_pani = 0;
+    g_ims_patch_ua = 0;
     g_wifi_calling = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x1fc032, "\x00\xbf", 2) == 0);
@@ -329,6 +343,40 @@ static void check_wifi_toggle(void)
             assert(memcmp(buf + patches[i].off, patches[i].from, patches[i].len) == 0);
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
     assert(memcmp(buf + 0x1afb14, "\x00\x21", 2) == 0);
+
+    free(buf);
+}
+
+/* The per-carrier test patches switch on their own, and off again. */
+static void check_register_tests(void)
+{
+    unsigned char *buf = calloc(1, SIZE);
+
+    assert(buf);
+    for (size_t i = 0; i < COUNT; i++)
+        put(buf, i, 0);
+
+    g_ims_patch_reinit = 1;
+    g_ims_patch_ua = 0;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + 0x15625e, "\xfc\xf7\x47\xff", 4) == 0);
+    assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);
+
+    g_ims_patch_reinit = 0;
+    g_ims_patch_ua = 1;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + 0x15625e, "\xf9\xf7\x3d\xff", 4) == 0);
+    assert(memcmp(buf + 0x359cd9, "BlackBerry-VoLTE", 16) == 0);
+
+    g_ims_patch_ua = 0;
+    g_ims_patch_pani = 1;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);
+    assert(memcmp(buf + 0xb8d0e, "\x00\x21", 2) == 0);
+
+    g_ims_patch_pani = 0;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + 0xb8d0e, "\x01\x21", 2) == 0);
 
     free(buf);
 }
@@ -468,6 +516,7 @@ int main(void)
     check_buffer();
     check_home_toggle();
     check_rtcp_toggle();
+    check_register_tests();
     check_wifi_toggle();
     check_real_binary();
     check_epdg_adapter();

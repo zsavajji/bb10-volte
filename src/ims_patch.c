@@ -21,11 +21,19 @@ int g_ims_patch_home_domain = 0;
 /* Set only for a carrier that ships data/rtcp-bw-<id>; otherwise the site is reverted to stock. */
 int g_ims_patch_rtcp_bw = 0;
 
+/* Tests, set only for a carrier with data/ims-reinit-<id>, data/ims-pani-<id> or data/ims-ua-<id>. */
+int g_ims_patch_reinit = 0;
+int g_ims_patch_pani = 0;
+int g_ims_patch_ua = 0;
+
 enum
 {
     PATCH_HOME = 1, /* only with g_ims_patch_home_domain */
     PATCH_RTCP,     /* only with g_ims_patch_rtcp_bw */
     PATCH_WIFI,     /* only with Wi-Fi calling on (g_wifi_calling) */
+    PATCH_REINIT,   /* only with g_ims_patch_reinit */
+    PATCH_PANI,     /* only with g_ims_patch_pani */
+    PATCH_UA,       /* only with g_ims_patch_ua */
     PATCH_RETIRED   /* retired: always reverted to stock */
 };
 
@@ -231,6 +239,24 @@ static const patch_t patches[] = {
      {0xbd, 0xe8, 0x73, 0x40, 0xbb, 0xf5, 0xbc, 0xbd, 0x5f, 0x19, 0x00, 0x00}, PATCH_ALWAYS},
     {0x461eb4, 4, {0x81, 0xe7, 0x14, 0x00},
      {0x91, 0x2b, 0x39, 0x00}, PATCH_ALWAYS},
+    /* Address change: rebuild the SIP sockets as a sign-in does. onIpAddressChanged (file 0x1561cc) calls
+       rebindSockets, which reopens the TCP listener on the address it already had. When LTE gives ims an IPv4
+       address and the tunnel an IPv6 one (Vodafone IT), that address is gone and every later REGISTER fails with
+       "Transport is not ready". initMyStack (0x1530f0, same argument) drops the sockets and the sec-agree ports
+       and opens new ones on the current address, and IMS registers over the tunnel (Vodafone IT, 2.51-97).
+       DO NOT SHIP, no data/ims-reinit file comes with the package: initMyStack also starts a sign-in. On a start
+       that comes before any P-CSCF is known, and ims_rrm then never registers; at a move each of three events sends
+       two REGISTERs, and the return to LTE fails. It needs only the socket reset, only while registered. */
+    {0x15625e, 4, {0xf9, 0xf7, 0x3d, 0xff}, {0xfc, 0xf7, 0x47, 0xff}, PATCH_REINIT},
+    /* First REGISTER: keep P-Access-Network-Info. With sec-agree on, the config setup (file 0xb88a4) sets
+       Ipsec.RemovePANI to 1 for every carrier type but one, and the header is taken out of the unprotected
+       REGISTER. Vodafone IT then files a registration over the tunnel as LTE (access-type=3GPP-E-UTRAN-FDD in
+       the Path of its 200 OK) and refuses the call with 503; the header changed neither (2.51-98). */
+    {0xb8d0e, 2, {0x01, 0x21}, {0x00, 0x21}, PATCH_PANI},
+    /* User-Agent: "IM-client/OMA1.0 RIM-IMS" becomes "BlackBerry-VoLTE RIM-IMS", in case a network takes us for
+       a chat client (Telekom DE's 503). Untested on a phone. */
+    {0x359cd9, 16, {'I', 'M', '-', 'c', 'l', 'i', 'e', 'n', 't', '/', 'O', 'M', 'A', '1', '.', '0'},
+     {'B', 'l', 'a', 'c', 'k', 'B', 'e', 'r', 'r', 'y', '-', 'V', 'o', 'L', 'T', 'E'}, PATCH_UA},
     /* Home domain: let the carrier config replace the IMSI-derived domain. */
     {0x8d176, 2, {0x09, 0x0e}, {0x02, 0x0e}, PATCH_HOME},
     /* Home domain, retired variant: left the base slot empty, which stopped registration. */
@@ -243,7 +269,8 @@ static const patch_t patches[] = {
 int ims_patch_buffer(unsigned char *buf, size_t len)
 {
     unsigned wanted = (g_ims_patch_home_domain ? 1u << PATCH_HOME : 0) | (g_ims_patch_rtcp_bw ? 1u << PATCH_RTCP : 0) |
-                      (g_wifi_calling ? 1u << PATCH_WIFI : 0);
+                      (g_wifi_calling ? 1u << PATCH_WIFI : 0) | (g_ims_patch_reinit ? 1u << PATCH_REINIT : 0) |
+                      (g_ims_patch_pani ? 1u << PATCH_PANI : 0) | (g_ims_patch_ua ? 1u << PATCH_UA : 0);
 
     return platform_patch_apply(patches, PATCH_COUNT, buf, len, wanted);
 }

@@ -1,4 +1,4 @@
-/* Host tests for the settings app's log parsers and the store-only zip writer. */
+/* Host tests for the settings app's log parsers and the zip writer. */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -326,6 +326,23 @@ static void test_zip(void)
         if (i == 22)
             assert(0);
     }
+
+    /* Compressible files are deflated: unzip has to give them back. */
+    snprintf(path, sizeof(path), "%s/log.txt", dir);
+    f = fopen(path, "w");
+    assert(f);
+    for (int i = 0; i < 20000; i++)
+        fprintf(f, "line %d of a log\n", i % 97);
+    long size = ftell(f);
+    fclose(f);
+    assert(zip_directory(dir, zip) == 0);
+    f = fopen(zip, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0 && ftell(f) < size / 10);
+    fclose(f);
+    char cmd[1024];
+    snprintf(cmd, sizeof(cmd), "unzip -tq %s >/dev/null && unzip -p %s log.txt | cmp -s - %s", zip, zip, path);
+    assert(system(cmd) == 0);
+    unlink(path);
 
     unlink(zip);
     snprintf(path, sizeof(path), "%s/a.txt", dir);

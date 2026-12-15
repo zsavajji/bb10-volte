@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include <zlib.h>
 
 #define MAX_ENTRIES 256
 #define MAX_NAME 256
@@ -21,6 +22,8 @@ typedef struct
     uint32_t offset;
     uint32_t crc;
     uint32_t size;
+    uint32_t packed;
+    uint16_t method; /* 0 stored, 8 deflated */
     uint16_t time;
     uint16_t date;
 } entry_t;
@@ -107,6 +110,33 @@ static unsigned char *read_file(const char *path, uint32_t *len)
     return buf;
 }
 
+/* Raw deflate, as zip stores it. NULL when it fails or saves nothing: the file is then stored. */
+static unsigned char *deflate_file(const unsigned char *data, uint32_t len, uint32_t *packed)
+{
+    z_stream z;
+    unsigned char *buf = len > 0 ? malloc(len) : NULL;
+
+    memset(&z, 0, sizeof(z));
+    if (!buf || deflateInit2(&z, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK)
+    {
+        free(buf);
+        return NULL;
+    }
+    z.next_in = (unsigned char *)data;
+    z.avail_in = len;
+    z.next_out = buf;
+    z.avail_out = len;
+    int done = deflate(&z, Z_FINISH) == Z_STREAM_END;
+    *packed = (uint32_t)z.total_out;
+    deflateEnd(&z);
+    if (!done)
+    {
+        free(buf);
+        return NULL;
+    }
+    return buf;
+}
+
 int zip_directory(const char *dir, const char *zip_path)
 {
     DIR *d;
@@ -162,12 +192,23 @@ int zip_directory(const char *dir, const char *zip_path)
         e->crc = crc32_of(data, len);
         e->size = len;
         dos_time(st.st_mtime, &e->time, &e->date);
+        e->packed = len;
+        e->method = 0;
+        unsigned char *small = deflate_file(data, len, &e->packed);
+        if (small)
+        {
+            free(data);
+            data = small;
+            e->method = 8;
+        }
+        else
+            e->packed = len;
 
-        if (w32(out, 0x04034b50) || w16(out, 20) || w16(out, 0) || w16(out, 0) ||
+        if (w32(out, 0x04034b50) || w16(out, 20) || w16(out, 0) || w16(out, e->method) ||
             w16(out, e->time) || w16(out, e->date) || w32(out, e->crc) ||
-            w32(out, e->size) || w32(out, e->size) || w16(out, (uint16_t)strlen(e->name)) ||
+            w32(out, e->packed) || w32(out, e->size) || w16(out, (uint16_t)strlen(e->name)) ||
             w16(out, 0) || fwrite(e->name, 1, strlen(e->name), out) != strlen(e->name) ||
-            (len > 0 && fwrite(data, 1, len, out) != len))
+            (e->packed > 0 && fwrite(data, 1, e->packed, out) != e->packed))
         {
             free(data);
             goto fail;
@@ -181,8 +222,8 @@ int zip_directory(const char *dir, const char *zip_path)
     for (int i = 0; i < count; i++)
     {
         entry_t *e = &entries[i];
-        if (w32(out, 0x02014b50) || w16(out, 20) || w16(out, 20) || w16(out, 0) || w16(out, 0) ||
-            w16(out, e->time) || w16(out, e->date) || w32(out, e->crc) || w32(out, e->size) ||
+        if (w32(out, 0x02014b50) || w16(out, 20) || w16(out, 20) || w16(out, 0) || w16(out, e->method) ||
+            w16(out, e->time) || w16(out, e->date) || w32(out, e->crc) || w32(out, e->packed) ||
             w32(out, e->size) || w16(out, (uint16_t)strlen(e->name)) || w16(out, 0) ||
             w16(out, 0) || w16(out, 0) || w16(out, 0) || w32(out, 0) || w32(out, e->offset) ||
             fwrite(e->name, 1, strlen(e->name), out) != strlen(e->name))

@@ -59,7 +59,7 @@ HOST_XML2_CFLAGS ?= $(shell xml2-config --cflags 2>/dev/null || echo -I/usr/incl
 HOST_XML2_LIBS   ?= $(shell xml2-config --libs 2>/dev/null || echo -lxml2)
 SAN         ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
 HOST_CFLAGS := -std=gnu99 -Wall -Wno-unused-function $(SAN) -Isrc -Itests/qnx $(HOST_XML2_CFLAGS)
-HOST_LIBS   := $(HOST_XML2_LIBS) -lcurl $(if $(filter -lpthread,$(HOST_XML2_LIBS)),,-lpthread)
+HOST_LIBS   := $(HOST_XML2_LIBS) -lcurl $(if $(filter -lz,$(HOST_XML2_LIBS)),,-lz) $(if $(filter -lpthread,$(HOST_XML2_LIBS)),,-lpthread)
 
 TESTS := carrier_config carrier carrier_reload radio_reset stop_sender routes alias_repair natt_iv stop_signal \
          ims_patch sim_carrier volte_settings dial_format mobile_dns data_reattach ims_dca wifi_epdg_vpn \

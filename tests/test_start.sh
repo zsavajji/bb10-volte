@@ -66,5 +66,23 @@ check "binary untouched" 'grep -q old "$INIT/ims_manager"'
 check "trusted" 'grep -qx "!$INIT/ims_manager" "$R/trusted"'
 check "starts the daemon, without -r" 'grep -q "$INIT/ims_manager -a enable$" "$R/on-args"'
 
+echo "--- the system refuses the binary's inode"
+reset
+rm "$INIT/ims_manager.new"
+cat > "$R/bin/on" <<EOF
+#!/bin/sh
+[ "\$(ls -i "$INIT/ims_manager" | awk '{print \$1}')" = "\$(cat "$R/refused")" ] && exit 1
+echo "\$@" > "$R/on-args"
+EOF
+ls -i "$INIT/ims_manager" | awk '{print $1}' > "$R/refused"
+"$SH" "$INIT/start.sh"
+check "starts from a copy" 'grep -q "$INIT/ims_manager -a enable$" "$R/on-args"'
+check "same content, no copy left" 'grep -q old "$INIT/ims_manager" && [ ! -e "$INIT/ims_manager.copy" ]'
+check "no failure logged" '! grep -q START_FAILED "$R/installer.log" 2>/dev/null'
+rm -f "$R/on-args"
+printf '#!/bin/sh\nexit 1\n' > "$R/bin/on"
+"$SH" "$INIT/start.sh"
+check "a start that keeps failing is logged" 'grep -q "START_FAILED: reboot" "$R/installer.log"'
+
 rm -rf "$R"
 [ "$FAILS" = 0 ] && echo "all passed" || { echo "$FAILS failed"; exit 1; }

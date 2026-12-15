@@ -55,9 +55,18 @@ fi
 
 # Trust is on the inode and a moved file doesn't keep it, so trust it on every start, boot included.
 # The daemon does the same for its ims_rrm copy.
-/proc/boot/pathtrust "!$BIN"
 # Detached from whoever ran this script (boot, a terminal, the VoLTE Domain app): -t gives a new
 # session with pid 1 as parent and no stdio of theirs, so the daemon never writes to a pipe whose
 # reader has gone. The daemon itself closes any other descriptors it inherited and, when started
 # from an app (the VoLTE Domain installer), takes a new appid, so closing that app can't end it.
-on -d -t /dev/null "$BIN" -a enable $REFRESH
+launch() {
+    /proc/boot/pathtrust "!$BIN"
+    on -d -t /dev/null "$BIN" -a enable $REFRESH
+}
+
+# Until a reboot the system refuses an inode it once refused, trusted or not, and a new file can get
+# the inode of a deleted one. A copy made while the file is still there gets another inode.
+if ! launch; then
+    cp -p "$BIN" "$BIN.copy" && mv -f "$BIN.copy" "$BIN"
+    launch || echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] START_FAILED: reboot" >> "$LOG"
+fi

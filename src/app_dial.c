@@ -7,6 +7,7 @@
 #include "ims_service.h"
 #include "ims_registration.h"
 #include "ims_patch.h"
+#include "ims_routes.h"
 #include "sim_identity.h"
 #include "platform_log.h"
 
@@ -85,6 +86,16 @@ void app_dial_after_call(void)
     }
     if (g_dial.auto_state != DIAL_AUTO_TESTING || !dial_call_refused(&g_dial.call))
     {
+        app_status_write("idle", NULL);
+        return;
+    }
+
+    /* Not over Wi-Fi. The switch restarts ims_rrm, which with the tunnel up can leave LTE IMS refused until a
+       reboot (see ims_registration_check_health()), and a refusal there can be about Wi-Fi calling alone
+       (Vodafone IT), while enough of them turn VoLTE off. The next refused call over LTE still switches. */
+    if (ims_routes_tunnel_up())
+    {
+        log_msg("[BBE] DIAL_AUTO: call refused with %d over Wi-Fi, dial format kept", g_dial.call.code);
         app_status_write("idle", NULL);
         return;
     }

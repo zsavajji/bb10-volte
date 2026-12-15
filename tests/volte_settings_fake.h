@@ -567,6 +567,9 @@ int ims_dca_push(void)
 
 void ims_service_stop(void) { tr("ims_service_stop"); }
 
+static int g_tunnel_up;
+int ims_routes_tunnel_up(void) { return g_tunnel_up; }
+
 void ims_registration_reset_radio_budget(void) { tr("ims_registration_reset_radio_budget"); }
 
 int ims_registration_reconnect(void)
@@ -610,6 +613,7 @@ static void env_default(void)
     g_rrm_pid = 123;
     g_push_rc = 0;
     g_reconnect_ok = 1;
+    g_tunnel_up = 0;
     g_refresh_rc = 0;
     g_dns_set_rc = 0;
     g_zip_rc = 0;

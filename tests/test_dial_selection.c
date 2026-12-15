@@ -922,6 +922,25 @@ static void switch_reconnect_fails(void)
                 "status[error] <IMS did not connect>\n");
 }
 
+static void refusal_over_wifi_keeps_the_format(void)
+{
+    /* With the tunnel up: nothing stored, nothing restarted. The next refusal over LTE switches as usual. */
+    setup(NULL, NULL, NULL);
+    g_tunnel_up = 1;
+    call_ends('t', 1, 503);
+    CHECK_TRACE("sleep(1)\n"
+                "log [BBE] DIAL_AUTO: call refused with 503 over Wi-Fi, dial format kept\n"
+                "status[idle] <>\n");
+    CHECK_STR(dial_format_name(dial_state_format()), "tel");
+    CHECK_STR(g_dial.failed, "");
+
+    g_tunnel_up = 0;
+    trace_clear();
+    call_ends('t', 2, 503);
+    CHECK_STR(dial_format_name(dial_state_format()), "sip-imsi");
+    CHECK_STR(g_dial.failed, "t");
+}
+
 static void switch_without_carrier_id_stores_nothing(void)
 {
     env_default();
@@ -1420,6 +1439,7 @@ int main(void)
     RUN(learned_domain_found_in_the_same_log_is_tried);
     RUN(switch_push_fails);
     RUN(switch_reconnect_fails);
+    RUN(refusal_over_wifi_keeps_the_format);
     RUN(switch_without_carrier_id_stores_nothing);
     RUN(every_format_refused_turns_voice_off);
     RUN(every_format_refused_with_the_sim_hash);

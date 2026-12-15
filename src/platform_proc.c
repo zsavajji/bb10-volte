@@ -72,13 +72,15 @@ int run_cmd_spawn(char *const argv[], const char *log_path)
     return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
 }
 
+static const char *g_proc_root = "/proc"; /* the tests point it at a fake tree */
+
 /* 1 when the process's executable path contains name, or equals it with strict. */
 static int exe_matches(int pid, const char *name, int strict)
 {
     char path[PATH_MAX];
     char exe_path[PATH_MAX];
 
-    snprintf(path, sizeof(path), "/proc/%d/exefile", pid);
+    snprintf(path, sizeof(path), "%s/%d/exefile", g_proc_root, pid);
 
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
@@ -94,12 +96,26 @@ static int exe_matches(int pid, const char *name, int strict)
     return strict ? strcmp(exe_path, name) == 0 : strstr(exe_path, name) != NULL;
 }
 
+/* The last pids found, tried before the scan. The monitor loop asks for ims_rrm every 5 s, and the scan opens the
+   exefile of every process before it (about 150 on the Classic): that was most of the daemon's CPU, 0.5% of a
+   core around the clock (2026-12-14). A race between threads only costs a scan. */
+#define PID_HINTS 4
+static int g_pid_hints[PID_HINTS];
+static unsigned g_pid_hint_next;
+
 int find_pid_by_name(const char *name, int strict)
 {
     if (!name)
         return -1;
 
-    DIR *d = opendir("/proc");
+    for (int i = 0; i < PID_HINTS; i++)
+    {
+        int pid = g_pid_hints[i];
+        if (pid > 0 && exe_matches(pid, name, strict))
+            return pid;
+    }
+
+    DIR *d = opendir(g_proc_root);
     if (!d)
         return -1;
 
@@ -116,6 +132,8 @@ int find_pid_by_name(const char *name, int strict)
         }
     }
     closedir(d);
+    if (found_pid > 0)
+        g_pid_hints[g_pid_hint_next++ % PID_HINTS] = found_pid;
     return found_pid;
 }
 

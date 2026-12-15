@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 /* The real header needs QNX's slog2. */
 #define PLATFORM_LOG_H
@@ -16,6 +17,19 @@ void log_msg(const char *fmt, ...);
 void log_msg(const char *fmt, ...)
 {
     (void)fmt;
+}
+
+/* One process in the fake /proc tree under build/. */
+static void fake_proc(const char *root, int pid, const char *exe)
+{
+    char path[256];
+    snprintf(path, sizeof(path), "%s/%d", root, pid);
+    mkdir(path, 0755);
+    snprintf(path, sizeof(path), "%s/%d/exefile", root, pid);
+    FILE *f = fopen(path, "w");
+    assert(f);
+    fprintf(f, "%s\n", exe);
+    fclose(f);
 }
 
 static void check_path(pid_t pid, const char *expected)
@@ -82,6 +96,27 @@ int main(void)
     sigset_t now;
     pthread_sigmask(SIG_SETMASK, &old_mask, &now);
     assert(sigismember(&now, SIGTERM) && sigismember(&now, SIGHUP));
+
+    /* find_pid_by_name() tries the pids it found last before it scans; a hint that no longer matches is skipped. */
+    char root[] = "build/proc_XXXXXX";
+    assert(mkdtemp(root));
+    g_proc_root = root;
+    fake_proc(root, 5, "/base/usr/sbin/pps");
+    fake_proc(root, 9, "/radio/bin/ims_rrm");
+    assert(find_pid_by_name("ims_rrm", 0) == 9);
+    assert(find_pid_by_name("ims_rrm", 0) == 9);
+    assert(find_pid_by_name("/radio/bin/ims_rrm", 1) == 9);
+    assert(find_pid_by_name("ims_rrm\n", 1) == -1);
+    fake_proc(root, 9, "/base/usr/sbin/iked");
+    fake_proc(root, 12, "/radio/bin/ims_rrm");
+    assert(find_pid_by_name("ims_rrm", 0) == 12);
+    assert(find_pid_by_name("iked", 0) == 9);
+    fake_proc(root, 12, "/bin/sh");
+    assert(find_pid_by_name("ims_rrm", 0) == -1);
+    assert(find_pid_by_name(NULL, 0) == -1);
+    char rm[64];
+    snprintf(rm, sizeof(rm), "rm -rf %s", root);
+    assert(system(rm) == 0);
 
     puts("stop sender tests passed");
     return 0;

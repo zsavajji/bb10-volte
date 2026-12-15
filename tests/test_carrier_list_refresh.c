@@ -188,12 +188,16 @@ int append_file(const char *path, const char *content)
     return 0;
 }
 
+void radio_power_set(const char *state) { (void)state; }
+
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     (void)expected_val;
     if (strcmp(pps_path, PPS_RADIO_PATH) == 0 && strcmp(attr_name, "network_technology") == 0 &&
         strcmp(expected_val, "lte") == 0)
         return g_lte_up;
+    if (strcmp(attr_name, "power_status") == 0)
+        return 0; /* radio off: the cycle around a reload is test_carrier_reload.c's */
     return 1; /* the data service always shows the config as loaded */
 }
 

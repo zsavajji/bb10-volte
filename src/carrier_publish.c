@@ -5,6 +5,7 @@
 #include "carrier_list.h"
 #include "carrier_list_fetch.h"
 #include "radio_state.h"
+#include "radio_power.h"
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "switches.h"
@@ -170,6 +171,29 @@ static int wait_config_loaded(const char *path)
     return 0;
 }
 
+/* A reload with the internet or ims bearer open leaves it behind: cellular-control sends qct_rrm the deconfigure
+   before the deactivate, qct_rrm ignores it, and the bearer number stays taken by an object nobody owns. A call
+   whose voice bearer gets that number never has QCI 1 and ends with 580 after 8 s (seen on Viettel, Beeline and
+   Vodafone IT; about two of the 16 numbers per reload). With the radio off every bearer is closed first, and
+   leftovers of earlier reloads go too (measured on the Passport). Returns 1 when the radio has to be turned on
+   again. Not during a call, and not in airplane mode, where nothing is open. */
+/* ponytail: not with Wi-Fi calling, where the reload's order with ims_rrm and the tunnel is untested with the radio
+   off; those phones still collect dead bearers until a reboot or airplane mode. */
+static int radio_off_for_reload(void)
+{
+    if (g_wifi_calling || !pps_attr_contains(PPS_RADIO_PATH, "power_status", "ON") ||
+        !pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
+        return 0;
+
+    log_msg("[BBE] CARRIER_RELOAD: radio off meanwhile");
+    radio_power_set("OFF");
+    /* An ON sent during shutdown is lost. */
+    for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
+        sleep(1);
+    sleep(2); /* cellular-control sets its bearers up again once the radio is off */
+    return 1;
+}
+
 /*
  * cellular-control reads the carrier config before root is available, and does not watch the file
  * afterwards. Changing the override makes it read again; clearing it then loads the linked profile,
@@ -184,10 +208,16 @@ static void reload_carrier_config(const char *carrier_xml, int carrier_id)
     g_config_reloaded = 1;
 
     snprintf(config, sizeof(config), "/etc/carrier/config/%d.xml", carrier_id);
+    int radio_off = radio_off_for_reload();
     publish_override_xml(carrier_xml);
     int loaded = wait_config_loaded(carrier_xml);
     clear_override_xml();
     loaded = wait_config_loaded(config) && loaded;
+    if (radio_off)
+    {
+        sleep(3); /* the signature is published before the services are loaded */
+        radio_power_set("ON");
+    }
     log_msg(loaded ? "[BBE] CARRIER_RELOADED" : "[BBE] CARRIER_RELOAD_TIMEOUT");
 }
 

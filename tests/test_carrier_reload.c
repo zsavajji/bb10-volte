@@ -44,6 +44,8 @@ static char g_last_log[128];
 static int g_responsive;
 static int g_override_writes;
 static int g_home_writes;
+static int g_radio_on, g_idle = 1, g_radio_stuck;
+static char g_radio_trace[128]; /* radio commands and override writes, in order */
 
 static ssize_t fake_readlink(char *buf, size_t size)
 {
@@ -103,6 +105,7 @@ int append_file(const char *path, const char *content)
     if (strcmp(path, PPS_DATA_PATH) == 0)
     {
         g_override_writes++;
+        strcat(g_radio_trace, g_radio_on ? "+" : "-");
         sscanf(content, "cdsc_xml::%599[^\n]", g_override);
         if (strcmp(content, "cdsc_xml::\n") == 0)
             g_override[0] = '\0';
@@ -119,9 +122,19 @@ int append_file(const char *path, const char *content)
 
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
+    if (strcmp(attr_name, "power_status") == 0)
+        return strcmp(expected_val, g_radio_on ? "ON" : "OFF") == 0;
+    if (strcmp(attr_name, "phone_state") == 0)
+        return g_idle;
     (void)pps_path;
-    (void)attr_name;
     return strstr(g_signature, expected_val) != NULL;
+}
+
+void radio_power_set(const char *state)
+{
+    strcat(g_radio_trace, state);
+    if (strcmp(state, "ON") == 0 || !g_radio_stuck)
+        g_radio_on = strcmp(state, "ON") == 0;
 }
 
 /* Like procnto: an existing link is not replaced. */
@@ -206,6 +219,7 @@ static void start_daemon(const char *home, int responsive)
     g_responsive = responsive;
     g_override_writes = g_home_writes = g_sleeps = 0;
     g_config_reloaded = 0;
+    g_radio_trace[0] = '\0';
 }
 
 static const char k_home_stock[] =
@@ -243,6 +257,42 @@ int main(void)
     assert(strcmp(g_link, XML) == 0);
     assert(g_override[0] == '\0');
     assert(strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
+
+    /* Radio on: off before the first write, on again after the last one, and only once per reload. */
+    start_daemon(k_home_stock, 1);
+    g_radio_on = 1;
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_radio_trace, "OFF--ON") == 0);
+    assert(strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_radio_trace, "OFF--ON") == 0);
+
+    /* It comes back on even if it never reports off, and even if the reload times out. */
+    start_daemon(k_home_stock, 1);
+    g_radio_stuck = 1;
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_radio_trace, "OFF++ON") == 0);
+    g_radio_stuck = 0;
+    start_daemon(k_home_stock, 0);
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_radio_trace, "OFF--ON") == 0);
+    assert(g_radio_on == 1);
+
+    /* Left alone in a call, with Wi-Fi calling, and in airplane mode (never turned on there). */
+    start_daemon(k_home_stock, 1);
+    g_idle = 0;
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_radio_trace, "++") == 0);
+    g_idle = 1;
+    start_daemon(k_home_stock, 1);
+    g_wifi_calling = 1;
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_radio_trace, "++") == 0);
+    g_wifi_calling = 0;
+    start_daemon(k_home_stock, 1);
+    g_radio_on = 0;
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_radio_trace, "--") == 0);
 
     /* A carrier the lookup didn't find reloads the same way. */
     start_daemon(k_home_unknown, 1);

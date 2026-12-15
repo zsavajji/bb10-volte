@@ -331,6 +331,7 @@ void ims_service_start(void)
 void ims_service_allow_provisioning(void) { ev("ims_service_allow_provisioning"); }
 void ims_routes_delete_stale(void) { ev("ims_routes_delete_stale"); }
 void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
+void ims_snapshot_poll(void) {}
 void ims_routes_log_pdn_prefixes(void) { ev("ims_routes_log_pdn_prefixes"); }
 static int g_tunnel_up; /* an ipsecN interface is up with an address */
 int ims_routes_tunnel_up(void) { return g_tunnel_up; }

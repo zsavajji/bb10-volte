@@ -238,6 +238,7 @@ int mkdir_p(const char *path, mode_t mode)
 
 /* ims_service_start() clears the P-CSCF routes first; ims_routes.c has its own test. */
 void ims_routes_clear(void) { ev("ims_routes_clear"); }
+void ims_snapshot_before_stop(void) {}
 /* ... and the stale IPsec SAs; ims_ipsec.c has its own test. */
 int ims_ipsec_clear(void)
 {

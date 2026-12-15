@@ -114,6 +114,7 @@ void ims_service_start(void) { g_starts++; }
 void ims_service_allow_provisioning(void) {}
 void ims_routes_delete_stale(void) {}
 void ims_routes_add_missing(void) {}
+void ims_snapshot_poll(void) {}
 void ims_routes_log_pdn_prefixes(void) {}
 int ims_routes_tunnel_up(void) { return 0; }
 int run_cmd_capture(const char *cmd, char *out, size_t max_len) { (void)cmd; (void)out; (void)max_len; return -1; }

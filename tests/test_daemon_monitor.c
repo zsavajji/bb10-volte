@@ -301,6 +301,7 @@ void ims_stats_on_drop(void) { ev("ims_stats_on_drop"); }
 void ims_stats_on_success(void) { ev("ims_stats_on_success"); }
 void ims_stats_on_failure(void) { ev("ims_stats_on_failure"); }
 void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
+void ims_snapshot_poll(void) {}
 void app_requests_poll(void)
 {
     ev("app_requests_poll");

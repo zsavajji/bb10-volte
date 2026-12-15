@@ -9,6 +9,7 @@
 #include "ims_registration.h"
 #include "ims_watchdog.h"
 #include "ims_routes.h"
+#include "ims_snapshot.h"
 #include "data_dns.h"
 #include "data_reattach.h"
 #include "radio_state.h"
@@ -94,6 +95,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         }
 
         ims_routes_add_missing();
+        ims_snapshot_poll();
         app_requests_poll();
         if (g_restart_requested)
             break;

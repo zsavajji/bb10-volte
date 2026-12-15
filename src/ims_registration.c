@@ -9,6 +9,7 @@
 #include "ims_ipsec.h"
 #include "wifi_calling.h"
 #include "ims_routes.h"
+#include "ims_snapshot.h"
 #include "data_reattach.h"
 #include "data_dns.h"
 #include "platform_lifecycle.h"
@@ -60,6 +61,7 @@ int ims_registration_wait(void)
     for (int i = 0; i < REGISTER_WAIT_SEC / 2; i++)
     {
         ims_routes_add_missing();
+        ims_snapshot_poll(); /* a tunnel often comes up, and fails, during the first wait */
         if (ims_routes_tunnel_up())
             wifi_alias_raise(); /* cellular-control leaves the alias down each time it binds it */
         /* The monitor thread sits in this wait while IMS retries, which is when mobile data may be detached. */

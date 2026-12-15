@@ -17,7 +17,7 @@ TARGET_SO  := $(PKG_DIR)/devnp-volte-swcrypto.so
 TARGET_NATT := $(PKG_DIR)/devnp-volte-natt2.so
 
 # Source files
-SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_state.c carrier_publish.c ims_service.c ims_dca.c wifi_calling.c wifi_epdg_gateway.c wifi_epdg_vpn.c ims_routes.c ims_ipsec.c wifi_alias.c \
+SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_state.c carrier_publish.c ims_service.c ims_dca.c wifi_calling.c wifi_epdg_gateway.c wifi_epdg_vpn.c ims_routes.c ims_snapshot.c ims_ipsec.c wifi_alias.c \
              ims_registration.c ims_watchdog.c radio_power.c ims_voice_flag.c daemon_monitor.c daemon_self_test.c ims_patch.c platform_patch.c wifi_patches.c \
              carrier_ims_config.c carrier_lookup.c carrier_profile.c \
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
@@ -64,7 +64,7 @@ HOST_LIBS   := $(HOST_XML2_LIBS) -lcurl $(if $(filter -lz,$(HOST_XML2_LIBS)),,-l
 TESTS := carrier_config carrier carrier_reload radio_reset stop_sender routes alias_repair natt_iv stop_signal \
          ims_patch sim_carrier volte_settings dial_format mobile_dns data_reattach ims_dca wifi_epdg_vpn \
          app_requests dial_selection daemon_startup daemon_monitor ims_health system_ready patched_binaries \
-         ims_status daemon_stats carrier_list_refresh switches wifi_epdg_gateway ims_ipsec
+         ims_status daemon_stats carrier_list_refresh switches wifi_epdg_gateway ims_ipsec ims_snapshot
 TEST_BINS := $(addprefix build/test_, $(TESTS))
 
 SRC_carrier_config    := carrier_ims_config.c carrier_lookup.c

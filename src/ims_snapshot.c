@@ -1,0 +1,79 @@
+#include "ims_snapshot.h"
+#include "ims_routes.h"
+#include "ims_status.h"
+#include "wifi_calling.h"
+#include "platform_clock.h"
+#include "platform_lifecycle.h"
+#include "platform_log.h"
+#include "platform_paths.h"
+#include "platform_proc.h"
+
+#include <stdio.h>
+#include <time.h>
+
+#define SETTLE_SEC 20 /* a lost tunnel is often replaced within seconds: one snapshot covers both */
+#define STALL_SEC 45  /* before the 60 s restart that follows a tunnel lost with the phone's Wi-Fi off */
+#define EDGE_GAP_SEC 120 /* for a tunnel that comes and goes every minute */
+
+static void take(const char *reason)
+{
+    char cmd[1024];
+
+    log_msg("[BBE] SNAPSHOT: %s", reason);
+    /* Returns once the raw logs are saved; the script scrubs them in the background. */
+    snprintf(cmd, sizeof(cmd),
+             "PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin; export PATH; "
+             "cat \"%s/volte-debug.sh\" | sh -s snap %s", g_data_path, reason);
+    char *argv[] = {"/bin/sh", "-c", cmd, NULL};
+    if (run_cmd_spawn(argv, NULL) != 0)
+        log_msg("[BBE] SNAPSHOT: failed");
+}
+
+void ims_snapshot_poll(void)
+{
+    static int tunnel = 0;
+    static time_t edge = 0; /* the last change, 0 before the first */
+    static time_t last_edge_taken = 0;
+    static int settled_done = 0;
+    static int stall_done = 0;
+
+    int up = ims_routes_tunnel_up();
+    time_t now = monotonic_sec();
+
+    if (up != tunnel)
+    {
+        if (up)
+            log_msg("[BBE] TUNNEL: up");
+        else
+            log_msg("[BBE] TUNNEL: down after %lds", (long)(now - edge));
+        tunnel = up;
+        edge = now;
+        settled_done = 0;
+        stall_done = 0;
+    }
+    if (edge == 0)
+        return;
+
+    if (!settled_done && now - edge >= SETTLE_SEC)
+    {
+        settled_done = 1;
+        if (last_edge_taken == 0 || now - last_edge_taken >= EDGE_GAP_SEC)
+        {
+            last_edge_taken = now;
+            take(up ? "tunnel-up" : "tunnel-down");
+        }
+    }
+    if (!stall_done && now - edge >= STALL_SEC)
+    {
+        stall_done = 1;
+        if (!ims_status_registered())
+            take(up ? "stalled-on-tunnel" : "stalled-after-tunnel");
+    }
+}
+
+void ims_snapshot_before_stop(void)
+{
+    /* At startup an unregistered ims_rrm is normal and tells nothing. */
+    if (ims_routes_tunnel_up() || (g_wifi_calling && g_lte_monitor_running && !ims_status_registered()))
+        take("before-ims-stop");
+}

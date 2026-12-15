@@ -7,9 +7,13 @@
 #
 # Only named logs and fields are kept, then scrubbed of personal data: Wi-Fi, location,
 # messages and other apps' logs are never collected. IP addresses stay, for route debugging.
+#
+# The daemon also runs it as "sh -s snap <reason>" around ePDG tunnel changes: one scrubbed file per moment in $SNAPS,
+# kept over a reboot and added to the next bundle.
 
-OUT=${1:-/accounts/1000/shared/documents/volte-debug}
-mkdir -p "$OUT" || { echo "Cannot create $OUT"; exit 1; }
+SNAPS=/var/log/bb10-volte-snaps
+SNAPS_KEPT=12
+SLOG_BUFFERS=bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr,rovemgr,vpn_pps,iked
 
 # The phone's sed has -r but not -E. Avoid single quotes inside these patterns.
 scrub() {
@@ -38,6 +42,92 @@ scrub() {
         -e 's/\+?[0-9]{9,}/<num>/g' \
         -e 's/\+[0-9]{6,}/<num>/g'
 }
+
+# Sockets on SIP ports only (ims_rrm's 500xx sec-agree ports, 5060-5069, the P-CSCF's 9900/9950): which one still holds a
+# port ims_rrm cannot bind ("Bind failed ... :50003"). Other ports stay out: they are other apps' connections. BB10's
+# netstat has no -p and cuts long IPv6 addresses; the port stays visible.
+sip_sockets() {
+    echo "--- sip sockets $(date)"
+    netstat -an 2>&1 | grep -E '\.(500[0-9][0-9]|506[0-9]|99[05]0) '
+}
+
+# Wi-Fi calling: interfaces, routes and IPsec state as they are now. The SA dump loses its key lines. Of the VPN status
+# only the P-CSCF list the ePDG gave is kept.
+net_state() {
+    {
+        echo "--- ifconfig"
+        ifconfig -a
+        echo "--- IPv6 routes"
+        netstat -rn -f inet6
+        echo "--- P-CSCF from the ePDG"
+        sed -n 's/.*"pcscf":\(\[[^]]*\]\).*/\1/p' /pps/services/vpn/status
+        echo "--- IPsec policies"
+        setkey -DP
+        echo "--- IPsec SAs (keys removed)"
+        setkey -D | sed -r '/^[[:space:]]*[AE]:/d; /^[[:space:]]*([0-9a-f]{8} ?)+[[:space:]]*$/d'
+    } 2>&1
+}
+
+# $1: the reason. Saves what is about to be lost (slog first) in a root-only raw file and returns; the packet capture
+# and the scrubbing run on in the background, which then removes the raw file. One left by a reboot goes here.
+snapshot() {
+    umask 077
+    stamp=$(date +%Y%m%d-%H%M%S)
+    raw=/var/tmp/.volte-snap-$$
+    mkdir -p "$SNAPS" || exit 1
+    for left in /var/tmp/.volte-snap-*.pid; do
+        [ -f "$left" ] && ! kill -0 "$(cat "$left")" 2>/dev/null && rm -f "${left%.pid}".*
+    done
+    slog2info -b "$SLOG_BUFFERS" > "$raw.slog" 2>&1
+    {
+        echo "=== $1 $(date)"
+        sip_sockets
+        echo "--- P-CSCF routes ims_rrm asked for"
+        grep '^add host' /var/tmp/bb10-volte/ims-start.log
+        net_state
+        echo "--- counters before"
+        netstat -s
+    } > "$raw.state" 2>&1
+    (
+        pids=
+        for ifc in $(ifconfig -l); do
+            case $ifc in
+            ipsec*) tcpdump -n -q -l -s 96 -c 200 -i "$ifc" > "$raw.dump-$ifc" 2>&1 & pids="$pids $!" ;;
+            esac
+        done
+        if [ -n "$pids" ]; then
+            sleep 10
+            kill $pids 2>/dev/null
+            sleep 1
+        fi
+        {
+            cat "$raw.state"
+            for dump in "$raw".dump-*; do
+                [ -f "$dump" ] && echo "--- 10 s on ${dump##*.dump-}" && cat "$dump"
+            done
+            echo "--- counters after"
+            netstat -s
+            echo "--- slog"
+            cat "$raw.slog"
+        } 2>&1 | scrub > "$SNAPS/.snap-$stamp"
+        rm -f "$raw".*
+        mv "$SNAPS/.snap-$stamp" "$SNAPS/snap-$stamp-$1.txt"
+        n=0
+        ls -r "$SNAPS" | while read -r old; do
+            n=$((n + 1))
+            [ "$n" -gt "$SNAPS_KEPT" ] && rm -f "$SNAPS/$old"
+        done
+    ) < /dev/null > /dev/null 2>&1 &
+    echo $! > "$raw.pid"
+}
+
+if [ "$1" = snap ]; then
+    snapshot "$2"
+    exit 0
+fi
+
+OUT=${1:-/accounts/1000/shared/documents/volte-debug}
+mkdir -p "$OUT" || { echo "Cannot create $OUT"; exit 1; }
 
 # Both always overwrite, so a source that has gone missing can't leave an old copy behind.
 save() { cat "$1" 2>&1 | scrub > "$OUT/$2"; }
@@ -96,13 +186,7 @@ save_fields /pps/services/phone/public/status \
     ls -l /var/log/*.core
 } 2>&1 | scrub > "$OUT/system.txt"
 
-# Sockets on SIP ports only (ims_rrm's 500xx sec-agree ports, 5060-5069, the P-CSCF's 9900/9950): which one still holds a
-# port ims_rrm cannot bind ("Bind failed ... :50003"). Other ports stay out: they are other apps' connections. BB10's
-# netstat has no -p and cuts long IPv6 addresses; the port stays visible.
-{
-    echo "--- sip sockets $(date)"
-    netstat -an | grep -E '\.(500[0-9][0-9]|506[0-9]|99[05]0) '
-} 2>&1 | scrub > "$OUT/sockets.txt"
+sip_sockets | scrub > "$OUT/sockets.txt"
 
 # What keeps the CPU busy (a warm phone): each process's CPU time, twice 10 s apart, to diff. BB10 has no top.
 # procnto's share includes the idle threads (one per core).
@@ -139,17 +223,7 @@ else
     echo "ims_manager not found: it is not running, or this was not run as root." > "$OUT/addon.txt"
 fi
 
-# Wi-Fi calling: interfaces, routes and IPsec state as they are now. The SA dump loses its key lines.
-{
-    echo "--- ifconfig"
-    ifconfig -a
-    echo "--- IPv6 routes"
-    netstat -rn -f inet6
-    echo "--- IPsec policies"
-    setkey -DP
-    echo "--- IPsec SAs (keys removed)"
-    setkey -D | sed -r '/^[[:space:]]*[AE]:/d; /^[[:space:]]*([0-9a-f]{8} ?)+[[:space:]]*$/d'
-} 2>&1 | scrub > "$OUT/network.txt"
+net_state | scrub > "$OUT/network.txt"
 
 # 20 s of packet headers (no payload) inside each IPsec interface and of the tunnel itself on Wi-Fi: shows
 # whether the protected REGISTER leaves, its size, and whether anything comes back. tcpdump flushes only
@@ -174,8 +248,13 @@ if [ -n "$pids" ]; then
 fi
 netstat -s 2>&1 | scrub > "$OUT/netstat-after.txt"
 
-slog2info -b bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr,rovemgr,vpn_pps,iked 2>&1 |
+slog2info -b "$SLOG_BUFFERS" 2>&1 |
     scrub > "$OUT/slog2info.txt"
+
+# Already scrubbed. The daemon log names each one (SNAPSHOT: <reason>).
+for snap in "$SNAPS"/snap-*.txt; do
+    [ -f "$snap" ] && cp "$snap" "$OUT/"
+done
 
 # Files are owned by root; this lets the normal user read and delete them.
 chmod -R g+rwX "$OUT"

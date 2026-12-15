@@ -2,6 +2,7 @@
 #include "wifi_epdg_vpn.h"
 #include "ims_ipsec.h"
 #include "ims_routes.h"
+#include "ims_snapshot.h"
 #include "ims_patch.h"
 #include "platform_paths.h"
 #include "platform_lifecycle.h"
@@ -40,6 +41,7 @@ void ims_service_enable_crypto_provider(void)
 
 void ims_service_stop(void)
 {
+    ims_snapshot_before_stop();
     int stopped = slay_by_name_graceful("ims_rrm", 15000);
 
     if (stopped < 0)

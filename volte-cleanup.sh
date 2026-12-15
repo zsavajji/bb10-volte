@@ -309,7 +309,7 @@ for dir in /var/addons/*; do
 done
 
 echo "--- leftovers"
-for path in /var/rootdata/volte /var/tmp/bb10-volte /var/run/bb10_volte_stats.txt \
+for path in /var/rootdata/volte /var/tmp/bb10-volte /var/log/bb10-volte-snaps /var/run/bb10_volte_stats.txt \
     "$VN_BASE" "$VN_BASE"_stage_* "$VN_PENDING" /var/rootdata/volte-enabler-backup-* \
     /var/rootdata/bb10-volte-addon.log /var/rootdata/.bb10-volte-root-test /var/rootdata/.cleaner-root-test \
     /var/rootdata/.volte-enabler-cleaner-voice.py /pps/volte_probe \

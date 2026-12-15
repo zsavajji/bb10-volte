@@ -47,7 +47,7 @@ int pathmgr_symlink(const char *path, const char *symlink)
 }
 
 #define REAL_BINARY "re/q10/ims_rrm"
-#define SIZE (0x3da163 + 16)
+#define SIZE (0x461eb4 + 16)
 #define COUNT (sizeof(patches) / sizeof(patches[0]))
 
 static void put(unsigned char *buf, size_t i, int to)
@@ -180,7 +180,16 @@ static void check_real_binary(void)
         static const char helpers[] =
             "\x10\xb5\x04\x46\xe5\xf5\x27\xfb\x38\xb9\x94\xf8\x6c\x00\x94\xf8\x6d\x10\x08\x43\x0c\xbf\x01\x20\x00\x20\x10\xbd"
             "\x85\x6a\x3d\xb1\x23\x68\x59\x06\x48\xbf\x4f\xf4\x00\x15\x19\x06\x48\xbf\x02\x25\x29\x46\x70\x47";
+        /* The handler for a closed SIP connection, emulated too: an unanswered REGISTER times out in 3 s. */
+        static const char closed[] =
+            "\x73\xb5\x84\xb0\xd4\xf8\xbc\x30\x8b\xbb\x05\x6b\x7d\xb3\xad\x68\x6d\xb3\xd5\xf8\x80\x60\x56\xb3\x02\x93\x68\x46"
+            "\x31\x1d\xb6\xf5\x07\xfc\x74\x69\xa4\xb1\xa0\x68\xd0\xe9\x03\x12\x11\x43\x82\x6b\x11\x43\x0b\xd1\x80\x69\x10\x49"
+            "\x79\x44\x85\xf6\xdc\xfc\x28\xb9\x02\xa8\x04\xf1\x08\x01\xe2\xf5\x11\xfa\x01\xe0\x64\x68\xe9\xe7\x68\x46\x8b\xf5"
+            "\xa9\xfc\x02\x9b\x4b\xb1\x28\x46\x02\xa9\x40\xf6\xb8\x32\x01\x23\xa2\xf6\x98\xf8\x02\xa8\xe2\xf5\xf3\xf9\x04\xb0"
+            "\xbd\xe8\x73\x40\xbb\xf5\xbc\xbd\x5f\x19\x00\x00";
         static const struct { long off; const char *bytes; size_t len; } calls[] = {
+            {0x392b90, closed, 124},
+            {0x461eb4, "\x91\x2b\x39\x00", 4}, /* the vtable slot: 0x392b90, Thumb */
             {0x3153c8, helpers, 52},
             {0xf9262, "\x1c\xf2\xb1\xf8", 4}, /* bl 0x3153c8 */
             {0xf3442, "\x21\xf2\xcf\xff", 4}, /* bl 0x3153e4 */
@@ -313,6 +322,7 @@ static void check_wifi_toggle(void)
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x1fc032, "\x53\xd1", 2) == 0);
     assert(memcmp(buf + 0xf2ed4, "\xb3\x42", 2) == 0);
+    assert(memcmp(buf + 0x1f9a30, "\x0a\xe0", 2) == 0); /* Register: records a failed send's branch either way */
     assert(memcmp(buf + 0x25692a, "\x5f\xd5", 2) == 0); /* getLocalAddress: stock */
     for (size_t i = 0; i < COUNT; i++)
         if (patches[i].use == PATCH_WIFI)

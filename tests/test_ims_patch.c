@@ -174,6 +174,24 @@ static void check_real_binary(void)
         assert(fseek(f, 0x256926, SEEK_SET) == 0 && fread(got, 1, 6, f) == 6);
         fclose(f);
         assert(memcmp(got, "\xab\x68\xdb\x07\x00\xbf", 6) == 0);
+
+        /* The two network-monitor helpers, as run in an ARM emulator when they were written: "is this reader usable"
+           at 0x3153c8 and "which access is this P-CSCF list for" at 0x3153e4, and the calls to them. */
+        static const char helpers[] =
+            "\x10\xb5\x04\x46\xe5\xf5\x27\xfb\x38\xb9\x94\xf8\x6c\x00\x94\xf8\x6d\x10\x08\x43\x0c\xbf\x01\x20\x00\x20\x10\xbd"
+            "\x85\x6a\x3d\xb1\x23\x68\x59\x06\x48\xbf\x4f\xf4\x00\x15\x19\x06\x48\xbf\x02\x25\x29\x46\x70\x47";
+        static const struct { long off; const char *bytes; size_t len; } calls[] = {
+            {0x3153c8, helpers, 52},
+            {0xf9262, "\x1c\xf2\xb1\xf8", 4}, /* bl 0x3153c8 */
+            {0xf3442, "\x21\xf2\xcf\xff", 4}, /* bl 0x3153e4 */
+        };
+        unsigned char code[128];
+        f = fopen("build/ims_rrm_patched", "rb");
+        assert(f);
+        for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++)
+            assert(fseek(f, calls[i].off, SEEK_SET) == 0 && fread(code, 1, calls[i].len, f) == calls[i].len &&
+                   memcmp(code, calls[i].bytes, calls[i].len) == 0);
+        fclose(f);
     }
 
     /* Already patched: reported, dst left alone */

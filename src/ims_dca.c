@@ -81,6 +81,10 @@ void ims_dca_write(void)
              "IMS_always_on:b:true\n"
              /* ponytail: HD Voice on for every network; add per-carrier handling if one rejects AMR-WB. */
              "AudioConfig:json:{\"HDvoice\":true}\n"
+             /* SIP transaction timeout (Timer F). Unset, ims_rrm takes 64 x T1 = 128 s, so a lost or unsendable
+                REGISTER (a TCP reset only reports "closed") holds IMS for 2 minutes before ims_rrm retries by itself.
+                32 s is the RFC 3261 value and what stock US carriers set. */
+             "SIP_Timer_TF:n:32000\n"
              /* Hand a call the network refuses (SilentRedial) or does not answer in time (SIP_Timer_CSFB) back to the phone service to redial over CS. */
              "SilentRedial:b:%s\n"
              "SIP_Timer_CSFB:n:%d\n"

@@ -39,7 +39,8 @@
     "PCSCF_discoveryV2:json:[\"PCO\"]\n"                                                                            \
     "SDK_Config::3GPP\n"                                                                                            \
     "IMS_always_on:b:true\n"                                                                                        \
-    "AudioConfig:json:{\"HDvoice\":true}\n"
+    "AudioConfig:json:{\"HDvoice\":true}\n"                                                                      \
+    "SIP_Timer_TF:n:32000\n"
 
 #define G_IMS_WIFI                                                                                                  \
     "@ims\n"                                                                                                        \
@@ -51,7 +52,8 @@
     "PCSCF_discoveryV2:json:[\"PCO\"]\n"                                                                            \
     "SDK_Config::3GPP\n"                                                                                            \
     "IMS_always_on:b:true\n"                                                                                        \
-    "AudioConfig:json:{\"HDvoice\":true}\n"
+    "AudioConfig:json:{\"HDvoice\":true}\n"                                                                      \
+    "SIP_Timer_TF:n:32000\n"
 
 #define G_CS_ON "SilentRedial:b:true\nSIP_Timer_CSFB:n:6\n"
 #define G_CS_OFF "SilentRedial:b:false\nSIP_Timer_CSFB:n:0\n"

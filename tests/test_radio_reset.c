@@ -116,6 +116,7 @@ void ims_routes_delete_stale(void) {}
 void ims_routes_add_missing(void) {}
 void ims_routes_log_pdn_prefixes(void) {}
 int ims_routes_tunnel_up(void) { return 0; }
+int run_cmd_capture(const char *cmd, char *out, size_t max_len) { (void)cmd; (void)out; (void)max_len; return -1; }
 void ims_stats_on_drop(void) {}
 void ims_stats_on_success(void) {}
 void ims_stats_on_failure(void) {}

@@ -334,6 +334,13 @@ void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
 void ims_routes_log_pdn_prefixes(void) { ev("ims_routes_log_pdn_prefixes"); }
 static int g_tunnel_up; /* an ipsecN interface is up with an address */
 int ims_routes_tunnel_up(void) { return g_tunnel_up; }
+static const char *g_sockets = ""; /* netstat lines on SIP ports */
+int run_cmd_capture(const char *cmd, char *out, size_t max_len)
+{
+    (void)cmd;
+    snprintf(out, max_len, "%s", g_sockets);
+    return (int)strlen(out);
+}
 void data_dns_check(void) { ev("data_dns_check"); }
 void data_reattach_check(void) { ev("data_reattach_check"); }
 void ims_stats_on_drop(void) { ev("ims_stats_on_drop"); }
@@ -405,6 +412,16 @@ static void t_wait_connected_later(void)
     g_connect_at = T0 + 12;
     CHECK_INT("ret", ims_registration_wait(), 1);
     EXPECT_EVENTS(PASS_L(0), PASS_N, PASS_N, PASS_N, PASS_N, PASS_L(10), RT);
+}
+
+static void t_wait_raises_alias_on_tunnel(void)
+{
+    ims_registration_set_idle_hook(NULL);
+    g_tunnel_up = 1;
+    g_connect_at = T0 + 2;
+    CHECK_INT("ret", ims_registration_wait(), 1);
+    EXPECT_EVENTS("ims_routes_add_missing", "wifi_alias_raise", "data_dns_check", "data_reattach_check", "log [BBE] WAITING:0", "sleep 2",
+                  "ims_routes_add_missing", "wifi_alias_raise", "data_dns_check", "data_reattach_check");
 }
 
 static void t_wait_without_idle_hook(void)
@@ -1043,14 +1060,11 @@ static void t_health_wifi_stuck_without_wifi(void)
     EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
 }
 
-#define WIFI_TUNNEL_RESTART                                                                                        \
-    "log [BBE] WIFI_CALLING_RESTART: IMS not registered over the tunnel", "ims_service_stop", "ims_service_start",        \
-        "sleep 3", "carrier_publish_reload", "wifi_alias_raise"
-
 static void t_health_wifi_stuck_over_tunnel(void)
 {
-    /* The tunnel is up but ims_rrm never registers over it (Vodafone UA: its first REGISTER lost the alias address
-       mid-send): no ePDG attempt left to wait for, so 45 s from when the tunnel is seen, then 90 s. */
+    /* The tunnel is up but ims_rrm does not register over it. A restart would drop the tunnel without "Interworking
+       Access Ended" and leave LTE IMS refused with ESM #54 until a reboot (Spark, 2.51-83), so ims_rrm is left
+       alone: the stall is logged once per tunnel, after 45 s, with the SIP sockets. */
     int was_ready = 0;
     g_radio_state = (radio_state_t){1, 1, 1};
     g_wifi_calling = 1;
@@ -1058,45 +1072,41 @@ static void t_health_wifi_stuck_over_tunnel(void)
     g_tunnel_up = 1;
 
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", "wifi_alias_raise"); /* raised on every pass of the first 45 s */
     g_now = T0 + 44;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN);
+    EXPECT_EVENTS(PDN, "wifi_alias_raise");
+    g_sockets = "tcp6 0 0 2a00:f50:8042:83.50003 *.* LISTEN\nudp6 0 0 2a00:f50:8042:83.50003 *.*\n";
     g_now = T0 + 45;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, WIFI_TUNNEL_RESTART);
+    EXPECT_EVENTS(PDN, "log [BBE] SIP_SOCKET: tcp6 0 0 2a00:f50:8042:83.50003 *.* LISTEN",
+                  "log [BBE] SIP_SOCKET: udp6 0 0 2a00:f50:8042:83.50003 *.*",
+                  "log [BBE] WIFI_TUNNEL_UNREGISTERED: not restarting ims_rrm while the tunnel is up");
+    g_sockets = "";
 
-    /* A new tunnel after the restart: the clock starts when it is seen, and the wait doubles. */
-    g_now = T0 + 50;
-    ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN);
-    g_now = T0 + 139;
+    /* Logged once: past the 180 s wait and much later, still no restart and no second line. */
+    g_now = T0 + 180;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "wifi_alias_repair");
-    g_now = T0 + 140;
+    g_now = T0 + 3000;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, WIFI_TUNNEL_RESTART);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
 
-    /* Tunnel gone: back to the long wait, counted from the last restart (720 s after two). */
+    /* Tunnel gone: the wait has long passed, so the restart comes at once. */
     g_tunnel_up = 0;
-    g_now = T0 + 140 + 719;
-    ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "wifi_alias_repair");
-    g_now = T0 + 140 + 720;
+    g_now = T0 + 3010;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
 
-    /* Not during a call, even over the tunnel. */
+    /* A new tunnel that stalls is logged again. */
     g_tunnel_up = 1;
-    g_pps_phone_idle = 0;
-    g_now += 10;
+    g_now = T0 + 3020;
     ims_registration_check_health(&was_ready);
-    g_now += 3000;
+    EXPECT_EVENTS(PDN, "wifi_alias_raise");
+    g_now = T0 + 3065;
     ims_registration_check_health(&was_ready);
-    int restarts = 0;
-    for (int i = 0; i < g_nev; i++)
-        restarts += strstr(g_ev[i], "WIFI_CALLING_RESTART") != NULL;
-    CHECK_INT("no restart in a call", restarts, 0);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", "log [BBE] SIP_SOCKET: none",
+                  "log [BBE] WIFI_TUNNEL_UNREGISTERED: not restarting ims_rrm while the tunnel is up");
 }
 
 static void t_health_wifi_healthy_skips_alias(void)
@@ -1439,6 +1449,7 @@ int main(void)
 {
     RUN(t_wait_connected_at_once);
     RUN(t_wait_connected_later);
+    RUN(t_wait_raises_alias_on_tunnel);
     RUN(t_wait_timeout);
     RUN(t_wait_without_idle_hook);
     RUN(t_wait_connected_beats_stop);

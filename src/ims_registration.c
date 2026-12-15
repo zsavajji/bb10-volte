@@ -19,6 +19,7 @@
 #include "platform_proc.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -59,6 +60,8 @@ int ims_registration_wait(void)
     for (int i = 0; i < REGISTER_WAIT_SEC / 2; i++)
     {
         ims_routes_add_missing();
+        if (ims_routes_tunnel_up())
+            wifi_alias_raise(); /* cellular-control leaves the alias down each time it binds it */
         /* The monitor thread sits in this wait while IMS retries, which is when mobile data may be detached. */
         data_dns_check();
         data_reattach_check();
@@ -216,6 +219,20 @@ int ims_registration_reconnect(void)
     return 0;
 }
 
+/* Vodafone UA (2.51-84): ims_rrm re-registered over the tunnel and could not bind its sec-agree port, held by
+   something unknown. The restart frees it, so the holder is only visible just before. */
+static void log_sip_sockets(void)
+{
+    char buf[2048];
+    if (run_cmd_capture("netstat -an 2>&1 | grep -E '\\.(500[0-9][0-9]|506[0-9]|99[05]0) '", buf, sizeof(buf)) <= 0)
+    {
+        log_msg("[BBE] SIP_SOCKET: none");
+        return;
+    }
+    for (char *save = NULL, *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
+        log_msg("[BBE] SIP_SOCKET: %s", line);
+}
+
 static void wifi_calling_restart(const char *why)
 {
     log_msg("[BBE] WIFI_CALLING_RESTART: %s", why);
@@ -243,6 +260,7 @@ void ims_registration_check_health(int *was_ready)
     static time_t wifi_down_since = 0;
     static int wifi_wait = WIFI_STUCK_SEC;
     static time_t tunnel_since = 0;
+    static time_t tunnel_logged = 0; /* tunnel_since of the stall last logged */
     static time_t last_sa_check = 0;
     static int sa_restarts = 0;
 
@@ -309,7 +327,8 @@ void ims_registration_check_health(int *was_ready)
         /* With Wi-Fi calling on, a restart detaches the rove manager and ends any Wi-Fi attempt, so the reconnect
            below is not used: an unregistered ims_rrm gets the startup order again, but only after WIFI_STUCK_SEC
            (less with Wi-Fi not connected, see below), then twice as long each time, up to WIFI_STUCK_MAX_SEC. Stuck cases seen: a failed LTE bearer bind
-           leaves the ePDG on hold for good, and a 403 over the tunnel leaves ims_rrm idle. */
+           leaves the ePDG on hold for good, and a 403 over the tunnel leaves ims_rrm idle (no restart while the tunnel is
+           up, see below). */
         down_since = 0;
         if (wifi_down_since == 0)
         {
@@ -337,23 +356,33 @@ void ims_registration_check_health(int *was_ready)
         int wait = pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm")
                        ? wifi_wait
                        : wifi_wait / (WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC);
-        /* With the tunnel up the ePDG attempt is over, and the long wait protects nothing. Seen on Vodafone UA
-           (2.51-82): the first REGISTER after the move to Wi-Fi left while the alias briefly had no address, its TCP
-           connection was reset, and ims_rrm sent no other. So a quarter of the wait, from when the tunnel is first
-           seen: 45 s, 90 s, ... A registration that fails over a working tunnel still backs off. */
+        /* Never with the tunnel up: ims_rrm hosts the rove manager, so stopping it drops the tunnel without
+           "Interworking Access Ended", the modem keeps its handover flag and every LTE ims PDN is then refused
+           with ESM #54 until a reboot (Spark, 2.51-83: our restart 110 s into a working tunnel did exactly that).
+           The stall is only logged, once per tunnel, with the SIP sockets to show who holds a port. */
         if (!ims_routes_tunnel_up())
             tunnel_since = 0;
         else if (tunnel_since == 0)
             tunnel_since = now;
-        int over_tunnel =
-            tunnel_since != 0 && (long)(now - tunnel_since) >= wifi_wait / (WIFI_STUCK_SEC / WIFI_TUNNEL_STUCK_SEC);
+        if (tunnel_since != 0)
+        {
+            /* The bind leaves the alias down, and it can come after the tunnel is first seen. */
+            if ((long)(now - tunnel_since) < WIFI_TUNNEL_STUCK_SEC)
+                wifi_alias_raise();
+            if (tunnel_logged != tunnel_since && (long)(now - tunnel_since) >= WIFI_TUNNEL_STUCK_SEC)
+            {
+                tunnel_logged = tunnel_since;
+                log_sip_sockets();
+                log_msg("[BBE] WIFI_TUNNEL_UNREGISTERED: not restarting ims_rrm while the tunnel is up");
+            }
+            return;
+        }
         /* A reload drops mobile data for a few seconds, so not during a call. */
-        if (((long)(now - wifi_down_since) >= wait || over_tunnel) &&
+        if ((long)(now - wifi_down_since) >= wait &&
             pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
         {
-            wifi_calling_restart(over_tunnel ? "IMS not registered over the tunnel" : "IMS not registered");
+            wifi_calling_restart("IMS not registered");
             wifi_down_since = now;
-            tunnel_since = 0;
             wifi_wait = wifi_wait * 2 > WIFI_STUCK_MAX_SEC ? WIFI_STUCK_MAX_SEC : wifi_wait * 2;
         }
     }

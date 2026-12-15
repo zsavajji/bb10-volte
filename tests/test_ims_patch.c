@@ -420,6 +420,17 @@ static void check_iked(void)
     assert(memcmp(buf + 0x44330, "\x43\xf6\xff\x71\x8a\x42\x00\xbf", 8) == 0);
     assert(memcmp(buf + 0x2a0a4, "\xf0\x20\x10\x2b", 4) == 0); /* movs r0,#240; cmp r3,#16 */
     assert(strcmp((char *)buf + 0xa716a, "%s") == 0);
+    /* override only within the same /64: each site calls the helper at 0xa7668 with the address bytes */
+    assert(memcmp(buf + 0x146ac, "\x61\x68\xa5\xa8\x01\xf5\x23\x71\x92\xf0\xd8\xff\xa4\xa8", 14) == 0);
+    assert(memcmp(buf + 0x2d318, "\x61\x68\x85\xa8\x01\xf5\x23\x71\x7a\xf0\xa2\xf9\x84\xa8", 14) == 0);
+    assert(memcmp(buf + 0x2a944, "\x69\x68\x08\xf1\x08\x00\x10\x22\x01\xf5\x23\x71\x7c\xf0\x8a\xfe", 16) == 0);
+    assert(memcmp(buf + 0xa7668, "\x02\x68\x43\x68\xd1\xf8\x00\xc0\x62\x45\x04\xbf\xd1\xf8\x04\xc0"
+                                 "\x63\x45\x18\xbf\x70\x47\x10\x22\x66\xf7\x54\xbb", 28) == 0);
+    /* the shortened log strings end before the helper, with the arguments of the stock ones */
+    assert(strcmp((char *)buf + 0x9e9f5, "ASP [%08X] - gateway assigned [%s]") == 0);
+    assert(strcmp((char *)buf + 0xa7645, "ASP [%08X] - gateway [%s] out %s") == 0);
+    assert(0xa7645 + strlen((char *)buf + 0xa7645) < 0xa7668);
+    assert(strcmp((char *)buf + 0xa7688, "ASP [%08X] - gateway [%s] in %s") == 0);
     assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 0) == 0);
     free(buf);
 }

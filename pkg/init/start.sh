@@ -10,6 +10,22 @@ for f in "$SCRIPT_DIR"/version-*; do
     [ "$f" = "$SCRIPT_DIR/version-$VER" ] || rm -f "$f"
 done
 
+# The -debug package also records the modem's bearer messages. A normal package installed over it ends that.
+# Read from stdin, as the system refuses to run an untrusted script by path.
+modem_capture() {
+    capture=$SCRIPT_DIR/../data/modem-capture.sh
+    [ -f "$capture" ] || return 0
+    case $VER in
+    *-debug)
+        echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] MODEM_CAPTURE: $(cat "$capture" | sh -s start "$SCRIPT_DIR/../data" 2>&1)" >> "$LOG"
+        ;;
+    *)
+        cat "$capture" | sh -s stop > /dev/null 2>&1
+        rm -f "$capture" "$SCRIPT_DIR/../data/volte_esm.qcfg"
+        ;;
+    esac
+}
+
 daemon_pids() {
     pidin arg 2>/dev/null | grep '[i]ms_manager' | while read -r pid prog rest; do
         case $prog in ims_manager|*/ims_manager) echo "$pid" ;; esac
@@ -52,6 +68,8 @@ if [ -f "$BIN.new" ]; then
         echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] UPDATE_FAILED: could not move the new binary" >> "$LOG"
     fi
 fi
+
+modem_capture
 
 # Trust is on the inode and a moved file doesn't keep it, so trust it on every start, boot included.
 # The daemon does the same for its ims_rrm copy.

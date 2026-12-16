@@ -23,7 +23,7 @@ SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_sta
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
              platform_paths.c platform_lifecycle.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c ims_status.c \
              app_requests.c dial_state.c app_status.c app_dial.c app_debug_report.c app_parse.c dial_sip_log.c dial_format.c platform_zip.c data_dns.c data_reattach.c \
-             platform_pps.c sim_identity.c switches.c
+             platform_pps.c sim_identity.c switches.c modem_log.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c
 
@@ -47,7 +47,7 @@ else
     STRIP_CMD = @echo "[*] Stripping $@..."; $(STRIP) $@
 endif
 
-.PHONY: all clean package help debug test
+.PHONY: all clean package package-debug help debug test
 
 all: package
 
@@ -64,7 +64,7 @@ HOST_LIBS   := $(HOST_XML2_LIBS) -lcurl $(if $(filter -lz,$(HOST_XML2_LIBS)),,-l
 TESTS := carrier_config carrier carrier_reload radio_reset stop_sender routes alias_repair natt_iv stop_signal \
          ims_patch sim_carrier volte_settings dial_format mobile_dns data_reattach ims_dca wifi_epdg_vpn \
          app_requests dial_selection daemon_startup daemon_monitor ims_health system_ready patched_binaries \
-         ims_status daemon_stats carrier_list_refresh switches wifi_epdg_gateway ims_ipsec ims_snapshot ims_tunnel
+         ims_status daemon_stats carrier_list_refresh switches wifi_epdg_gateway ims_ipsec ims_snapshot ims_tunnel modem_log
 TEST_BINS := $(addprefix build/test_, $(TESTS))
 
 SRC_carrier_config    := carrier_ims_config.c carrier_lookup.c
@@ -138,6 +138,20 @@ package: $(TARGET_BIN) $(TARGET_SO) $(TARGET_NATT)
 	@cd pkg && $(ZIP) -r -q ../$(ZIP_NAME) ./*
 	@echo "[+] All done! Package created: $(ZIP_NAME)"
 
+# The same package plus pkg-debug/: it records the modem's LTE bearer messages for the debug report.
+DEBUG_PKG := build/pkg-debug
+package-debug: package
+	rm -rf $(DEBUG_PKG) volte-$(VERSION)-debug.zip
+	mkdir -p build
+	cp -R pkg $(DEBUG_PKG)
+	cp pkg-debug/data/* $(DEBUG_PKG)/data/
+	cd pkg-debug/data && for f in *; do echo "$$f:0:0:644"; done >> ../../$(DEBUG_PKG)/data/perms
+	sed 's/^\(Package-Version:.*\)$$/\1-debug/' pkg/MANIFEST > $(DEBUG_PKG)/MANIFEST
+	mv $(DEBUG_PKG)/init/version-$(VERSION) $(DEBUG_PKG)/init/version-$(VERSION)-debug
+	sed 's/^version-.*/&-debug/' pkg/init/trusted > $(DEBUG_PKG)/init/trusted
+	cd $(DEBUG_PKG) && $(ZIP) -r -q ../../volte-$(VERSION)-debug.zip ./*
+	@echo "[+] Package created: volte-$(VERSION)-debug.zip"
+
 # Runs on the build host, not the phone. A test is rebuilt when any source, test header or fake changes.
 TEST_DEPS := $(wildcard src/*.c src/*.h tests/*.h tests/qnx/*.h tests/qnx/sys/*.h tests/qnx/status/sys/*.h)
 
@@ -163,6 +177,7 @@ help:
 	@echo "Usage:"
 	@echo "  make               - Build release binaries into pkg/init/ and create $(ZIP_NAME)"
 	@echo "  make DEBUG=1       - Build debug binaries (-g -O0, no strip)"
+	@echo "  make package-debug - The package plus the modem message capture, as volte-<version>-debug.zip"
 	@echo "  make debug         - Alias for 'make DEBUG=1'"
 	@echo "  make -j4           - Parallel build using 4 core workers"
 	@echo "  make clean         - Remove object files, generated dependencies, and archive"

@@ -84,5 +84,21 @@ printf '#!/bin/sh\nexit 1\n' > "$R/bin/on"
 "$SH" "$INIT/start.sh"
 check "a start that keeps failing is logged" 'grep -q "START_FAILED: reboot" "$R/installer.log"'
 
+echo "--- modem capture, only in a -debug package"
+printf '#!/bin/sh\necho "$@" > %s/on-args\n' "$R" > "$R/bin/on"
+mkdir -p "$R/addon/data"
+echo "echo \"\$1\" >> $R/capture; echo recording" > "$R/addon/data/modem-capture.sh"
+touch "$R/addon/data/volte_esm.qcfg"
+reset
+rm "$INIT/ims_manager.new"
+echo 'Package-Version: new-debug' > "$R/addon/MANIFEST"
+"$SH" "$INIT/start.sh"
+check "started and logged" '[ "$(cat "$R/capture")" = start ] && grep -q "MODEM_CAPTURE: recording" "$R/installer.log"'
+check "the daemon starts too" 'grep -q "$INIT/ims_manager -a enable$" "$R/on-args"'
+echo 'Package-Version: newer' > "$R/addon/MANIFEST"
+"$SH" "$INIT/start.sh"
+check "a normal package stops it" '[ "$(tail -n 1 "$R/capture")" = stop ]'
+check "and removes it" '[ ! -e "$R/addon/data/modem-capture.sh" ] && [ ! -e "$R/addon/data/volte_esm.qcfg" ]'
+
 rm -rf "$R"
 [ "$FAILS" = 0 ] && echo "all passed" || { echo "$FAILS failed"; exit 1; }

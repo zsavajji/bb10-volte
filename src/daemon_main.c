@@ -17,6 +17,7 @@
 #include "platform_lifecycle.h"
 #include "carrier_publish.h"
 #include "ims_stats.h"
+#include "modem_log.h"
 #include "daemon_self_test.h"
 #include "daemon_ready.h"
 #include "daemon_startup.h"
@@ -159,6 +160,7 @@ int main(int argc, char *argv[])
         {"berry-check", no_argument, 0, 1002},
         {"stats", no_argument, 0, 1003},
         {"reset-stats", no_argument, 0, 1004},
+        {"modem-log", no_argument, 0, 1005},
         {0, 0, 0, 0}};
 
     int opt;
@@ -197,6 +199,8 @@ int main(int argc, char *argv[])
             case 1004:
                 reset_stats_cli();
                 return 0;
+            case 1005:
+                return modem_log_print_files(argv + optind, argc - optind);
             case 'h':
                 print_usage(argv[0]);
                 return 0;

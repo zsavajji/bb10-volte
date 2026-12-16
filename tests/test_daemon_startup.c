@@ -224,6 +224,12 @@ int append_file(const char *path, const char *text)
 int daemon_indicator_pid(void) { return g_daemon_pid; }
 void ims_stats_reset(void) { ev("ims_stats_reset"); }
 void ims_stats_export_to_file(void) { ev("ims_stats_export_to_file"); }
+int modem_log_print_files(char *const paths[], int n)
+{
+    (void)paths;
+    (void)n;
+    return 0;
+}
 void ims_stats_print_cli(void) { ev("ims_stats_print_cli"); }
 int daemon_self_test_ims_status(void)
 {

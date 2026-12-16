@@ -215,6 +215,9 @@ if [ -n "$daemon" ]; then
         echo "--- init"
         ls -l "$addon/init"
     } > "$OUT/addon.txt" 2>&1
+    # Only the -debug package has it: the LTE bearer messages of the calls.
+    capture=$addon/data/modem-capture.sh
+    [ -f "$capture" ] && cat "$capture" | sh -s report "$daemon" 2>&1 | scrub > "$OUT/modem.txt"
     # Every profile the daemon may edit (the ePDG block goes into hand-written ones too) and the ePDG gateways from DNS.
     for xml in "$addon"/data/carrier-*-volte.xml "$addon"/data/epdg-gw-*; do
         [ -f "$xml" ] && save "$xml" "${xml##*/}"

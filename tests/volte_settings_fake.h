@@ -99,7 +99,6 @@ volatile int g_lte_monitor_running;
 int g_force_ims_voice;
 int g_ims_patch_home_domain;
 int g_ims_patch_rtcp_bw;
-int g_ims_patch_reinit;
 int g_ims_patch_pani;
 int g_ims_patch_ua;
 

@@ -82,12 +82,10 @@ void app_requests_init(void)
     if (g_ims_patch_rtcp_bw)
         log_msg("[BBE] RTCP_BW: patch on for carrier %d", g_dial.carrier_id);
 
-    g_ims_patch_reinit = carrier_file("ims-reinit");
     g_ims_patch_pani = carrier_file("ims-pani");
     g_ims_patch_ua = carrier_file("ims-ua");
-    if (g_ims_patch_reinit || g_ims_patch_pani || g_ims_patch_ua)
-        log_msg("[BBE] IMS_TEST: reinit=%d pani=%d ua=%d for carrier %d", g_ims_patch_reinit, g_ims_patch_pani,
-                g_ims_patch_ua, g_dial.carrier_id);
+    if (g_ims_patch_pani || g_ims_patch_ua)
+        log_msg("[BBE] IMS_TEST: pani=%d ua=%d for carrier %d", g_ims_patch_pani, g_ims_patch_ua, g_dial.carrier_id);
 
     /* A request left from before this start was already handled or is stale: only a newer one, written while
        the daemon runs, counts. This also stops a restart or fetch request from running again after the

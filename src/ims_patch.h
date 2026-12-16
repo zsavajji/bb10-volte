@@ -10,8 +10,7 @@ extern int g_ims_patch_home_domain;
 /* The RTCP-bandwidth patch is applied only when this is set. Set from data/rtcp-bw-<carrier id>. */
 extern int g_ims_patch_rtcp_bw;
 
-/* Tests, each applied only when set. Set from data/ims-reinit-, ims-pani- and ims-ua-<carrier id>. */
-extern int g_ims_patch_reinit;
+/* Tests, each applied only when set. Set from data/ims-pani- and ims-ua-<carrier id>. */
 extern int g_ims_patch_pani;
 extern int g_ims_patch_ua;
 

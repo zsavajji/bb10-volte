@@ -21,7 +21,7 @@ static int patch_wanted(const patch_t *p)
 {
     return p->use == PATCH_ALWAYS || (p->use == PATCH_HOME && g_ims_patch_home_domain) ||
            (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw) || (p->use == PATCH_WIFI && g_wifi_calling) ||
-           (p->use == PATCH_REINIT && g_ims_patch_reinit) || (p->use == PATCH_PANI && g_ims_patch_pani) ||
+           (p->use == PATCH_PANI && g_ims_patch_pani) ||
            (p->use == PATCH_UA && g_ims_patch_ua);
 }
 
@@ -63,7 +63,6 @@ static void check_buffer(void)
 
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
-    g_ims_patch_reinit = 1;
     g_ims_patch_pani = 1;
     g_ims_patch_ua = 1;
     g_wifi_calling = 1;
@@ -192,14 +191,43 @@ static void check_real_binary(void)
             "\x79\x44\x85\xf6\xdc\xfc\x28\xb9\x02\xa8\x04\xf1\x08\x01\xe2\xf5\x11\xfa\x01\xe0\x64\x68\xe9\xe7\x68\x46\x8b\xf5"
             "\xa9\xfc\x02\x9b\x4b\xb1\x28\x46\x02\xa9\x40\xf6\xb8\x32\x01\x23\xa2\xf6\x98\xf8\x02\xa8\xe2\xf5\xf3\xf9\x04\xb0"
             "\xbd\xe8\x73\x40\xbb\xf5\xbc\xbd\x5f\x19\x00\x00";
+        /* The address helper for a move while registered, in two pieces, emulated (emu_t.py). */
+        static const char addr1[] =
+            "\xf1\xb5\x0e\x99\x05\x46\x86\xb0\x0b\x68\x68\x46\x1b\x6f\x98\x47\x68\x46\x6f\x46\x41\xf6\x1a\xfe\x88\xb1\x63\x8b"
+            "\x1b\xb1\x20\x1d\x39\x46\x6f\xf6\xa1\xf9\xac\x6d\x2c\xb1\x00\xf0\x1c\xf8\x10\xb1\x00\x23\xa4\xf8\x74\x30\xec\x6d"
+            "\x0c\xb1\x00\xf0\x14\xf8\x06\xb0\xbd\xe8\xf1\x40\x00\x21\x00\x22\x20\xf7\x40\xb9";
+        static const char addr2[] =
+            "\x40\xb5\x23\x68\x20\x46\x9b\x69\x98\x47\x06\x46\xb2\x8a\xbb\x8a\x9a\x42\x09\xd1\x01\x3a\x12\x01\xb0\x58\xbb\x58"
+            "\x98\x42\x03\xd1\x04\x3a\xf9\xdc\x00\x20\x40\xbd\x23\x68\x20\x46\x9b\x6a\x98\x47\x30\x46\x39\x46\x6f\xf6\x65\xf9"
+            "\x01\x20\x40\xbd";
+        /* One REGISTER per move: the test for a repeated address event, emulated (emu_once.py). */
+        static const char once[] =
+            "\x70\x47\x00\xbf\xf3\xb5\xa7\xb0\x04\x46\xe3\x6d\xb3\xf5\x00\x7f\x4e\xd1\x04\xf5\xcc\x70\x52\xf7\xd5\xfa\x00\x29"
+            "\x48\xd1\x03\x28\x46\xd2\xa5\x6e\x25\xb3\xae\x68\x16\xb3\xb6\x6d\x06\xb3\x06\xf1\x08\x00\x04\xf5\xb6\x71\x7f\xf7"
+            "\x3b\xfe\xc8\xb1\x28\x46\x1a\xf0\xf7\xf9\x38\xf0\x00\xf9\x01\x46\x91\xb1\x06\xf1\x60\x00\x7f\xf7\x2f\xfe\x68\xb1"
+            "\xf0\x6d\x58\xb1\x80\x69\x48\xb1\x46\x68\x80\x23\x02\x93\x30\x46\x03\xa9\x02\xaa\x56\xf6\x64\xec\x00\xb9\x00\xe0"
+            "\x1e\xe0\x90\x23\x02\x93\x02\xab\x00\x93\x30\x46\x4f\xf6\xff\x71\x4f\xf4\x00\x62\x03\xab\x57\xf6\x20\xed\x88\xb9"
+            "\x0b\x49\x0c\x4a\x01\xa8\x79\x44\x7a\x44\x58\xf7\x9b\xfe\x01\x98\x03\xa9\x57\xf6\xf4\xee\x07\x46\x01\xa8\xfb\xf7"
+            "\x00\xfa\x0f\xb9\x27\xb0\xf3\xbd\x27\xb0\xbd\xe8\xf3\x40\x51\xf7\x7f\xbb\x00\xbf\x21\x04\x15\x00\x32\x04\x15\x00";
         static const struct { long off; const char *bytes; size_t len; } calls[] = {
+            /* P-CSCF replaced while registering, emulated (emu_proxy.py). */
+            {0x204b7c,
+             "\xe9\xb5\xe3\x6d\x64\x2b\x1b\xd1\xa5\x6e\xcd\xb1\xae\x68\xbe\xb1\xb6\x6d\xae\xb1\xb6\xf8\x74\x30"
+             "\x93\xb1\x28\x46\x1a\xf0\x54\xf9\x38\xf0\x5d\xf8\x07\x46\x52\xf7\x51\xfa\x48\xb1\x39\x46\x06\xf1"
+             "\x60\x00\x7f\xf7\x89\xfd\x18\xb9\x20\x46\x01\x21\x4b\xf7\xb8\xf9\xbd\xe8\xe9\x40\x52\xf7\x67\xba", 72},
+            {0x15663c, "\xae\xf0\x9e\xfa", 4}, /* bl 0x204b7c */
+            {0x204a14, once, 196},
+            {0x15677e, "\xae\xf0\x4b\xf9", 4}, /* bl 0x204a18 */
+            {0x3153fc, addr1, 76},
+            {0x315462, addr2, 60},
+            {0x2104f4, "\x04\xf1\x82\xff", 4}, /* bl 0x3153fc */
             {0x392b90, closed, 124},
             {0x461eb4, "\x91\x2b\x39\x00", 4}, /* the vtable slot: 0x392b90, Thumb */
             {0x3153c8, helpers, 52},
             {0xf9262, "\x1c\xf2\xb1\xf8", 4}, /* bl 0x3153c8 */
             {0xf3442, "\x21\xf2\xcf\xff", 4}, /* bl 0x3153e4 */
         };
-        unsigned char code[128];
+        unsigned char code[256];
         f = fopen("build/ims_rrm_patched", "rb");
         assert(f);
         for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++)
@@ -279,7 +307,6 @@ static void check_home_toggle(void)
     /* Off: every switched site and the retired ones are stock, the always-on patches stay. */
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
-    g_ims_patch_reinit = 0;
     g_ims_patch_pani = 0;
     g_ims_patch_ua = 0;
     g_wifi_calling = 0;
@@ -293,7 +320,6 @@ static void check_home_toggle(void)
 
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
-    g_ims_patch_reinit = 1;
     g_ims_patch_pani = 1;
     g_ims_patch_ua = 1;
     g_wifi_calling = 1;
@@ -319,7 +345,6 @@ static void check_wifi_toggle(void)
 
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
-    g_ims_patch_reinit = 0;
     g_ims_patch_pani = 0;
     g_ims_patch_ua = 0;
     g_wifi_calling = 1;
@@ -356,16 +381,8 @@ static void check_register_tests(void)
     for (size_t i = 0; i < COUNT; i++)
         put(buf, i, 0);
 
-    g_ims_patch_reinit = 1;
-    g_ims_patch_ua = 0;
-    assert(ims_patch_buffer(buf, SIZE) == 1);
-    assert(memcmp(buf + 0x15625e, "\xfc\xf7\x47\xff", 4) == 0);
-    assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);
-
-    g_ims_patch_reinit = 0;
     g_ims_patch_ua = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
-    assert(memcmp(buf + 0x15625e, "\xf9\xf7\x3d\xff", 4) == 0);
     assert(memcmp(buf + 0x359cd9, "BlackBerry-VoLTE", 16) == 0);
 
     g_ims_patch_ua = 0;

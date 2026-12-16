@@ -5,6 +5,7 @@
 #include "ims_status.h"
 #include "carrier_publish.h"
 #include "ims_service.h"
+#include "ims_tunnel.h"
 #include "ims_dca.h"
 #include "wifi_calling.h"
 #include "ims_registration.h"
@@ -51,6 +52,9 @@ static int start_already_connected(void)
 static int start_and_register(void)
 {
     log_msg("[BBE] APPLYING");
+    /* Here too, not only in ims_service_stop(): the alias repair and, with Wi-Fi calling now off, the carrier reload
+       come before that. It turns Wi-Fi back on. */
+    ims_tunnel_close();
     ims_dca_write();
     LOG_VERBOSE("DCA configs written");
 
@@ -136,6 +140,7 @@ static int start_and_register(void)
 int daemon_startup_run(int force_refresh)
 {
     ims_registration_set_idle_hook(app_requests_poll_busy);
+    ims_tunnel_restore_wifi(); /* a daemon killed while it had Wi-Fi off */
 
     carrier_publish_link_list();
 

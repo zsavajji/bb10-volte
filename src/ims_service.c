@@ -3,6 +3,7 @@
 #include "ims_ipsec.h"
 #include "ims_routes.h"
 #include "ims_snapshot.h"
+#include "ims_tunnel.h"
 #include "ims_patch.h"
 #include "platform_paths.h"
 #include "platform_lifecycle.h"
@@ -42,7 +43,10 @@ void ims_service_enable_crypto_provider(void)
 void ims_service_stop(void)
 {
     ims_snapshot_before_stop();
+    ims_tunnel_close();
     int stopped = slay_by_name_graceful("ims_rrm", 15000);
+    /* Nothing asks for a tunnel until the next ims_rrm runs, so Wi-Fi can be back before it, as at a boot. */
+    ims_tunnel_restore_wifi();
 
     if (stopped < 0)
     {

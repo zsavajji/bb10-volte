@@ -292,6 +292,8 @@ int carrier_publish_reload(void)
     return g_axml_ret;
 }
 void ims_service_stop(void) { ev("ims_service_stop"); }
+void ims_tunnel_close(void) { ev("ims_tunnel_close"); }
+void ims_tunnel_restore_wifi(void) {}
 void ims_service_start(void)
 {
     ev("ims_service_start");
@@ -358,7 +360,7 @@ static int go(const char *a0, ...)
 #define EN_PRE PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init"
 #define EN_PRE_N 11 /* events in EN_PRE */
 #define APPEND "append /pps/services/escreens/config voice_domain_preference_EUTRAN_override::5\\n"
-#define APPLYING "log [BBE] APPLYING", "ims_dca_write", "ims_service_allow_provisioning", "ims_dca_push"
+#define APPLYING "log [BBE] APPLYING", "ims_tunnel_close", "ims_dca_write", "ims_service_allow_provisioning", "ims_dca_push"
 #define MONITOR_END "daemon_monitor_start", "daemon_monitor_run_until_stopped 1", "return 0"
 #define ALREADY "carrier_publish_apply", "daemon_indicator_start", "daemon_monitor_start", "log [BBE] ALREADY_CONNECTED", "daemon_monitor_run_until_stopped 1", "return 0"
 #define USAGE                                                                                         \
@@ -1006,7 +1008,7 @@ static void t_apply_carrier_xml_zero_other_carrier(void)
     g_axml_ret = 0;
     g_incoming[1] = g_incoming[2] = 1;
     go("ims_manager", "-a", "enable", END);
-    CHECK_STR("log", g_ev[EN_PRE_N + 5], "log [BBE] CARRIER_XML_NOT_FOUND: mcc=310 mnc=260");
+    CHECK_STR("log", g_ev[EN_PRE_N + 6], "log [BBE] CARRIER_XML_NOT_FOUND: mcc=310 mnc=260");
 }
 
 /* Environment of an enable run: same as the others, and the run directory is made once */

@@ -177,11 +177,11 @@ static int wait_config_loaded(const char *path)
    Vodafone IT; about two of the 16 numbers per reload). With the radio off every bearer is closed first, and
    leftovers of earlier reloads go too (measured on the Passport). Returns 1 when the radio has to be turned on
    again. Not during a call, and not in airplane mode, where nothing is open. */
-/* ponytail: not with Wi-Fi calling, where the reload's order with ims_rrm and the tunnel is untested with the radio
-   off; those phones still collect dead bearers until a reboot or airplane mode. */
+/* With Wi-Fi calling ims_rrm already runs at the reload, so it loses its LTE registration for these seconds and
+   registers again (Passport, 2.51-107 to -110: four starts of four). */
 static int radio_off_for_reload(void)
 {
-    if (g_wifi_calling || !pps_attr_contains(PPS_RADIO_PATH, "power_status", "ON") ||
+    if (!pps_attr_contains(PPS_RADIO_PATH, "power_status", "ON") ||
         !pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
         return 0;
 

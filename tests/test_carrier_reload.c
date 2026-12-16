@@ -278,7 +278,7 @@ int main(void)
     assert(strcmp(g_radio_trace, "OFF--ON") == 0);
     assert(g_radio_on == 1);
 
-    /* Left alone in a call, with Wi-Fi calling, and in airplane mode (never turned on there). */
+    /* Left alone in a call and in airplane mode (never turned on there); off and on with Wi-Fi calling too. */
     start_daemon(k_home_stock, 1);
     g_idle = 0;
     assert(carrier_publish_apply() == 1);
@@ -287,7 +287,7 @@ int main(void)
     start_daemon(k_home_stock, 1);
     g_wifi_calling = 1;
     assert(carrier_publish_apply() == 1);
-    assert(strcmp(g_radio_trace, "++") == 0);
+    assert(strcmp(g_radio_trace, "OFF--ON") == 0);
     g_wifi_calling = 0;
     start_daemon(k_home_stock, 1);
     g_radio_on = 0;

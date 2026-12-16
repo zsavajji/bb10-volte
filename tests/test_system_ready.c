@@ -15,6 +15,7 @@
  *   cc -std=gnu99 -Wall -Wno-unused-function -Isrc -Itests/qnx tests/test_system_ready.c -o build/test_system_ready && ./build/test_system_ready
  */
 #include <setjmp.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -178,7 +179,19 @@ void bbe_exit_fail(const char *err_msg, int code)
 
 void daemon_monitor_exit_if_stopped(void) { ev("daemon_monitor_exit_if_stopped"); }
 void app_requests_init(void) { ev("app_requests_init"); }
-void app_requests_poll_busy(void) { ev("app_requests_poll_busy"); }
+static int g_restart_on_poll; /* on this answered pass the app flips a switch that starts the daemon over */
+volatile sig_atomic_t g_restart_requested;
+void app_requests_poll_busy(void)
+{
+    ev("app_requests_poll_busy");
+    if (g_restart_on_poll && --g_restart_on_poll == 0)
+        g_restart_requested = 1;
+}
+int daemon_monitor_run_until_stopped(int with_berry)
+{
+    ev("daemon_monitor_run_until_stopped %d", with_berry);
+    return 0;
+}
 void carrier_publish_fix_before_lte(void) { ev("carrier_publish_fix_before_lte"); }
 static char g_decided_for[16]; /* the SIM network wifi_calling_decide() saw */
 bool wifi_calling_decide(bool lookup)
@@ -852,7 +865,24 @@ static void t_wait_whole_order(void)
                   "daemon_monitor_exit_if_stopped", "sleep 5", "log [BBE] WAITING_FOR_CARRIER_MGR", ES3,
                   "log [BBE] CARRIER_MGR_DONE: waited 3s", "wifi_calling_decide 0", "carrier_publish_fix_before_lte",
                   "verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
-                  ES3, ES3, "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
+                  "app_requests_poll_busy", ES3, "app_requests_poll_busy", ES3,
+                  "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
+}
+
+static void t_wait_lte_answers_app(void)
+{
+    /* No LTE, perhaps because of a switch: the app is answered, and flipping one starts the daemon over. */
+    world();
+    g_radio = RADIO_3G;
+    g_restart_on_poll = 2;
+    g_on_sleep = order_world;
+    daemon_ready_wait();
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0", "carrier_publish_fix_before_lte",
+                  "verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
+                  "app_requests_init", "app_requests_poll_busy", ES3, "app_requests_poll_busy",
+                  "daemon_monitor_exit_if_stopped", "daemon_monitor_run_until_stopped 1", "sleep 3",
+                  "app_requests_poll_busy", ES3, "app_requests_poll_busy", ES3,
+                  "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
 }
 
 static void t_wait_data_knob(void)
@@ -932,6 +962,7 @@ int main(void)
     RUN(t_wait_busy_timeout);
     RUN(t_wait_busy_ends_at_limit);
     RUN(t_wait_whole_order);
+    RUN(t_wait_lte_answers_app);
     RUN(t_wait_data_knob);
     RUN(t_wait_carrier_filled);
 

@@ -71,7 +71,7 @@ static void init_writes_status(void)
               "auto_state=testing\n"
               "auto_note=\n"
               "knobs=force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-              "sms-over-ims:0\n"
+              "sms-over-ims:0,ims-signalling:0\n"
               "dns=custom\n"
               "dns_servers=1.1.1.1,9.9.9.9\n"
               "dns_active=100.64.0.1\n"
@@ -136,7 +136,7 @@ static void init_status_other_state(void)
               "auto_state=testing\n"
               "auto_note=\n"
               "knobs=force-ims-voice:0,rtcp-bw:1,no-cs:0,data-reattach:0,ims-without-data:0,"
-              "sms-over-ims:0,wifi-calling:1\n"
+              "sms-over-ims:0,wifi-calling:1,ims-signalling:0\n"
               "dns=carrier\n"
               "dns_servers=\n"
               "dns_active=\n"
@@ -194,6 +194,7 @@ static void knobs_line_all_on(void)
     fs_put("/data/ims-without-data", "on\n");
     fs_put("/data/sms-over-ims", "on\n");
     fs_put("/data/wifi-calling", "on\n");
+    fs_put("/data/ims-signalling-42", "on\n");
     g_fake_epdg_gw = 1;
     app_requests_init();
     CHECK_TRACE("log [BBE] RTCP_BW: patch on for carrier 42\n"
@@ -202,7 +203,7 @@ static void knobs_line_all_on(void)
                 "status[idle] <>\n");
     CHECK_ST("knobs",
              "force-ims-voice:1,rtcp-bw:1,no-cs:1,data-reattach:1,ims-without-data:1,"
-             "sms-over-ims:1,wifi-calling:1");
+             "sms-over-ims:1,wifi-calling:1,ims-signalling:1");
     CHECK(g_ims_patch_rtcp_bw == 1);
 }
 
@@ -216,7 +217,7 @@ static void knobs_line_other_carrier_files(void)
     boot();
     CHECK_ST("knobs",
              "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-             "sms-over-ims:0,wifi-calling:0");
+             "sms-over-ims:0,wifi-calling:0,ims-signalling:0");
 }
 
 static void knobs_line_no_gateway_hides_wifi(void)
@@ -225,7 +226,7 @@ static void knobs_line_no_gateway_hides_wifi(void)
     fs_put("/data/wifi-calling", "on\n");
     boot();
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-                      "sms-over-ims:0");
+                      "sms-over-ims:0,ims-signalling:0");
 }
 
 static void init_unlinks_old_request(void)
@@ -1072,6 +1073,22 @@ static const knob_row_t g_knob_rows[] = {
      "log [BBE] KNOB: wifi-calling on\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
      "lifecycle_request_restart\n"},
+    {"ims-signalling", 1, "/data/ims-signalling-42", 1, NULL, 0,
+     "write_file(/data/ims-signalling-42,on\\n)\n"
+     "log [BBE] KNOB: ims-signalling on\n"
+     "carrier_publish_show_stock(42)\n"
+     "status[applying] <Saved; restarting VoLTE...>\n"
+     "lifecycle_request_restart\n",
+     "unlink(/data/ims-signalling-42)\n"
+     "log [BBE] KNOB: ims-signalling off\n"
+     "carrier_publish_show_stock(42)\n"
+     "status[applying] <Saved; restarting VoLTE...>\n"
+     "lifecycle_request_restart\n",
+     "write_file(/data/ims-signalling-42,on\\n)\n"
+     "log [BBE] KNOB: ims-signalling on\n"
+     "carrier_publish_show_stock(42)\n"
+     "status[applying] <Saved; restarting VoLTE...>\n"
+     "lifecycle_request_restart\n"},
 };
 #define KNOB_ROWS ((int)(sizeof(g_knob_rows) / sizeof(g_knob_rows[0])))
 
@@ -1422,16 +1439,28 @@ static void knob_wifi_refused_without_epdg(void)
     CHECK_FILE("/data/wifi-calling", "on\n");
 }
 
+static void knob_signalling_hidden_for_hand_written_profile(void)
+{
+    /* The flag goes only into profiles built on the phone; a hand-written one decides by itself. */
+    env_default();
+    fs_put("/data/carrier-42-volte.xml", "<x/>");
+    boot();
+    CHECK(strstr(st("knobs"), "ims-signalling") == NULL);
+    do_request("knob=ims-signalling:1");
+    CHECK(fs_get("/data/ims-signalling-42") == NULL);
+    CHECK_ST("state", "error");
+}
+
 static void knob_wifi_available_with_gateway(void)
 {
     env_default();
     g_fake_epdg_gw = 1;
     boot();
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-                      "sms-over-ims:0,wifi-calling:0");
+                      "sms-over-ims:0,wifi-calling:0,ims-signalling:0");
     do_request("knob=wifi-calling:1");
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-                      "sms-over-ims:0,wifi-calling:1");
+                      "sms-over-ims:0,wifi-calling:1,ims-signalling:0");
 }
 
 static void knob_per_carrier_file_name(void)
@@ -1869,6 +1898,20 @@ static void busy_wifi_calling_call_active(void)
     CHECK_TRACE("status[error] <" CALL_ERROR ">\n");
 }
 
+static void busy_ims_signalling_off(void)
+{
+    /* The way back when a network refuses the flag and IMS or LTE never comes up. */
+    env_default();
+    fs_put("/data/ims-signalling-42", "on\n");
+    boot();
+    do_busy("knob=ims-signalling:0");
+    CHECK_TRACE("unlink(/data/ims-signalling-42)\n"
+                "log [BBE] KNOB: ims-signalling off\n"
+                "carrier_publish_show_stock(42)\n"
+                "status[applying] <Saved; restarting VoLTE...>\n"
+                "lifecycle_request_restart\n");
+}
+
 static void busy_ims_without_data(void)
 {
     env_default();
@@ -2093,6 +2136,7 @@ int main(void)
     RUN(knob_bad_value_before_call_check);
     RUN(knob_wifi_refused_without_epdg);
     RUN(knob_wifi_available_with_gateway);
+    RUN(knob_signalling_hidden_for_hand_written_profile);
     RUN(knob_per_carrier_file_name);
     RUN(knob_data_path_is_used);
     RUN(knob_dca_sees_sip_learned);
@@ -2135,6 +2179,7 @@ int main(void)
     RUN(busy_wifi_calling_refused_without_epdg);
     RUN(busy_wifi_calling_call_active);
     RUN(busy_ims_without_data);
+    RUN(busy_ims_signalling_off);
     RUN(busy_ims_without_data_bad_value);
     RUN(busy_other_knob_is_busy);
     RUN(busy_other_modes_are_busy);

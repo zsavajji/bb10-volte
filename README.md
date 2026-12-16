@@ -168,7 +168,7 @@ Switches are flag files in the same folder: the file being there turns the switc
 | `sms-over-ims` | Sends outgoing SMS over IMS instead of the 2G/3G network, for networks that have none. Off by default, experimental. |
 | `wifi-calling` | Turns on calls over Wi-Fi through the network's ePDG gateway, found in DNS. Only offered when one was found. Off by default, experimental. |
 | `ims-ipv6-<carrierID>` | Requests the `ims` APN as IPv6 only. |
-| `ims-signalling-<carrierID>` | Requests the IMS signalling bearer on the LTE `ims` connection. |
+| `ims-signalling-<carrierID>` | Requests the IMS signalling bearer on the LTE `ims` connection. Experimental. |
 | `sip-udp` | Keeps all SIP on UDP instead of moving large messages to TCP. |
 
 The app can also replace the mobile DNS servers (carrier, Google, Cloudflare or your own). The choice is stored in `dns-mode`.

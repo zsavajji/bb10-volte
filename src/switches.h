@@ -15,10 +15,10 @@ typedef enum
     SWITCH_IMS_WITHOUT_DATA,
     SWITCH_SMS_OVER_IMS,
     SWITCH_WIFI_CALLING,
+    SWITCH_IMS_SIGNALLING,
     SWITCH_APP_COUNT,
     /* Not offered to the settings app: set by shipping a file. */
     SWITCH_IMS_IPV6 = SWITCH_APP_COUNT,
-    SWITCH_IMS_SIGNALLING,
     SWITCH_SIP_UDP,
     SWITCH_CRYPTO_IV,
     SWITCH_COUNT

@@ -8,12 +8,28 @@
 #include "app_requests.h"
 #include "platform_log.h"
 #include "platform_proc.h"
+#include "platform_lifecycle.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
-static void wait_for_lte(void)
+/* main() runs app_requests_init() again once everything is ready. */
+static void answer_app(void)
+{
+    static int settings_ready = 0;
+
+    if (!settings_ready)
+    {
+        app_requests_init();
+        settings_ready = 1;
+    }
+    app_requests_poll_busy();
+}
+
+/* for_app: a resident daemon also answers the settings app. A setting such as the IMS signalling flag can be what
+   keeps LTE away, and then the app must still be able to turn it off. */
+static void wait_for_lte(int for_app)
 {
     int printed_log = 0;
     while (!pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte"))
@@ -24,7 +40,14 @@ static void wait_for_lte(void)
             log_msg("[BBE] WAITING_FOR_LTE");
             printed_log = 1;
         }
+        if (for_app)
+            answer_app();
         daemon_monitor_exit_if_stopped();
+        if (for_app && g_restart_requested)
+        {
+            daemon_monitor_run_until_stopped(1); /* starts the daemon over; returns only when that fails */
+            g_restart_requested = 0;
+        }
         sleep(3);
     }
 
@@ -59,7 +82,7 @@ void daemon_ready_check(void)
     if (failure)
         bbe_exit_fail(failure, 1);
 
-    wait_for_lte();
+    wait_for_lte(0);
 }
 
 #define CARRIER_MGR_SETTLE_SEC 5
@@ -121,17 +144,9 @@ void daemon_ready_wait(void)
             logged = failure;
         }
         /* Mobile data can stay off for hours. The SIM and carrier are known, so the
-           settings app can be answered (main() runs app_requests_init() again later). */
+           settings app can be answered. */
         if (strcmp(failure, "DATA_OFF") == 0)
-        {
-            static int settings_ready = 0;
-            if (!settings_ready)
-            {
-                app_requests_init();
-                settings_ready = 1;
-            }
-            app_requests_poll_busy();
-        }
+            answer_app();
         daemon_monitor_exit_if_stopped();
         sleep(3);
     }
@@ -139,5 +154,5 @@ void daemon_ready_wait(void)
     wait_carrier_mgr_idle();
     wifi_calling_decide(false);
     carrier_publish_fix_before_lte();
-    wait_for_lte();
+    wait_for_lte(1);
 }

@@ -16,7 +16,7 @@ char g_data_path[512];
 
 static const char *g_names[SWITCH_COUNT] = {
     "force-ims-voice", "rtcp-bw",       "no-cs",     "data-reattach", "ims-without-data",
-    "sms-over-ims",    "wifi-calling",  "ims-ipv6",  "ims-signalling", "sip-udp",
+    "sms-over-ims",    "wifi-calling",  "ims-signalling", "ims-ipv6", "sip-udp",
     "crypto-iv"};
 static const bool g_per_carrier[SWITCH_COUNT] = {false, true, true, false, false, false, false, true, true, false,
                                                  false};
@@ -26,7 +26,7 @@ static void test_names(void)
     int i;
     switch_id_t id;
 
-    assert(SWITCH_COUNT == 11 && SWITCH_APP_COUNT == 7);
+    assert(SWITCH_COUNT == 11 && SWITCH_APP_COUNT == 8);
     for (i = 0; i < SWITCH_COUNT; i++)
     {
         assert(strcmp(switch_name((switch_id_t)i), g_names[i]) == 0);

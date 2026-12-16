@@ -180,8 +180,10 @@ static void apply_knob(char *spec)
         return;
     }
 
-    if (id == SWITCH_IMS_WITHOUT_DATA || id == SWITCH_WIFI_CALLING)
+    if (id == SWITCH_IMS_WITHOUT_DATA || id == SWITCH_WIFI_CALLING || id == SWITCH_IMS_SIGNALLING)
     {
+        if (id == SWITCH_IMS_SIGNALLING)
+            carrier_publish_show_stock(g_dial.carrier_id);
         /* The profile and the data gate are set at start, so the daemon starts over, as for a new carrier list.
            Wi-Fi calling too: only the start sets up or removes the VPN adapter, repairs the aliases and reloads
            the carrier config, in that order. */
@@ -304,8 +306,9 @@ void app_requests_poll_busy(void)
     }
     else if (strncmp(knob, "dns:", 4) == 0)
         apply_knob(knob); /* never blocks and never touches IMS */
-    else if (strncmp(knob, "wifi-calling:", 13) == 0 || strncmp(knob, "ims-without-data:", 17) == 0)
-        /* These two only save a flag and restart the daemon, which drops the attempt in progress. On a network
+    else if (strncmp(knob, "wifi-calling:", 13) == 0 || strncmp(knob, "ims-without-data:", 17) == 0 ||
+             strncmp(knob, "ims-signalling:", 15) == 0)
+        /* These only save a flag and restart the daemon, which drops the attempt in progress. On a network
            that refuses IMS the daemon is nearly always reconnecting, so they could otherwise not be flipped. */
         apply_knob(knob);
     else if (mode[0] || knob[0] || action[0])

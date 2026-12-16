@@ -10,6 +10,7 @@
 #include "platform_pps.h"
 #include "platform_file.h"
 #include "platform_proc.h"
+#include "platform_paths.h"
 #include "ims_status.h"
 #include "sim_identity.h"
 
@@ -17,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 char g_app_request_id[32];
 static char g_debug_state[16] = "idle";
@@ -32,7 +34,7 @@ void app_status_set_debug(const char *state, const char *file)
 /* The app flips the first SWITCH_APP_COUNT switches. A file shipped in pkg/data comes back on a reinstall. */
 
 /* Whether the app may see and flip this switch now. Wi-Fi calling also needs a known ePDG gateway for the
-   SIM's network. */
+   SIM's network; the IMS signalling flag goes only into profiles built on the phone. */
 int app_switch_available(switch_id_t id)
 {
     char path[512];
@@ -42,6 +44,11 @@ int app_switch_available(switch_id_t id)
     if (id == SWITCH_WIFI_CALLING)
     {
         return wifi_calling_offered();
+    }
+    if (id == SWITCH_IMS_SIGNALLING)
+    {
+        snprintf(path, sizeof(path), "%s/carrier-%d-volte.xml", g_data_path, g_dial.carrier_id);
+        return access(path, F_OK) != 0;
     }
     return 1;
 }
@@ -68,7 +75,7 @@ static void read_apns(char *ims, char *internet, size_t len)
 void app_status_write(const char *state, const char *message)
 {
     char buf[4096];
-    char knobs[128];
+    char knobs[192];
     char ims_apn[128], internet_apn[128];
     char dns_mode[16], dns_servers[40], dns_active[40];
     size_t i, used = 0;

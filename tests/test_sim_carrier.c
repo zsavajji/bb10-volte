@@ -1,6 +1,7 @@
 /* Run with `make test`. Builds radio_state.c and daemon_ready.c against a fake SIM status file. */
 #include <assert.h>
 #include <stdarg.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -44,6 +45,12 @@ int write_file(const char *path, const char *content, mode_t mode)
 
 void app_requests_init(void) {}
 void app_requests_poll_busy(void) {}
+volatile sig_atomic_t g_restart_requested;
+int daemon_monitor_run_until_stopped(int with_berry)
+{
+    (void)with_berry;
+    return 0;
+}
 
 void carrier_publish_fix_before_lte(void)
 {

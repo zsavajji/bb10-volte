@@ -271,6 +271,17 @@ int carrier_publish_reload(void)
     return carrier_publish_apply();
 }
 
+/* Takes our profile's link away, so the next build starts from the stock config. A build from our own output
+   keeps the IMS signalling request, and turning that switch off would change nothing. */
+void carrier_publish_show_stock(int carrier_id)
+{
+    char config_link[96], current[600];
+
+    snprintf(config_link, sizeof(config_link), CARRIER_CONFIG_DIR "/%d.xml", carrier_id);
+    if (readlink(config_link, current, sizeof(current)) > 0)
+        unlink(config_link);
+}
+
 /* A wrong XML can keep LTE down, so replacing it can't wait for LTE. */
 void carrier_publish_fix_before_lte(void)
 {

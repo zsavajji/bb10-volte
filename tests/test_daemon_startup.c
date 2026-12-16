@@ -314,6 +314,7 @@ int wifi_alias_add_fib(void)
 }
 void daemon_indicator_start(void) { ev("daemon_indicator_start"); }
 void daemon_indicator_stop(void) { ev("daemon_indicator_stop"); }
+void daemon_indicator_hide_wifi_calling(void) { ev("daemon_indicator_hide_wifi_calling"); }
 void daemon_monitor_start(void) { ev("daemon_monitor_start"); }
 int ims_registration_wait(void)
 {
@@ -710,7 +711,7 @@ static void t_voice_off_by_user(void)
     g_run_ret = 9;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
-                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_indicator_hide_wifi_calling", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 9");
 }
 static void t_voice_off_all_formats_refused(void)
@@ -719,7 +720,7 @@ static void t_voice_off_all_formats_refused(void)
     g_selection = DIAL_SELECT_AUTO;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: network refused every dial format; calls use 3G or 2G", "ims_dca_write",
-                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_indicator_hide_wifi_calling", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 0");
 }
 static void t_voice_off_manual_selection_is_refused_text(void)
@@ -736,7 +737,7 @@ static void t_voice_off_push_fails(void)
     g_push_ret = -1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
-                  "ims_dca_push", "log [BBE] DCA_FAILED: VoLTE off", "carrier_publish_apply", APPEND, "ims_service_stop",
+                  "ims_dca_push", "log [BBE] DCA_FAILED: VoLTE off", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_indicator_hide_wifi_calling",
                   "daemon_monitor_start", "daemon_monitor_run_until_stopped 0", "return 0");
 }
 static void t_voice_off_wins_over_connected(void)
@@ -747,7 +748,7 @@ static void t_voice_off_wins_over_connected(void)
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
-                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_indicator_hide_wifi_calling", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 0");
 }
 static void t_voice_off_with_wifi_calling_skips_wifi_steps(void)
@@ -757,7 +758,7 @@ static void t_voice_off_with_wifi_calling_skips_wifi_steps(void)
     g_wifi_decided = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(EN_PRE, "log [BBE] VOLTE_OFF: turned off in the settings app; calls use 3G or 2G", "ims_dca_write",
-                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
+                  "ims_dca_push", "carrier_publish_apply", APPEND, "ims_service_stop", "daemon_indicator_hide_wifi_calling", "daemon_monitor_start", "daemon_monitor_run_until_stopped 0",
                   "return 0");
 }
 

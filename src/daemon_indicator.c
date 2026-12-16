@@ -5,6 +5,8 @@
 #include "platform_pps_decoder.h"
 #include "platform_log.h"
 #include "platform_file.h"
+#include "platform_pps.h"
+#include "wifi_calling.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,6 +64,30 @@ static int set_icon(int on)
     ssize_t result = write(fd, s, n);
     close(fd);
     return result == (ssize_t)n ? 0 : -1;
+}
+
+/* The stock wireless_manager shows the Wi-Fi calling icon whenever the feature is allowed, Wi-Fi or not, so it stayed
+   white on LTE. White: registered over Wi-Fi. Grey: offered, but not registered over Wi-Fi. Hidden: switched off, or
+   the network has no gateway. */
+static const char *wifi_icon_wanted(int registered)
+{
+    if (!g_wifi_calling)
+        return "off";
+    return registered && pps_attr_contains(PPS_IMS, "default_ran", "WIFI") ? "available" : "unavailable";
+}
+
+static void set_wifi_icon(const char *state)
+{
+    char text[128], now[512];
+
+    snprintf(text, sizeof(text), "dat:json:{\"wifi_calling\":{\"state\":\"%s\"}}\n", state);
+    if (read_file(PPS_WIFI_ICON, now, sizeof(now)) > 0 && !strstr(now, text))
+        append_file(PPS_WIFI_ICON, text);
+}
+
+void daemon_indicator_hide_wifi_calling(void)
+{
+    set_wifi_icon("off");
 }
 
 /* Sets the indicator back to the state BBM/RCP had before the daemon. */
@@ -160,6 +186,8 @@ static void *berry_monitor_thread(void *arg)
                 }
             }
 
+            set_wifi_icon(wifi_icon_wanted(desired));
+
             if (previous != desired)
             {
                 log_msg("[BBE] %s", desired ? "IMS VoLTE connected: berry on" : "IMS VoLTE disconnected: berry off");
@@ -186,6 +214,7 @@ static void *berry_monitor_thread(void *arg)
     }
 
     restore_bbio();
+    daemon_indicator_hide_wifi_calling();
     log_msg("[BBE] berry monitor stopped; indicator returned to BBM/RCP state");
     close(lockfd);
     return NULL;

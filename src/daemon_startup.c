@@ -34,6 +34,7 @@ static int start_with_volte_off(void)
     carrier_publish_apply();
     append_file("/pps/services/escreens/config", "voice_domain_preference_EUTRAN_override::5\n");
     ims_service_stop();
+    daemon_indicator_hide_wifi_calling();
     daemon_monitor_start();
     return daemon_monitor_run_until_stopped(0);
 }

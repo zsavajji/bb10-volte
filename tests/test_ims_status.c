@@ -112,12 +112,14 @@ int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *))
     return -1;
 }
 
-/* Only ims_status_incoming_ready() (ims_status.c) calls it, and this test never does. */
+/* For the Wi-Fi calling icon: is IMS on Wi-Fi. */
+int g_wifi_calling;
+static int g_ims_on_wifi;
+
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
-    (void)pps_path;
-    (void)attr_name;
-    (void)expected_val;
+    if (strcmp(pps_path, PPS_IMS) == 0 && strcmp(attr_name, "default_ran") == 0 && strcmp(expected_val, "WIFI") == 0)
+        return g_ims_on_wifi;
     return 0;
 }
 
@@ -333,6 +335,46 @@ static void t_icon_table(void)
             _exit(1);
         }
     }
+    EXPECT_NO_EVENTS();
+}
+
+/* ====================================================================================== */
+/* The Wi-Fi calling icon                                                                        */
+/* ====================================================================================== */
+#define P_WIFI_ICON "/pps/system/navigator/status/wifi_calling"
+#define WIFI_ICON(state) "dat:json:{\"wifi_calling\":{\"state\":\"" state "\"}}\n"
+
+static void t_wifi_icon_rule(void)
+{
+    /* offered, registered, over Wi-Fi -> icon */
+    static const struct { int on, reg, over; const char *want; } k[] = {
+        {1, 1, 1, "available"},   /* white */
+        {1, 1, 0, "unavailable"}, /* grey: registered on LTE */
+        {1, 0, 1, "unavailable"}, /* a tunnel with no registration */
+        {1, 0, 0, "unavailable"},
+        {0, 1, 1, "off"},         /* switched off or not offered by the network */
+        {0, 1, 0, "off"},
+    };
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++)
+    {
+        g_wifi_calling = k[i].on;
+        g_ims_on_wifi = k[i].over;
+        CHECK_STR("icon", wifi_icon_wanted(k[i].reg), k[i].want);
+    }
+}
+
+static void t_wifi_icon_written_on_change_only(void)
+{
+    script_object(P_WIFI_ICON, "@wifi_calling\n" WIFI_ICON("available"));
+    set_wifi_icon("available");
+    EXPECT_NO_EVENTS();
+    set_wifi_icon("unavailable");
+    EXPECT_EVENTS("append " P_WIFI_ICON " " WIFI_ICON("unavailable"));
+}
+
+static void t_wifi_icon_no_object(void)
+{
+    set_wifi_icon("off"); /* never created by us */
     EXPECT_NO_EVENTS();
 }
 
@@ -625,6 +667,9 @@ int main(void)
     RUN(t_berry_no_icon_off);
     RUN(t_berry_no_icon_on);
     RUN(t_berry_empty_icon);
+    RUN(t_wifi_icon_rule);
+    RUN(t_wifi_icon_written_on_change_only);
+    RUN(t_wifi_icon_no_object);
     RUN(t_pid_held);
     RUN(t_pid_read_lock_counts);
     RUN(t_pid_free);

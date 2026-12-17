@@ -23,6 +23,7 @@ static const struct
     [SWITCH_IMS_SIGNALLING] = {"ims-signalling", true},
     [SWITCH_SIP_UDP] = {"sip-udp", false},
     [SWITCH_CRYPTO_IV] = {"crypto-iv", false},
+    [SWITCH_NO_SIP_INSTANCE] = {"no-sip-instance", true},
 };
 
 const char *switch_name(switch_id_t id)

@@ -98,10 +98,17 @@ void ims_dca_write(void)
     /* ponytail: a manual switch; make it per network if UDP proves out. */
     char cfg[1024];
     int udp = switch_on(SWITCH_SIP_UDP, 0);
+    /* data/no-sip-instance-<id>: no +sip.instance (the IMEI) in our Contact, a test for a network that refuses calls
+       by device. "none" is ims_rrm's value 0 (IMEI 1, IMEISV 2, UUID 3; values are case-sensitive). Left out
+       otherwise: the carrier reload rebuilds the object without it (checked on the Classic). */
+    int no_instance = switch_on(SWITCH_NO_SIP_INSTANCE, carrier_id);
     /* Explicit limit: a key left out may keep its old value in PPS. */
-    snprintf(cfg, sizeof(cfg), "%sUDP_max_size:n:%d\n", ims_cfg, udp ? 10000 : 1300);
+    snprintf(cfg, sizeof(cfg), "%sUDP_max_size:n:%d\n%s", ims_cfg, udp ? 10000 : 1300,
+             no_instance ? "SIP_instance::none\n" : "");
     if (udp)
         log_msg("[BBE] SIP_TRANSPORT: UDP");
+    if (no_instance)
+        log_msg("[BBE] SIP_INSTANCE: none for carrier %d", carrier_id);
     write_file("/var/dca/sources/ims/services/carrier_config/ims/ims", cfg, 0644);
 
     /* ims_rrm sends an SMS over IMS only when sms_over_ip_indication is true; otherwise the SMS goes out over

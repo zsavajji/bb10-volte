@@ -205,6 +205,23 @@ static void t_sip_udp(void)
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_10000, G_CELL_NOSMS);
 }
 
+/* Only for the carrier with the file; the key goes last. */
+static void t_no_sip_instance(void)
+{
+    fs_put("/data/no-sip-instance-70", "");
+    ims_dca_write();
+    EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "log [BBE] SIP_INSTANCE: none for carrier 70",
+                  "write " P_IMS " 0644", E_TAIL);
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300 "SIP_instance::none\n", G_CELL_NOSMS);
+}
+
+static void t_no_sip_instance_other_carrier(void)
+{
+    fs_put("/data/no-sip-instance-71", "");
+    ims_dca_write();
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
+}
+
 static void t_sms_over_ims(void)
 {
     fs_put("/data/sms-over-ims", "");
@@ -631,6 +648,8 @@ int main(void)
     RUN(t_mode_sip_learned_long_domain);
     RUN(t_no_cs);
     RUN(t_sip_udp);
+    RUN(t_no_sip_instance);
+    RUN(t_no_sip_instance_other_carrier);
     RUN(t_sms_over_ims);
     RUN(t_wifi_on);
     RUN(t_wifi_on_epdg_object_exists);

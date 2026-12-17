@@ -10,6 +10,7 @@ PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin; export PATH
 PPS=/pps/services/radioctrl/modem0/diag/qxdmlogger
 LOGS=/var/log/radio
 MASK=volte_esm
+ERR=/var/tmp/volte-qxdmlogger.err
 
 field() { sed -n "s/^$1:://p" "$PPS"; }
 
@@ -20,9 +21,13 @@ end_capture() {
         /var/etc/ondevice_diag/Diag.cfg /var/etc/ondevice_diag/Diag.lnk
 }
 
+running() { pidin arg | grep -q '[q]xdmlogger-msm8960'; }
+
 # One line for the install log: why the logger is not recording. Unquoted, the lines join with spaces (no tr here).
 why() {
-    echo "on rc $rc, logger running $(pidin arg | grep -c '[q]xdmlogger-msm8960'),"\
+    echo "$(sed -n 's/^modelname:://p' /pps/services/deviceproperties), on rc $rc,"\
+        "logger running $(pidin arg | grep -c '[q]xdmlogger-msm8960'), its output:" $(cat "$ERR" 2>&1) "--"\
+        $(ls /var/log/*qxdm* 2>/dev/null)\
         $(ls -ld "$LOGS/user_masks" "$LOGS/user_masks/$MASK.qcfg" 2>&1)\
         $(grep -e '^Index_' -e '^Mask' -e '^Result' -e '^Status' "$PPS")
 }
@@ -32,8 +37,16 @@ begin_capture() {
     mkdir -p "$LOGS/user_masks" && cp "$1/$MASK.qcfg" "$LOGS/user_masks/" || return 1
     chmod 755 "$LOGS/user_masks"
     chmod 644 "$LOGS/user_masks/$MASK.qcfg"
-    on -d /base/bin/qxdmlogger-msm8960 -U 391:0,25,31,1001 < /dev/null > /dev/null 2>&1
+    # -d: the logger prints its errors, kept for the install log. On one MSM8960 phone it exited at once as its own
+    # user (on rc 0, not running 20 s later): then it gets one more try as root.
+    on -d /base/bin/qxdmlogger-msm8960 -d -U 391:0,25,31,1001 < /dev/null > "$ERR" 2>&1
     rc=$?
+    sleep 3
+    if ! running; then
+        rc="$rc, exited as user 391, as root:"
+        on -d /base/bin/qxdmlogger-msm8960 -d < /dev/null >> "$ERR" 2>&1
+        rc="$rc $?"
+    fi
     # A slow logger misses early requests, and the object keeps the list of an earlier run: the list is read only once
     # the logger has answered the request (it sets MaskList back to 0). On failure the reason goes to the log.
     index= waited=0

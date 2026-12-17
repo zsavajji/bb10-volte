@@ -20,24 +20,38 @@ end_capture() {
         /var/etc/ondevice_diag/Diag.cfg /var/etc/ondevice_diag/Diag.lnk
 }
 
+# One line for the install log: why the logger is not recording. Unquoted, the lines join with spaces (no tr here).
+why() {
+    echo "on rc $rc, logger running $(pidin arg | grep -c '[q]xdmlogger-msm8960'),"\
+        $(ls -ld "$LOGS/user_masks" "$LOGS/user_masks/$MASK.qcfg" 2>&1)\
+        $(grep -e '^Index_' -e '^Mask' -e '^Result' -e '^Status' "$PPS")
+}
+
 begin_capture() {
     end_capture
     mkdir -p "$LOGS/user_masks" && cp "$1/$MASK.qcfg" "$LOGS/user_masks/" || return 1
     chmod 755 "$LOGS/user_masks"
     chmod 644 "$LOGS/user_masks/$MASK.qcfg"
     on -d /base/bin/qxdmlogger-msm8960 -U 391:0,25,31,1001 < /dev/null > /dev/null 2>&1
-    sleep 3
-    echo "MaskList::1" >> "$PPS"
-    sleep 2
-    index=$(sed -n "s/^Index_\([0-9]*\)::$MASK.*/\1/p" "$PPS")
-    [ -n "$index" ] || { echo "mask not listed"; return 1; }
+    rc=$?
+    # A slow logger misses early requests, and the object keeps the list of an earlier run: the list is read only once
+    # the logger has answered the request (it sets MaskList back to 0). On failure the reason goes to the log.
+    index= waited=0
+    while [ -z "$index" ] && [ "$waited" -lt 20 ]; do
+        sleep 2
+        waited=$((waited + 3))
+        echo "MaskList::1" >> "$PPS"
+        sleep 1
+        [ "$(field MaskList)" = 0 ] && index=$(sed -n "s/^Index_\([0-9]*\)::$MASK.*/\1/p" "$PPS")
+    done
+    [ -n "$index" ] || { echo "mask not listed after $waited s: $(why)"; return 1; }
     echo "MaskIndex::$index" >> "$PPS"
     sleep 2
     # Never record with one of the stock masks: they hold texts, SIM identity and location.
-    case $(field MaskName) in "$MASK"*) ;; *) echo "mask not loaded"; return 1 ;; esac
+    case $(field MaskName) in "$MASK"*) ;; *) echo "mask not loaded: $(why)"; return 1 ;; esac
     echo "IsEnabled::1" >> "$PPS"
     sleep 2
-    [ "$(field Status)" = Enabled ]
+    [ "$(field Status)" = Enabled ] || { echo "not enabled: $(why)"; return 1; }
 }
 
 print_report() {

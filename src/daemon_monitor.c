@@ -1,6 +1,7 @@
 #include "daemon_monitor.h"
 #include "platform_paths.h"
 #include "daemon_indicator.h"
+#include "daemon_handover_flag.h"
 #include "ims_status.h"
 #include "platform_lifecycle.h"
 #include "carrier_publish.h"
@@ -122,6 +123,7 @@ static void *detailed_pps_monitor_thread(void *arg)
 
         ims_voice_flag_sync(1);
         ims_registration_check_health(&was_ready);
+        daemon_handover_flag_check();
         ims_watchdog_check();
         data_dns_check();
         data_reattach_check();

@@ -225,6 +225,7 @@ int append_file(const char *path, const char *text)
 int daemon_indicator_pid(void) { return g_daemon_pid; }
 void ims_stats_reset(void) { ev("ims_stats_reset"); }
 void ims_stats_export_to_file(void) { ev("ims_stats_export_to_file"); }
+int daemon_handover_flag_send(const char *apn, int flag) { (void)apn; (void)flag; return 0; }
 int modem_log_print_files(char *const paths[], int n)
 {
     (void)paths;

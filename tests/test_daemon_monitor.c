@@ -325,6 +325,7 @@ void ims_registration_check_health(int *was_ready)
         *was_ready = w.health_ready;
 }
 void ims_watchdog_check(void) { ev("ims_watchdog_check"); }
+void daemon_handover_flag_check(void) {}
 void data_dns_check(void) { ev("data_dns_check"); }
 void data_reattach_check(void) { ev("data_reattach_check"); }
 void ims_service_stop(void) { ev("ims_service_stop"); }

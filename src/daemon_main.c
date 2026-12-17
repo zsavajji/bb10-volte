@@ -21,6 +21,7 @@
 #include "daemon_self_test.h"
 #include "daemon_ready.h"
 #include "daemon_startup.h"
+#include "daemon_handover_flag.h"
 #include "platform_log.h"
 #include "platform_file.h"
 #include "platform_proc.h"
@@ -162,6 +163,7 @@ int main(int argc, char *argv[])
         {"stats", no_argument, 0, 1003},
         {"reset-stats", no_argument, 0, 1004},
         {"modem-log", no_argument, 0, 1005},
+        {"handover-flag-clear", required_argument, 0, 1006},
         {0, 0, 0, 0}};
 
     int opt;
@@ -202,6 +204,8 @@ int main(int argc, char *argv[])
                 return 0;
             case 1005:
                 return modem_log_print_files(argv + optind, argc - optind);
+            case 1006:
+                return daemon_handover_flag_send(optarg, 0);
             case 'h':
                 print_usage(argv[0]);
                 return 0;

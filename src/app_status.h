@@ -17,6 +17,9 @@ void app_status_write(const char *state, const char *message);
 /* The debug report's state ("idle", "running", "done", "error") and its zip name, as shown in the status file. */
 void app_status_set_debug(const char *state, const char *file);
 
+/* APNs of the ims and internet services in the carrier config cellular-control reads; empty when unknown. */
+void app_read_apns(char *ims, char *internet, size_t len);
+
 /* Whether the app may see and flip this switch now. */
 int app_switch_available(switch_id_t id);
 

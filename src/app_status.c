@@ -53,9 +53,8 @@ int app_switch_available(switch_id_t id)
     return 1;
 }
 
-/* APNs of the ims and internet services in the carrier config cellular-control reads (the addon's
-   profile or the stock file). Both are empty when it cannot be read. */
-static void read_apns(char *ims, char *internet, size_t len)
+/* The addon's profile or the stock file. */
+void app_read_apns(char *ims, char *internet, size_t len)
 {
     char path[128];
     char *xml;
@@ -100,7 +99,7 @@ void app_status_write(const char *state, const char *message)
         }
         used += (size_t)n;
     }
-    read_apns(ims_apn, internet_apn, sizeof(ims_apn));
+    app_read_apns(ims_apn, internet_apn, sizeof(ims_apn));
     data_dns_status(dns_mode, sizeof(dns_mode), dns_servers, sizeof(dns_servers), dns_active,
                       sizeof(dns_active));
     snprintf(buf, sizeof(buf),

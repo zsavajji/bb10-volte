@@ -388,6 +388,10 @@ void ims_registration_check_health(int *was_ready)
     else if (down_since == 0)
     {
         down_since = now;
+        /* A crashed ims_rrm does not come back by itself, so the grace for a re-registration does not apply
+           (Spark: 85 s without IMS after a crash). Later failures keep their retry interval. */
+        if (find_pid_by_name("ims_rrm", 0) <= 0)
+            down_since -= retry_wait;
         wifi_down_since = 0; /* this path restarts ims_rrm, and a new one gets the full WIFI_STUCK_SEC */
         tunnel_since = 0;
     }

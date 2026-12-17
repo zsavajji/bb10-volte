@@ -864,7 +864,8 @@ static void t_health_healthy(void)
 
 static void t_health_rrm_crashed(void)
 {
-    /* The PPS still says connected, but ims_rrm is gone: unhealthy. */
+    /* The PPS still says connected, but ims_rrm is gone: unhealthy, and with no grace, since a crashed
+       ims_rrm does not come back by itself. The next check restarts it. */
     int was_ready = 1;
     g_radio_state = (radio_state_t){1, 1, 1};
     g_connected = 1;
@@ -872,10 +873,10 @@ static void t_health_rrm_crashed(void)
     g_lte_monitor_running = 0;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
-    g_now = T0 + 50;
+    g_now = T0 + 9;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN);
-    g_now = T0 + 60;
+    g_now = T0 + 10;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] DROPPED: IMS_LOST", "ims_stats_on_drop", GAVE_UP, "ims_stats_on_failure");
     CHECK_INT("was_ready", was_ready, 0);

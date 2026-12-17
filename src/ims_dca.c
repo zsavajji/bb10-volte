@@ -85,7 +85,8 @@ void ims_dca_write(void)
                 REGISTER (a TCP reset only reports "closed") holds IMS for 2 minutes before ims_rrm retries by itself.
                 32 s is the RFC 3261 value and what stock US carriers set. */
              "SIP_Timer_TF:n:32000\n"
-             /* Hand a call the network refuses (SilentRedial) or does not answer in time (SIP_Timer_CSFB) back to the phone service to redial over CS. */
+             /* Hand a call the network does not answer within SIP_Timer_CSFB seconds back to the phone service to redial over CS
+                (on weak LTE: that does not ring by then, see ims_patch.c). A refused call is not redialled. */
              "SilentRedial:b:%s\n"
              "SIP_Timer_CSFB:n:%d\n"
              "%s",

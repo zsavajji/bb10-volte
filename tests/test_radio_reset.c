@@ -53,9 +53,8 @@ void log_msg(const char *fmt, ...)
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
     (void)pps_path;
-    (void)expected_val;
     if (strcmp(attr_name, "power_status") == 0)
-        return g_radio_off;
+        return strcmp(expected_val, "OFF") == 0 ? g_radio_off : !g_radio_off;
     if (strcmp(attr_name, "network_technology") == 0)
         return !g_no_lte;
     return 1; /* IMS and the phone both read idle. */
@@ -67,6 +66,15 @@ int append_file(const char *path, const char *content)
     g_power_writes++;
     g_radio_off = strstr(content, "OFF") != NULL;
     return 0;
+}
+
+char g_data_path[512] = "/nonexistent";
+int write_file(const char *path, const char *content, mode_t mode)
+{
+    (void)path;
+    (void)content;
+    (void)mode;
+    return -1;
 }
 
 int read_file(const char *path, char *buf, size_t max_len)

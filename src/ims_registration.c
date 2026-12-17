@@ -107,11 +107,8 @@ static void reset_radio_if_stalled(void)
     last_reset = now;
     g_radio_reset_spent = 1;
     log_msg("[BBE] RADIO_RESET: IMS connection stalled");
-    radio_power_set("OFF");
-    /* An ON sent during shutdown is lost and leaves the phone with no mobile network. */
-    for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
-        sleep(1);
-    radio_power_set("ON");
+    radio_power_off();
+    radio_power_on();
 
     /* ims_rrm registers by itself once the radio is back. network_technology may still read "lte" from before the reset. */
     for (int i = 0; i < 30 && g_lte_monitor_running && !ims_status_registered(); i++)

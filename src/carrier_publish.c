@@ -186,10 +186,7 @@ static int radio_off_for_reload(void)
         return 0;
 
     log_msg("[BBE] CARRIER_RELOAD: radio off meanwhile");
-    radio_power_set("OFF");
-    /* An ON sent during shutdown is lost. */
-    for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
-        sleep(1);
+    radio_power_off();
     sleep(2); /* cellular-control sets its bearers up again once the radio is off */
     return 1;
 }
@@ -216,7 +213,7 @@ static void reload_carrier_config(const char *carrier_xml, int carrier_id)
     if (radio_off)
     {
         sleep(3); /* the signature is published before the services are loaded */
-        radio_power_set("ON");
+        radio_power_on();
     }
     log_msg(loaded ? "[BBE] CARRIER_RELOADED" : "[BBE] CARRIER_RELOAD_TIMEOUT");
 }

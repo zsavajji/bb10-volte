@@ -241,6 +241,7 @@ static int g_polls;              /* app_requests_poll_busy() calls so far, and w
 static int g_stop_at_poll, g_off_at_poll, g_restart_at_poll, g_lte_off_at_poll;
 static int g_stop_in_stop_ims;
 static int g_pps_lte, g_pps_ims_idle, g_pps_phone_idle, g_radio_off;
+static int g_refuse_on; /* ON commands cellular-control rejects ("Radio is changing power_state") */
 static int g_pps_wifi_off; /* Wi-Fi is not the default interface */
 static int g_alias_result;
 static const char *g_icon_text;  /* content of the navigator icon object, NULL: unreadable */
@@ -272,8 +273,8 @@ int radio_state_ready(const radio_state_t *st) { return st->lte_ok && st->sim_ok
 
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
-    if (strcmp(attr_name, "power_status") == 0 && strcmp(expected_val, "OFF") == 0)
-        return g_radio_off;
+    if (strcmp(attr_name, "power_status") == 0)
+        return strcmp(expected_val, "OFF") == 0 ? g_radio_off : !g_radio_off;
     if (strcmp(attr_name, "network_technology") == 0 && strcmp(expected_val, "lte") == 0)
         return g_pps_lte;
     if (strcmp(attr_name, "status") == 0 && strcmp(expected_val, "idle") == 0 && strcmp(pps_path, PPS_IMS) == 0)
@@ -294,11 +295,32 @@ int read_file(const char *path, char *buf, size_t max_len)
     return (int)strlen(buf);
 }
 
+/* The radio-off marker is a real file in a scratch folder (see main). */
+char g_data_path[512];
+int write_file(const char *path, const char *content, mode_t mode)
+{
+    (void)mode;
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return -1;
+    fputs(content, f);
+    return fclose(f);
+}
+static int marker_exists(void)
+{
+    char path[600];
+    snprintf(path, sizeof(path), "%s/radio-off", g_data_path);
+    return access(path, F_OK) == 0;
+}
+
 /* Effects. */
 int append_file(const char *path, const char *content)
 {
     ev("append %s %s", path, content);
-    g_radio_off = strstr(content, "OFF") != NULL; /* the radio follows what it is told */
+    if (strstr(content, "\"ON\"") && g_refuse_on > 0)
+        g_refuse_on--;
+    else
+        g_radio_off = strstr(content, "OFF") != NULL; /* the radio follows what it is told */
     return 0;
 }
 
@@ -680,7 +702,7 @@ static void t_rec_radio_reset_between_wait_and_backoff(void)
     stalled_ims();
     g_connect_at = T0 + 66;
     CHECK_INT("ret", ims_registration_reconnect(), 1);
-    EXPECT_EVENTS(ATT(1), WAIT_FAIL, "log [BBE] RADIO_RESET: IMS connection stalled", PWR("OFF"), PWR("ON"),
+    EXPECT_EVENTS(ATT(1), WAIT_FAIL, "log [BBE] RADIO_RESET: IMS connection stalled", PWR("OFF"), PWR("ON"), "sleep 1",
                   "sleep 2", "sleep 2", "sleep 2", FAILW(1, 2), B2, "log [BBE] CONNECTED");
 }
 
@@ -1269,6 +1291,64 @@ static void t_radio_power(void)
     EXPECT_EVENTS(PWR("ON"));
 }
 
+/* Off: marker first, then OFF, waiting until it reads OFF. On: confirmed after a second, marker gone. */
+static void t_radio_power_off_on(void)
+{
+    radio_power_off();
+    EXPECT_EVENTS(PWR("OFF"));
+    CHECK_INT("marker while off", marker_exists(), 1);
+    CHECK_INT("on", radio_power_on(), 1);
+    EXPECT_EVENTS(PWR("ON"), "sleep 1");
+    CHECK_INT("marker gone", marker_exists(), 0);
+}
+
+/* cellular-control rejects the first two ONs while its power state changes: sent again every 3 s. */
+static void t_radio_power_on_refused(void)
+{
+    radio_power_off();
+    g_nev = 0;
+    g_refuse_on = 2;
+    CHECK_INT("on", radio_power_on(), 1);
+    EXPECT_EVENTS(PWR("ON"), "sleep 1", "sleep 1", "sleep 1", PWR("ON"), "sleep 1", "sleep 1", "sleep 1", PWR("ON"),
+                  "sleep 1", "log [BBE] RADIO_ON: after 7 s");
+    CHECK_INT("marker gone", marker_exists(), 0);
+}
+
+/* Never on: gives up after 30 s, ten tries, and keeps the marker for the next start. */
+static void t_radio_power_on_never(void)
+{
+    radio_power_off();
+    g_nev = 0;
+    g_refuse_on = 1000;
+    CHECK_INT("on", radio_power_on(), 0);
+    CHECK_INT("events", g_nev, 30 + 10 + 1);
+    CHECK_INT("last", strcmp(g_ev[g_nev - 1], "log [BBE] RADIO_ON_FAILED: still off after 30 s"), 0);
+    CHECK_INT("marker kept", marker_exists(), 1);
+}
+
+/* Start after such a failure (or a reboot in between): the radio is turned on. */
+static void t_radio_power_restore(void)
+{
+    radio_power_off();
+    g_nev = 0;
+    radio_power_restore();
+    EXPECT_EVENTS("log [BBE] RADIO_ON: left off by an earlier run, turning it on", PWR("ON"), "sleep 1");
+    CHECK_INT("marker gone", marker_exists(), 0);
+    radio_power_restore();
+    EXPECT_NONE(); /* no marker: nothing */
+}
+
+/* Marker but the radio is on (the user turned it on): only the marker goes. */
+static void t_radio_power_restore_radio_on(void)
+{
+    radio_power_off();
+    g_radio_off = 0;
+    g_nev = 0;
+    radio_power_restore();
+    EXPECT_NONE();
+    CHECK_INT("marker gone", marker_exists(), 0);
+}
+
 /* ====================================================================================== */
 /* 5. ims_watchdog_check()                                                                */
 /* ====================================================================================== */
@@ -1448,6 +1528,10 @@ static void run(const char *name, void (*fn)(void))
 
 int main(void)
 {
+    char scratch[] = "/tmp/test_ims_health.XXXXXX";
+    if (!mkdtemp(scratch))
+        return 2;
+    snprintf(g_data_path, sizeof(g_data_path), "%s", scratch);
     RUN(t_wait_connected_at_once);
     RUN(t_wait_connected_later);
     RUN(t_wait_raises_alias_on_tunnel);
@@ -1505,6 +1589,11 @@ int main(void)
     RUN(t_health_ipsec_three_restarts);
 
     RUN(t_radio_power);
+    RUN(t_radio_power_off_on);
+    RUN(t_radio_power_on_refused);
+    RUN(t_radio_power_on_never);
+    RUN(t_radio_power_restore);
+    RUN(t_radio_power_restore_radio_on);
 
 #if FAKE_QNX
     RUN(t_stuck_kills_after_5s);

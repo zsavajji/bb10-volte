@@ -136,6 +136,9 @@ void radio_power_set(const char *state)
     if (strcmp(state, "ON") == 0 || !g_radio_stuck)
         g_radio_on = strcmp(state, "ON") == 0;
 }
+/* Their waits and retries are tested in test_radio_power.c; here only the order of commands counts. */
+void radio_power_off(void) { radio_power_set("OFF"); }
+int radio_power_on(void) { radio_power_set("ON"); return 1; }
 
 /* Like procnto: an existing link is not replaced. */
 int pathmgr_symlink(const char *path, const char *symlink)

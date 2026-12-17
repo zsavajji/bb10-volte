@@ -181,11 +181,9 @@ void data_reattach_check(void)
     if (data_reattach_decide(&in, &st, monotonic_sec()) != REATTACH_CYCLE_RADIO)
         return;
 
-    /* Same sequence as reset_radio_if_stalled(): an ON sent while the radio is still shutting down is lost. */
-    /* ponytail: start.sh sends SIGKILL 20 s after SIGTERM, so a stop during a slower shutdown still leaves the radio off; only a stop already pending is ruled out. */
-    radio_power_set("OFF");
-    for (int i = 0; i < 30 && !pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"); i++)
-        sleep(1);
-    radio_power_set("ON");
+    /* A stop in between (start.sh sends SIGKILL 20 s after SIGTERM) leaves the radio off; the next start turns
+       it on again (radio_power_restore()). */
+    radio_power_off();
+    radio_power_on();
     st.cycle_end = monotonic_sec();
 }

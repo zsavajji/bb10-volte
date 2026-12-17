@@ -189,6 +189,8 @@ int append_file(const char *path, const char *content)
 }
 
 void radio_power_set(const char *state) { (void)state; }
+void radio_power_off(void) {}
+int radio_power_on(void) { return 1; }
 
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {

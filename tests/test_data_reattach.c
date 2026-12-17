@@ -30,8 +30,9 @@ static int fake_access(const char *path)
 
 #include "../src/data_reattach.c"
 #include "../src/switches.c"
+#include "../src/radio_power.c"
 
-/* switches.c links write_file(); only switch_set() calls it and this test never does. */
+/* switch_set() and the radio-off marker write files; neither matters here. */
 int write_file(const char *path, const char *content, mode_t mode)
 {
     (void)path;
@@ -94,12 +95,16 @@ int read_file(const char *path, char *buf, size_t max_len)
                     g_service, g_radio ? "ON" : "OFF");
 }
 
-void radio_power_set(const char *state)
+/* Only radio_power_set() appends, to the radio control object. */
+int append_file(const char *path, const char *content)
 {
+    const char *state = strstr(content, "\"OFF\"") ? "OFF" : "ON";
+    assert(strcmp(path, PPS_RADIO_CONTROL_PATH) == 0);
     strcat(g_writes, state);
     strcat(g_writes, " ");
     g_radio = strcmp(state, "ON") == 0;
     g_off_at = g_now + g_off_delay;
+    return 0;
 }
 
 void log_msg(const char *fmt, ...)
@@ -247,7 +252,7 @@ int main(void)
     time_t outage = g_mark;
     g_off_delay = 10;
     assert(next_cycle(600) == 30);
-    assert(g_mark == outage + 40);
+    assert(g_mark == outage + 41); /* 10 s to OFF, 1 s for ON to show */
     assert(next_cycle(600) == 120);
 
     /* One that never reports OFF: ON still goes out, after 30 s. */
@@ -255,7 +260,7 @@ int main(void)
     outage = g_mark;
     g_off_delay = 1000;
     assert(next_cycle(600) == 30);
-    assert(g_mark == outage + 60);
+    assert(g_mark == outage + 61);
     g_off_delay = 0;
 
     /* msm0 never up since the daemon started (no data plan, wrong APN): never a cycle. */

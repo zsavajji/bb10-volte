@@ -211,6 +211,7 @@ void exe_name_signal_safe(pid_t pid, char *out, size_t size)
 }
 void init_slog2_logging(const char *name) { ev("init_slog2_logging %s", name); }
 void init_addon_paths(void) { ev("init_addon_paths"); }
+void radio_power_restore(void) { ev("radio_power_restore"); }
 int mkdir_p(const char *path, mode_t mode)
 {
     ev("mkdir %s %04o", path, (unsigned)mode);
@@ -364,8 +365,8 @@ static int go(const char *a0, ...)
 #define OPEN_FD "init_slog2_logging bb10_volte"
 #define PRE OPEN_FD, "init_addon_paths", "setenv LD_LIBRARY_PATH=" LDP " overwrite=1", "mkdir /var/tmp/bb10-volte 0755"
 /* An enable run up to settings init, appid 1 */
-#define EN_PRE PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init"
-#define EN_PRE_N 11 /* events in EN_PRE */
+#define EN_PRE PRE, "close 77", "radio_power_restore", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init"
+#define EN_PRE_N 12 /* events in EN_PRE */
 #define APPEND "append /pps/services/escreens/config voice_domain_preference_EUTRAN_override::5\\n"
 #define APPLYING "log [BBE] APPLYING", "ims_tunnel_close", "ims_dca_write", "ims_service_allow_provisioning", "ims_dca_push"
 #define MONITOR_END "daemon_monitor_start", "daemon_monitor_run_until_stopped 1", "return 0"
@@ -1044,7 +1045,7 @@ static void t_appid_boot(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
+    EXPECT_EVENTS(PRE, "close 77", "radio_power_restore", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
                   "app_requests_init", ALREADY);
 }
 static void t_appid_own_pid(void)
@@ -1078,7 +1079,7 @@ static void t_appid_other_spawn_fails(void)
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "spawnattr_setxflags NEWAPP|SETSID|NOZOMBIE",
                   "spawn ims_manager [ims_manager][-a][enable] env=inherit", "spawnattr_destroy",
-                  "log [BBE] NEWAPP_FAILED: No such file or directory", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1",
+                  "log [BBE] NEWAPP_FAILED: No such file or directory", "radio_power_restore", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1",
                   "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_other_setxflags_fails(void)
@@ -1089,7 +1090,7 @@ static void t_appid_other_setxflags_fails(void)
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
     EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "spawnattr_setxflags NEWAPP|SETSID|NOZOMBIE", "spawnattr_destroy",
-                  "log [BBE] NEWAPP_FAILED: Invalid argument", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0",
+                  "log [BBE] NEWAPP_FAILED: Invalid argument", "radio_power_restore", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0",
                   "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_other_attr_init_fails(void)
@@ -1099,7 +1100,7 @@ static void t_appid_other_attr_init_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0",
+    EXPECT_EVENTS(PRE, "close 77", "spawnattr_init", "radio_power_restore", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0",
                   "ims_service_enable_crypto_provider", "app_requests_init", ALREADY);
 }
 static void t_appid_proc_open_fails(void)
@@ -1109,7 +1110,7 @@ static void t_appid_proc_open_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init",
+    EXPECT_EVENTS(PRE, "radio_power_restore", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider", "app_requests_init",
                   ALREADY);
 }
 static void t_appid_devctl_fails(void)
@@ -1119,7 +1120,7 @@ static void t_appid_devctl_fails(void)
     g_connected = 1;
     g_incoming[0] = 1;
     go("ims_manager", "-a", "enable", END);
-    EXPECT_EVENTS(PRE, "close 77", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
+    EXPECT_EVENTS(PRE, "close 77", "radio_power_restore", "carrier_publish_link_list", "daemon_ready_wait", "wifi_calling_decide 1", "carrier_publish_refresh_list 0", "ims_service_enable_crypto_provider",
                   "app_requests_init", ALREADY);
 }
 static void t_appid_not_checked_for_check_probe_provision(void)

@@ -24,6 +24,7 @@
 #include "platform_log.h"
 #include "platform_file.h"
 #include "platform_proc.h"
+#include "radio_power.h"
 
 static void sigusr1_handler(int sig)
 {
@@ -251,5 +252,6 @@ int main(int argc, char *argv[])
         bbe_exit_fail("ACTION_INVALID", 1);
     }
     become_own_app(argv);
+    radio_power_restore();
     return daemon_startup_run(force_refresh);
 }

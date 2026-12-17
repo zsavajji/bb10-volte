@@ -101,6 +101,7 @@ static int fake_close(int fd)
 #undef close
 
 /* ---- Neighbours the sources reference ---- */
+void ims_snapshot_registered(int registered) { (void)registered; }
 char g_init_path[512] = "/init";
 char g_data_path[512] = "/data";
 radio_state_t g_radio_state;

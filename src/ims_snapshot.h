@@ -10,4 +10,8 @@ void ims_snapshot_poll(void);
 /* Right before ims_rrm is stopped: takes a snapshot when its logs tell about a tunnel or a failed registration. */
 void ims_snapshot_before_stop(void);
 
+/* IMS came up or went down, at the moment it did (indicator thread): takes a snapshot when a registration that had
+   lasted 10 minutes ends while the phone is on LTE. */
+void ims_snapshot_registered(int registered);
+
 #endif /* IMS_SNAPSHOT_H */

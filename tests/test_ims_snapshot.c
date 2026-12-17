@@ -8,6 +8,8 @@
 static time_t g_now = 1000;
 #define PLATFORM_CLOCK_H
 #define PLATFORM_LOG_H
+#define PLATFORM_PPS_H
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val);
 static time_t monotonic_sec(void) { return g_now; }
 static void log_msg(const char *fmt, ...) { (void)fmt; }
 
@@ -16,10 +18,15 @@ static void log_msg(const char *fmt, ...) { (void)fmt; }
 char g_data_path[512] = "/data dir";
 int g_wifi_calling = 1;
 volatile int g_lte_monitor_running = 1;
-static int g_up, g_registered;
+static int g_up, g_registered, g_lte = 1;
 static char g_taken[256]; /* the reasons, in order */
 
 int ims_routes_tunnel_up(void) { return g_up; }
+int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
+{
+    assert(strcmp(pps_path, PPS_RADIO_PATH) == 0 && strcmp(attr_name, "network_technology") == 0 && strcmp(expected_val, "lte") == 0);
+    return g_lte;
+}
 int ims_status_registered(void) { return g_registered; }
 int run_cmd_spawn(char *const argv[], const char *log_path)
 {
@@ -43,8 +50,35 @@ static void after(int secs, const char *want)
     }
 }
 
+/* Registered for up seconds, then not: is the drop kept? */
+static void dropped_after(int up, const char *want)
+{
+    g_taken[0] = '\0';
+    ims_snapshot_registered(1);
+    g_now += up;
+    ims_snapshot_registered(0);
+    assert(strcmp(g_taken, want) == 0);
+    g_now += 2;
+}
+
+static void check_drops(void)
+{
+    ims_snapshot_registered(0); /* daemon start, not registered yet */
+    assert(g_taken[0] == '\0');
+    dropped_after(2990, "ims-dropped;"); /* Koodo's refused renewal */
+    dropped_after(599, "");
+    ims_snapshot_registered(0); /* still down: the old registration does not count */
+    assert(g_taken[0] == '\0');
+    g_lte = 0;
+    dropped_after(2990, ""); /* LTE went away: the reason is known */
+    g_lte = 1;
+    dropped_after(600, "ims-dropped;");
+    g_taken[0] = '\0';
+}
+
 int main(void)
 {
+    check_drops();
     after(300, ""); /* no tunnel yet: nothing, registered or not */
 
     /* The Spark case: the first tunnel dies in a second, the second stays up and never registers. */

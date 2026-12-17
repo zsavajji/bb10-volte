@@ -1,4 +1,5 @@
 #include "daemon_indicator.h"
+#include "ims_snapshot.h"
 #include "ims_status.h"
 #include "platform_paths.h"
 #include "platform_lifecycle.h"
@@ -192,6 +193,7 @@ static void *berry_monitor_thread(void *arg)
             {
                 log_msg("[BBE] %s", desired ? "IMS VoLTE connected: berry on" : "IMS VoLTE disconnected: berry off");
                 previous = desired;
+                ims_snapshot_registered(desired);
             }
 
             int poll_ret = poll(&pfd, 1, 5000);

@@ -1,11 +1,13 @@
 #include "ims_snapshot.h"
 #include "ims_routes.h"
 #include "ims_status.h"
+#include "radio_state.h"
 #include "wifi_calling.h"
 #include "platform_clock.h"
 #include "platform_lifecycle.h"
 #include "platform_log.h"
 #include "platform_paths.h"
+#include "platform_pps.h"
 #include "platform_proc.h"
 
 #include <stdio.h>
@@ -13,6 +15,7 @@
 
 #define SETTLE_SEC 20 /* a lost tunnel is often replaced within seconds: one snapshot covers both */
 #define STALL_SEC 45  /* before the 60 s restart that follows a tunnel lost with the phone's Wi-Fi off */
+#define REGISTERED_SEC 600 /* a drop sooner than this follows a start or a move; it also spaces the snapshots out */
 #define EDGE_GAP_SEC 120 /* for a tunnel that comes and goes every minute */
 
 static void take(const char *reason)
@@ -76,4 +79,20 @@ void ims_snapshot_before_stop(void)
     /* At startup an unregistered ims_rrm is normal and tells nothing. */
     if (ims_routes_tunnel_up() || (g_wifi_calling && g_lte_monitor_running && !ims_status_registered()))
         take("before-ims-stop");
+}
+
+/* The SIP log holds a few seconds and ims_rrm registers again within two, so a refused renewal is only caught at once. */
+void ims_snapshot_registered(int registered)
+{
+    static time_t since = 0; /* 0 while not registered */
+    time_t now = monotonic_sec();
+
+    if (registered)
+    {
+        since = now;
+        return;
+    }
+    if (since != 0 && now - since >= REGISTERED_SEC && pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte"))
+        take("ims-dropped");
+    since = 0;
 }

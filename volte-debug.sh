@@ -8,8 +8,8 @@
 # Only named logs and fields are kept, then scrubbed of personal data: Wi-Fi, location,
 # messages and other apps' logs are never collected. IP addresses stay, for route debugging.
 #
-# The daemon also runs it as "sh -s snap <reason>" around ePDG tunnel changes: one scrubbed file per moment in $SNAPS,
-# kept over a reboot and added to the next bundle.
+# The daemon also runs it as "sh -s snap <reason>" around ePDG tunnel changes and when IMS drops: one scrubbed file
+# per moment in $SNAPS, kept over a reboot and added to the next bundle.
 
 SNAPS=/var/log/bb10-volte-snaps
 SNAPS_KEPT=12
@@ -113,9 +113,9 @@ snapshot() {
             netstat -s
             echo "--- slog"
             cat "$raw.slog"
-        } 2>&1 | scrub > "$SNAPS/.snap-$stamp"
+        } 2>&1 | scrub > "$SNAPS/.snap-$stamp-$1"
         rm -f "$raw".*
-        mv "$SNAPS/.snap-$stamp" "$SNAPS/snap-$stamp-$1.txt"
+        mv "$SNAPS/.snap-$stamp-$1" "$SNAPS/snap-$stamp-$1.txt"
         n=0
         ls -r "$SNAPS" | while read -r old; do
             n=$((n + 1))

@@ -30,11 +30,15 @@ OUT=$R/out
 
 # All values are invented. Each "#" line names the scrub() expression the lines below exercise.
 grep -v '^#' > "$IN" <<'EOF'
-# (Authorization|WWW-Authenticate|Proxy-Authenticate|Authentication-Info): the whole value
-Authorization: Digest username="fakeuser01@ims.mnc001.mcc222.3gppnetwork.org", realm="ims.mnc001.mcc222.3gppnetwork.org", nonce="FAKEnonceZZ01==", response="FAKEresponseZZ02", algorithm=AKAv1-MD5
-WWW-Authenticate: Digest realm="ims.mnc001.mcc222.3gppnetwork.org", nonce="FAKEnonceZZ03==", algorithm=AKAv1-MD5
+# (Authorization|WWW-Authenticate): Digest keeps the challenge and the answer, not the user name or the keys
+Authorization: Digest username="fakeuser01@ims.mnc001.mcc222.3gppnetwork.org", realm="ims.mnc001.mcc222.3gppnetwork.org", nonce="KEPTnonceZZ01+/w==", uri="sip:ims.mnc001.mcc222.3gppnetwork.org", response="0123456789abcdef0123456789012345", algorithm=AKAv1-MD5, cnonce="fedcba9876543210fedcba9876543210", qop=auth, nc=00000002, auts="KEPTautsZZ02=="
+WWW-Authenticate: Digest realm="ims.mnc001.mcc222.3gppnetwork.org",nonce="KEPTnonceZZ03==",algorithm=AKAv1-MD5,qop="auth",ik="FAKEikZZ41",ck="FAKEckZZ42"
+Authorization: Digest username="222010000000043
+# Any other login header: the whole value
+Authorization: Basic FAKEbasicZZ44
+Proxy-Authenticate: Digest realm="fake", nonce="FAKEnonceZZ45"
 Authentication-Info: qop=auth, rspauth="FAKErspauthZZ04", nextnonce="FAKEnextnonceZZ05"
-# (nonce|cnonce|response|opaque|auts|rand|autn|ck|ik|res|kc)=
+# The same fields outside those headers, and the keys anywhere
 ims_rrm: AKA challenge rand=FAKErandZZ06 autn=FAKEautnZZ07 nonce = "FAKEnonceZZ08=="
 ims_rrm: AKA result res=FAKEresZZ09 ck=FAKEckZZ10 ik=FAKEikZZ11
 # (username|password|...|localid|localpsk|gwpsk)[=: ]
@@ -142,9 +146,11 @@ kept() {
 
 echo "--- personal data is gone"
 gone fakeuser01
-gone FAKEnonceZZ01
-gone FAKEresponseZZ02
-gone FAKEnonceZZ03
+gone FAKEikZZ41
+gone FAKEckZZ42
+gone 222010000000043
+gone FAKEbasicZZ44
+gone FAKEnonceZZ45
 gone FAKErspauthZZ04
 gone FAKEnextnonceZZ05
 gone FAKErandZZ06
@@ -211,6 +217,11 @@ gone 3330000034
 gone +3900035
 
 echo "--- debugging content is kept"
+kept 'nonce="KEPTnonceZZ01+/w=="'
+kept 'response="01234567-89abcdef-01234567-89012345"'
+kept 'cnonce="fedcba98-76543210-fedcba98-76543210"'
+kept 'nc=00000002, auts="KEPTautsZZ02=="'
+kept 'nonce="KEPTnonceZZ03=="'
 kept '[BBE] IMS_ROUTE: 10.0.0.1 via 10.0.0.2'
 kept '2001:db8:10::1 via fe80::1 dev ipsec0'
 kept '@[2001:db8::5]:5060>'

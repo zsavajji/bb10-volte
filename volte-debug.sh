@@ -16,10 +16,14 @@ SNAPS_KEPT=12
 SLOG_BUFFERS=bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr,rovemgr,vpn_pps,iked
 
 # The phone's sed has -r but not -E. Avoid single quotes inside these patterns.
+# SIP login headers keep the challenge and the answer, which are good for one login: they show why a network refuses
+# one. The user name (the IMSI) and the keys go. Dashes keep the answers clear of the long hex and number rules.
 scrub() {
     sed -r \
-        -e 's/(Authorization|WWW-Authenticate|Proxy-Authenticate|Authentication-Info)[ ]*:.*/\1: <hidden>/Ig' \
-        -e 's/\b(nonce|cnonce|response|opaque|auts|rand|autn|ck|ik|res|kc)[ ]*=[ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
+        -e '/(Authorization|WWW-Authenticate)[ ]*:[ ]*Digest /I!s/(Authorization|WWW-Authenticate|Proxy-Authenticate|Authentication-Info)[ ]*:.*/\1: <hidden>/Ig' \
+        -e '/(Authorization|WWW-Authenticate)[ ]*:/I!s/\b(nonce|cnonce|response|opaque|auts)[ ]*=[ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
+        -e 's/\b(response|cnonce)="([0-9a-f]{8})([0-9a-f]{8})([0-9a-f]{8})([0-9a-f]{8})"/\1="\2-\3-\4-\5"/Ig' \
+        -e 's/\b(rand|autn|ck|ik|res|kc)[ ]*=[ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
         -e 's/\b(username|password|passwd|pwd|secret|token|localid|localpsk|gwpsk)"?[ ]*[=: ][ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
         -e 's/\b(imsi|imei|imeisv|meid|iccid|msisdn|impi|impu|mdn)\b"?[ ]*[=:[][ ]*"?[^ ,;"<>]+/\1=<hidden>/Ig' \
         -e 's/\b(utran-cell-id-3gpp|i-wlan-node-id|lte_cell_id|cell_?id|cell_identity|lac|tac)"?[ ]*[=:][ ]*"?[0-9a-fx]+/\1=<hidden>/Ig' \

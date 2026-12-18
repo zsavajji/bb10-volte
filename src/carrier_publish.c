@@ -53,6 +53,14 @@ static int find_carrier_xml(char *out_path, size_t max_len, int *carrier_id)
         if (*carrier_id == g_built_carrier_id && strcmp(sim, g_built_sim) == 0 && access(out_path, R_OK) == 0)
             return 1;
 
+        /* Until a reboot, <id>.xml is our link to the last build, and a build from it keeps every setting that
+           build added: a switch turned off (ims-ipv6, ims-signalling) changed nothing. So each build starts from
+           the stock config, as after a reboot; apply links it again. A stock file is no link and stays. */
+        char config_link[96], current[600];
+        snprintf(config_link, sizeof(config_link), CARRIER_CONFIG_DIR "/%d.xml", *carrier_id);
+        if (readlink(config_link, current, sizeof(current)) > 0)
+            unlink(config_link);
+
         if (carrier_profile_build(*carrier_id, g_sim.mcc, g_sim.mnc, g_sim.gid1, CARRIER_CONFIG_DIR, apns_path, out_path,
                                   switch_on(SWITCH_IMS_IPV6, *carrier_id) ? "IPv6" : NULL,
                                   switch_on(SWITCH_IMS_SIGNALLING, *carrier_id), switch_on(SWITCH_IMS_WITHOUT_DATA, 0)) == 0)
@@ -266,17 +274,6 @@ int carrier_publish_reload(void)
 {
     g_config_reloaded = 0;
     return carrier_publish_apply();
-}
-
-/* Takes our profile's link away, so the next build starts from the stock config. A build from our own output
-   keeps the IMS signalling request, and turning that switch off would change nothing. */
-void carrier_publish_show_stock(int carrier_id)
-{
-    char config_link[96], current[600];
-
-    snprintf(config_link, sizeof(config_link), CARRIER_CONFIG_DIR "/%d.xml", carrier_id);
-    if (readlink(config_link, current, sizeof(current)) > 0)
-        unlink(config_link);
 }
 
 /* A wrong XML can keep LTE down, so replacing it can't wait for LTE. */

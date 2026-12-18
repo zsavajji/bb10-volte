@@ -306,7 +306,7 @@ int main(void)
     assert(carrier_profile_build(COOP_ID, NULL, NULL, NULL, "config", "apns.tsv", "coops.xml", NULL, 1, 0) == 0);
     assert(service_count(read_text("coops.xml"), "ims", "<RequestSignallingBearerViaPCO>") == 2);
 
-    /* Built from the stock config again, as carrier_publish_show_stock() arranges, the request is gone. */
+    /* Built from the stock config again, as each build does (carrier_publish.c drops our link first), the request is gone. */
     assert(carrier_profile_build(COOP_ID, NULL, NULL, NULL, "config", "apns.tsv", "coops.xml", NULL, 0, 0) == 0);
     assert(service_count(read_text("coops.xml"), "ims", "<RequestSignallingBearerViaPCO>") == 1);
 

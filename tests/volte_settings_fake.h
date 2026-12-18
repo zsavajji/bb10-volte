@@ -519,11 +519,6 @@ int pps_attr_contains(const char *pps_path, const char *attr_name, const char *e
 
 int carrier_publish_list_present(void) { return g_db_present; }
 
-void carrier_publish_show_stock(int carrier_id)
-{
-    tr("carrier_publish_show_stock(%d)", carrier_id);
-}
-
 int carrier_publish_refresh_list(int force)
 {
     tr("carrier_publish_refresh_list(%d)", force);

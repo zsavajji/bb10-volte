@@ -1076,17 +1076,14 @@ static const knob_row_t g_knob_rows[] = {
     {"ims-signalling", 1, "/data/ims-signalling-42", 1, NULL, 0,
      "write_file(/data/ims-signalling-42,on\\n)\n"
      "log [BBE] KNOB: ims-signalling on\n"
-     "carrier_publish_show_stock(42)\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
      "lifecycle_request_restart\n",
      "unlink(/data/ims-signalling-42)\n"
      "log [BBE] KNOB: ims-signalling off\n"
-     "carrier_publish_show_stock(42)\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
      "lifecycle_request_restart\n",
      "write_file(/data/ims-signalling-42,on\\n)\n"
      "log [BBE] KNOB: ims-signalling on\n"
-     "carrier_publish_show_stock(42)\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
      "lifecycle_request_restart\n"},
 };
@@ -1907,7 +1904,6 @@ static void busy_ims_signalling_off(void)
     do_busy("knob=ims-signalling:0");
     CHECK_TRACE("unlink(/data/ims-signalling-42)\n"
                 "log [BBE] KNOB: ims-signalling off\n"
-                "carrier_publish_show_stock(42)\n"
                 "status[applying] <Saved; restarting VoLTE...>\n"
                 "lifecycle_request_restart\n");
 }

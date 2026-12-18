@@ -182,8 +182,6 @@ static void apply_knob(char *spec)
 
     if (id == SWITCH_IMS_WITHOUT_DATA || id == SWITCH_WIFI_CALLING || id == SWITCH_IMS_SIGNALLING)
     {
-        if (id == SWITCH_IMS_SIGNALLING)
-            carrier_publish_show_stock(g_dial.carrier_id);
         /* The profile and the data gate are set at start, so the daemon starts over, as for a new carrier list.
            Wi-Fi calling too: only the start sets up or removes the VPN adapter, repairs the aliases and reloads
            the carrier config, in that order. */

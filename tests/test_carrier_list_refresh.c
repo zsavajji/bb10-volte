@@ -752,17 +752,15 @@ static void t_flags_reach_build(void)
               "build 70 621/50/ " CARRIER_CONFIG_DIR " /data/carrier-apns.tsv /data/carrier-auto-70-volte.xml ip=IPv6 sig=1 nodata=1");
 }
 
-/* ---- Turning ims-signalling off: the next build must read the stock config, not our linked output ---- */
-static void t_show_stock(void)
+/* ---- A switch turned off: the build must read the stock config, not our link to the last build ---- */
+static void t_build_from_stock(void)
 {
     apply_world();
+    set_link(CARRIER_CONFIG_DIR "/70.xml", "/data/carrier-auto-70-volte.xml"); /* left by the last daemon */
     CHECK_INT("apply", carrier_publish_apply(), 1);
-    CHECK_INT("linked", link_slot(CARRIER_CONFIG_DIR "/70.xml") >= 0, 1);
-    g_nev = 0;
-    carrier_publish_show_stock(70);
-    EXPECT_EVENTS("unlink " CARRIER_CONFIG_DIR "/70.xml");
-    carrier_publish_show_stock(70); /* a stock file is no link and stays */
-    EXPECT_NO_EVENTS();
+    CHECK_STR("link dropped first", g_ev[0], "unlink " CARRIER_CONFIG_DIR "/70.xml");
+    CHECK_INT("then built", strncmp(g_ev[1], "build 70 ", 9), 0);
+    CHECK_STR("linked again", link_target(CARRIER_CONFIG_DIR "/70.xml"), "/data/carrier-auto-70-volte.xml");
 }
 
 /* ---- The ePDG block follows g_wifi_calling, decided at start, not the switch file ---- */
@@ -841,7 +839,7 @@ int main(void)
     RUN(t_fix_lte_down_hand_written_xml);
     RUN(t_fix_lte_down_without_data);
     RUN(t_flags_reach_build);
-    RUN(t_show_stock);
+    RUN(t_build_from_stock);
     RUN(t_epdg_on_without_switch_file);
     RUN(t_epdg_off_with_switch_file);
     printf("%d of %d scenarios failed\n", g_failed, g_run);

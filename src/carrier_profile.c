@@ -639,6 +639,7 @@ static const char k_epdg_template[] =
 struct epdg_edit
 {
     int on;
+    int pfs;
     const char *const *ips;
     int n_ips;
 };
@@ -673,6 +674,20 @@ static xmlNodePtr new_epdg_block(xmlDocPtr doc, xmlNsPtr ns, const struct epdg_e
     {
         xmlFreeNode(block);
         return NULL;
+    }
+
+    /* PFS: the IPsec rekey (CREATE_CHILD_SA) carries a DH14 key exchange. iked refuses PFS unless every ESP
+       proposal names a group. ipseclt 7200 is the ESP lifetime on Telus's own modem profiles (iked rekeys at 90%,
+       so every 108 minutes); without it the adapter uses 10800 s. */
+    if (e->pfs)
+    {
+        set_text(doc, find_child(vpn, "pfsFlag"), "true");
+        for (xmlNodePtr n = vpn->children; n; n = n->next)
+            if (n->type == XML_ELEMENT_NODE && xmlStrcmp(n->name, (const xmlChar *)"ipsecProposals") == 0)
+                set_text(doc, xmlNewChild(n, ns, (const xmlChar *)"dhgroup", NULL), "14");
+        xmlNodePtr lt = xmlNewDocNode(doc, ns, (const xmlChar *)"ipseclt", NULL);
+        set_text(doc, lt, "7200");
+        xmlAddNextSibling(find_child(vpn, "epdgType"), lt);
     }
     return block;
 }
@@ -781,8 +796,8 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
     return edit_profile(path, edit_data_gate, &without_data);
 }
 
-int carrier_profile_set_epdg(const char *path, int on, const char *const ips[], int n_ips)
+int carrier_profile_set_epdg(const char *path, int on, int pfs, const char *const ips[], int n_ips)
 {
-    struct epdg_edit e = {on, ips, n_ips};
+    struct epdg_edit e = {on, pfs, ips, n_ips};
     return edit_profile(path, set_epdg, &e);
 }

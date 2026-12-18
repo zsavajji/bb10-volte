@@ -24,8 +24,9 @@ int carrier_profile_set_data_gate(const char *path, int without_data);
    proposals) with one gwIp per ips[] entry, replacing any block it had. Otherwise sets an existing block's
    SupportedService to false and adds none: a profile with an ePDG block but Wi-Fi calling off would route
    LTE IMS through an interworking alias that nothing repairs, and IMS never registers. Same return values
-   as carrier_profile_set_data_gate. */
-int carrier_profile_set_epdg(const char *path, int on, const char *const ips[], int n_ips);
+   as carrier_profile_set_data_gate. pfs: the IPsec rekey carries a key exchange (DH14), for an ePDG that
+   refuses a rekey without one. */
+int carrier_profile_set_epdg(const char *path, int on, int pfs, const char *const ips[], int n_ips);
 
 #ifdef __cplusplus
 }

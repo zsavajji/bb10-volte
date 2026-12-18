@@ -249,7 +249,10 @@ int carrier_publish_apply(void)
     int n_gw = wifi_epdg_gateway_load(g_sim.mcc, g_sim.mnc, gw);
     for (int i = 0; i < n_gw; i++)
         gw_ips[i] = gw[i];
-    if (carrier_profile_set_epdg(carrier_xml, g_wifi_calling, gw_ips, n_gw) < 0)
+    /* Telus's ePDG (Telus, Koodo) answers an IPsec rekey without a key exchange with NO_PROPOSAL_CHOSEN and the
+       tunnel ends every 2 h 42 min; its Pixel modem profiles set ke_payload_enabled. */
+    int pfs = strcmp(g_sim.mcc, "302") == 0 && strcmp(g_sim.mnc, "220") == 0;
+    if (carrier_profile_set_epdg(carrier_xml, g_wifi_calling, pfs, gw_ips, n_gw) < 0)
         log_msg("[BBE] CARRIER_XML_EPDG_FAILED: %s", carrier_xml);
 
     if (carrier_id > 0)

@@ -182,10 +182,11 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
     return 0;
 }
 
-int carrier_profile_set_epdg(const char *path, int on, const char *const ips[], int n_ips)
+int carrier_profile_set_epdg(const char *path, int on, int pfs, const char *const ips[], int n_ips)
 {
     (void)path;
     (void)on;
+    (void)pfs;
     (void)ips;
     (void)n_ips;
     return 0;

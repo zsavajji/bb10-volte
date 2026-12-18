@@ -327,20 +327,20 @@ int main(void)
                "<?xml version=\"1.0\"?>\n<CarrierConfiguration><CarrierDataConfiguration><ServiceConfiguration>"
                "<Name>ims</Name><EPDGConfiguration><SupportedService>true</SupportedService><IDR>aW1z</IDR>"
                "</EPDGConfiguration></ServiceConfiguration></CarrierDataConfiguration></CarrierConfiguration>\n");
-    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 0) == 1);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw, 0) == 1);
     assert(strstr(read_text("epdg.xml"), "<SupportedService>false</SupportedService>"));
     assert(strstr(read_text("epdg.xml"), "<IDR>aW1z</IDR>"));
-    assert(carrier_profile_set_epdg("epdg.xml", 0, gw, 2) == 0);
-    assert(carrier_profile_set_epdg("coop.xml", 0, NULL, 0) == 0);
-    assert(carrier_profile_set_epdg("missing.xml", 0, NULL, 0) == -1);
-    assert(carrier_profile_set_epdg("missing.xml", 1, gw, 2) == -1);
+    assert(carrier_profile_set_epdg("epdg.xml", 0, 0, gw, 2) == 0);
+    assert(carrier_profile_set_epdg("coop.xml", 0, 0, NULL, 0) == 0);
+    assert(carrier_profile_set_epdg("missing.xml", 0, 0, NULL, 0) == -1);
+    assert(carrier_profile_set_epdg("missing.xml", 1, 0, gw, 2) == -1);
 
     /* On with gateways: an ims service with no block gets the generic one, in the profile's namespace. */
     write_text("epdg.xml",
                "<?xml version=\"1.0\"?>\n<CarrierConfiguration xmlns=\"http://www.rim.com/CarrierConfig/2012-01\">"
                "<CarrierDataConfiguration><ServiceConfiguration><Name>ims</Name><AlwaysOn>false</AlwaysOn>"
                "</ServiceConfiguration></CarrierDataConfiguration></CarrierConfiguration>\n");
-    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 1);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw, 2) == 1);
     const char *ep = read_text("epdg.xml");
     assert(count_of(ep, "xmlns") == 1);
     assert(count_of(ep, "<EPDGConfiguration>") == 1);
@@ -353,13 +353,25 @@ int main(void)
     assert(count_of(ep, "<ipsecProposals>") == 4);
     /* Telus/Koodo's mixed proposal: hash sha1 with prf sha256. */
     assert(strstr(ep, "<cipher>aes-128</cipher>\n            <hash>sha1</hash>\n            <prf>sha256</prf>"));
-    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 0);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw, 2) == 0);
+
+    /* PFS (Telus): pfsFlag true, DH14 on every ESP proposal, Telus's 7200 s IPsec lifetime after epdgType. */
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 1, gw, 2) == 1);
+    ep = read_text("epdg.xml");
+    assert(strstr(ep, "<pfsFlag>true</pfsFlag>"));
+    assert(count_of(ep, "<dhgroup>14</dhgroup>") == 6 + 4);
+    assert(strstr(ep, "<hash>sha1</hash>\n            <dhgroup>14</dhgroup>\n          </ipsecProposals>"));
+    assert(strstr(ep, "<epdgType>verizon-cisco</epdgType>\n          <ipseclt>7200</ipseclt>\n          <ikeProposals>"));
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 1, gw, 2) == 0);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw, 2) == 1);
+    assert(strstr(read_text("epdg.xml"), "<pfsFlag>false</pfsFlag>"));
+    assert(!strstr(read_text("epdg.xml"), "ipseclt"));
 
     /* Off keeps the gateways and turns the block off. */
-    assert(carrier_profile_set_epdg("epdg.xml", 0, gw, 2) == 1);
+    assert(carrier_profile_set_epdg("epdg.xml", 0, 0, gw, 2) == 1);
     assert(strstr(read_text("epdg.xml"), "<SupportedService>false</SupportedService>"));
     assert(strstr(read_text("epdg.xml"), "<gwIp>198.51.100.8</gwIp>"));
-    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 1);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw, 2) == 1);
     assert(strstr(read_text("epdg.xml"), "<SupportedService>true</SupportedService>"));
 
     /* An old hand-written block is replaced in place by the generic one with the new gateway. */
@@ -370,7 +382,7 @@ int main(void)
                "<ikeProposals><cipher>aes-128</cipher><hash>sha1</hash><prf>sha256</prf><dhgroup>14</dhgroup>"
                "</ikeProposals></VPNConfiguration></EPDGConfiguration><Tail/></ServiceConfiguration>"
                "</CarrierDataConfiguration></CarrierConfiguration>\n");
-    assert(carrier_profile_set_epdg("epdg.xml", 1, gw + 1, 1) == 1);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw + 1, 1) == 1);
     ep = read_text("epdg.xml");
     assert(!strstr(ep, "207.219.233.33"));
     assert(count_of(ep, "<gwIp>") == 1 && strstr(ep, "<gwIp>198.51.100.8</gwIp>"));
@@ -381,7 +393,7 @@ int main(void)
     write_text("epdg.xml",
                "<?xml version=\"1.0\"?>\n<CarrierConfiguration><CarrierDataConfiguration><ServiceConfiguration>"
                "<Name>internet</Name></ServiceConfiguration></CarrierDataConfiguration></CarrierConfiguration>\n");
-    assert(carrier_profile_set_epdg("epdg.xml", 1, gw, 2) == 0);
+    assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw, 2) == 0);
     assert(!strstr(read_text("epdg.xml"), "EPDG"));
 
     /* Credentials arrive through XML, so they must be escaped going back out. */

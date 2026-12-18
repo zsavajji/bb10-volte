@@ -100,6 +100,10 @@ ims_rrm: device id 35000000-000033-1
 bb10_volte: subscriber 3330000034 registered
 # + and 6+ digits
 bb10_volte: forwarding to +3900035
+# iked -v5 packet dumps: ASCII digits as hex bytes (the IMSI in IDi), and 16+ spaced bytes (keys, RAND, RES)
+iked: IDi 30 32 32 32 30 31 30 30 30 30 30 30 30 30 34 37 40
+iked: SK_d dd:ad:be:ef:ca:fe:ba:be:fe:ed:fa:ce:00:c0:ff:48
+iked: EAP de ad be ef ca fe ba be fe ed fa ce 00 c0 ff 49 aa
 # Must survive
 [BBE] IMS_ROUTE: 10.0.0.1 via 10.0.0.2
 [BBE] IMS_ROUTE6: 2001:db8:10::1 via fe80::1 dev ipsec0
@@ -112,6 +116,8 @@ gid1::4b4f
 [BBE] ePDG reached on port 4500
 Package-Version: 2.51-74
 [BBE] ims_rrm patched at 0x1fc032, status 0x60021
+iked: EAP Failure 04 07 00 04
+iked: AKA Notification 01 07 00 0c 17 0c 00 00 0c 01 40 00
 EOF
 
 scrub < "$IN" > "$OUT"
@@ -215,6 +221,9 @@ gone deadbeefcafebabefeedface00c0ffee
 gone 35000000-000033
 gone 3330000034
 gone +3900035
+gone '30 32 32 32 30 31'
+gone 'fa:ce:00:c0:ff:48'
+gone 'fa ce 00 c0 ff 49'
 
 echo "--- debugging content is kept"
 kept 'nonce="KEPTnonceZZ01+/w=="'
@@ -244,6 +253,8 @@ kept 'port 4500'
 kept 'Package-Version: 2.51-74'
 kept '0x1fc032'
 kept '0x60021'
+kept '04 07 00 04'
+kept '01 07 00 0c 17 0c 00 00 0c 01 40 00'
 
 rm -rf "$R"
 [ "$FAILS" = 0 ] && echo "All passed." || { echo "$FAILS failed."; exit 1; }

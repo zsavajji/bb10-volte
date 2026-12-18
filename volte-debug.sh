@@ -18,6 +18,7 @@ SLOG_BUFFERS=bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr,
 # The phone's sed has -r but not -E. Avoid single quotes inside these patterns.
 # SIP login headers keep the challenge and the answer, which are good for one login: they show why a network refuses
 # one. The user name (the IMSI) and the keys go. Dashes keep the answers clear of the long hex and number rules.
+# iked packet dumps (-v5, debug package): runs of 6+ ASCII-digit bytes (the IMSI) and of 16+ bytes (keys) go.
 scrub() {
     sed -r \
         -e '/(Authorization|WWW-Authenticate)[ ]*:[ ]*Digest /I!s/(Authorization|WWW-Authenticate|Proxy-Authenticate|Authentication-Info)[ ]*:.*/\1: <hidden>/Ig' \
@@ -41,6 +42,8 @@ scrub() {
         -e 's/(^|[^0-9A-Fa-f:])[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}([^0-9A-Fa-f:]|$)/\1<mac>\3/g' \
         -e 's/(^|[^0-9A-Fa-f:])[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}([^0-9A-Fa-f:]|$)/\1<mac>\3/g' \
         -e 's/[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{0,2}ff:fe[0-9A-Fa-f]{2}:[0-9A-Fa-f]{1,4}/<eui64>/Ig' \
+        -e 's/\b3[0-9]([ :]?3[0-9]){5,}\b/<digits>/g' \
+        -e 's/\b[0-9A-Fa-f]{2}([ :][0-9A-Fa-f]{2}){15,}\b/<hex>/g' \
         -e 's/\b[0-9A-Fa-f]{16,}\b/<hex>/g' \
         -e 's/[0-9]{8}-[0-9]{6}-[0-9]{1,2}/<num>/g' \
         -e 's/\+?[0-9]{9,}/<num>/g' \

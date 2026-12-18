@@ -99,6 +99,11 @@ static const patch_t epdg_adapter_patches[] = {
        IPv6 while ipv6flag is unset in our profile (beq -> nop). */
     {0x879a, 2, {0xb9, 0xb9}, {0x00, 0xbf}, PATCH_ALWAYS},
     {0x87a4, 2, {0x02, 0xd0}, {0x00, 0xbf}, PATCH_ALWAYS},
+    /* Dead peer detection: the adapter writes "set dpddelay <profile dpd>", 0 (iked: NO_DPD) when the profile has
+       none, and ims_rrm leaves its 240 s out of the profile for SIM (eap_aka) logins. With no DPD a tunnel the
+       ePDG has dropped stays "up" until the next SIP refresh fails. Default 240 s, ims_rrm's own value; operator
+       modem profiles use 90-4200 s (Telus 900). (movs r3, #0 -> #240) */
+    {0x8e2a, 2, {0x00, 0x23}, {0xf0, 0x23}, PATCH_ALWAYS},
 };
 
 /* vpn_pps loads libvpn_adapter_<name>_g.so instead of the stock adapter when it is a newer regular

@@ -533,6 +533,8 @@ static void check_epdg_adapter(void)
     /* "set pcscf6 none" even with private_ipv6_request, and never pcscf4 (both branches are nops before the add r3,pc) */
     assert(memcmp(buf + 0x8798, "\x04\x99\x00\xbf", 4) == 0);
     assert(memcmp(buf + 0x87a0, "\xb9\xf1\x00\x0f\x00\xbf\xd3\x4b", 8) == 0);
+    /* dpddelay defaults to 240 s when the profile has none: cbz r0; movs r3, #240; str r3, [sp, #60] */
+    assert(memcmp(buf + 0x8e28, "\x08\xb1\xf0\x23\x0f\x93", 6) == 0);
     assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 0) == 0);
     free(buf);
 }

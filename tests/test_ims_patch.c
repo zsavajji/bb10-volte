@@ -430,11 +430,6 @@ static void check_register_tests(void)
     for (size_t i = 0; i < COUNT; i++)
         put(buf, i, 0);
 
-    g_ims_patch_ua = 1;
-    assert(ims_patch_buffer(buf, SIZE) == 1);
-    assert(memcmp(buf + 0x359cd9, "BlackBerry-VoLTE", 16) == 0);
-
-    g_ims_patch_ua = 0;
     g_ims_patch_pani = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);

@@ -319,7 +319,8 @@ A spawned child inherits the calling thread's signal mask, and the worker thread
 | 0x155924, helper at 0x3d01a8 (patch Z) | A renewal refused with 401 (client registered) forgets the stored challenge and logs in again with a new Call-ID 1 s later, instead of signing out | The retry plan answers 401 with "provisioning", which no phone has here, so `ims_rrm` signed out. Koodo refuses every timed renewal (about every 50 min) that way. A new login that is refused too still signs out | Always (2.51-121). Seen working on Koodo: the retry runs, but Koodo refused it the same way (next row) |
 | 0x1f9f2e, helper at 0xf8c98 (patch AB) | That retry also gives up the old protected server port, so the new SAs use a new port pair | Koodo's second 401 repeats the first one's nonce: our answer was not taken. Every refused answer went out on the same address with the old server port kept; the one same-address success used a new pair. 3GPP keeps the server port on a renewal (TS 33.203 7.4), so the renewal itself is unchanged; only this retry and nothing else gets a new port | Always (2.51-122). Emulated, not yet on Koodo |
 | 0xf8b70, 0xf8c78 to 0xf8ca8, 0x45dd2c, 0x45dd74 (patch AA) | netmon's routing pass runs under netmon's mutex; its `route delete` commands are skipped, and their bytes hold the wrapper | `ims_rrm` crashed on Spark during a move (core: SIGSEGV in `inet_pton` on a freed P-CSCF entry). The caller takes the mutex but first calls a helper that locks and unlocks it again. The mutex is not recursive: on QNX the inner lock fails with `EDEADLK` and the inner unlock really releases it (libc code, and a test program on the Passport). The pass then walked the P-CSCF list unlocked while the rove manager's thread replaced it. `ims_rrm`'s route commands always fail (it is not root), and the daemon redoes the "add" ones | Always (2.51-122). Emulated: the same route commands as stock, each with the lock held. A Koodo run where the pass repeated one `route add` 4000 times in 4 min fits the same fault, not proven |
-| 0x359cd9 | User-Agent `BlackBerry-VoLTE RIM-IMS` in place of `IM-client/OMA1.0 RIM-IMS` | A test for Telekom DE's 503; it changed nothing there or on Vodafone IT | With `data/ims-ua-<id>`; `ims-ua-235` still ships |
+| 0x359c93, 0x359ca3, 0x359cb3, 0xc3804 | Nothing: always reverted to stock | Retired test (3.0.0-2): User-Agent `Google - Pixel 4 - QQ3A.200805.001`, the form Google's Telekom modem profile gives a Pixel 4, written over a Verizon-only log format with the one literal that loads the User-Agent pointed to it. Telekom DE still refused the calls | Never |
+| 0x359cd9 | Nothing: always reverted to stock | Retired test (2.51-105 to 3.0.0-1): User-Agent `BlackBerry-VoLTE RIM-IMS`; it changed nothing on Telekom DE or Vodafone IT | Never |
 | 0xb8d0e | P-Access-Network-Info stays in the first, unprotected REGISTER | A test on Vodafone IT; changed nothing | With `data/ims-pani-<id>`; not shipped |
 | 0x15625e, 0x1f9ec2 | Nothing: always reverted to stock | Retired tests: a socket rebuild on an address change that also started a second sign-in (2.51-97 to 2.51-100), and `ClearNonceOnNewCallId` (2.51-102) | Never |
 | 0x1d9b16, 0x1d9c1c | Non-zero `b=RS`/`b=RR` in the SDP | Every SDP said RTCP off; a test for Telekom DE's 503 | With `data/rtcp-bw-<id>` |
@@ -513,7 +514,7 @@ The log is read with `slog2info -b ims_rrm`, capped at 768 KB, and only on a req
 | `ims-signalling` | Carrier | Daemon restart with the profile built again from the stock config (section 4.4). Not offered for a carrier with a hand-written profile. Since 2.51-112 the daemon also answers the app while it waits for LTE, so a setting that keeps LTE away can be turned off again. On Telekom DE and STC the flag reached `qct_rrm` and changed nothing (section 11) |
 | `wifi-calling` | All, shown only where a gateway is known | Daemon restart (`wifi-calling-internals.md`) |
 
-`ims-ipv6-<id>` (section 4.4), `sip-udp`, `no-sip-instance-<id>`, `ims-ua-<id>` and `ims-pani-<id>` (section 5) are flag files too, but the app has no switch for them.
+`ims-ipv6-<id>` (section 4.4), `sip-udp`, `no-sip-instance-<id>` and `ims-pani-<id>` (section 5) are flag files too, but the app has no switch for them.
 
 **Debug report.** The daemon runs the packaged `data/volte-debug.sh` into `/var/tmp/volte-debug-bundle`, then writes `volte-debug-<YYYYMMDD-HHMM>.zip` in the shared documents folder (the time is in the name since 2.51-84: with the date alone, a tester twice sent an older report of the same day). `platform_zip` deflates with the zlib the daemon already links, and stores a file that does not shrink; the phone has no reliable `zip` binary. Added since 2.51-79:
 
@@ -595,7 +596,7 @@ The carrier modules other than `carrier_publish` deliberately avoid QNX headers,
 
 Files in `data/`, shipped:
 
-- switches: `force-ims-voice`, `ims-without-data`, `data-reattach`, `crypto-iv` (Wi-Fi calling), `rtcp-bw-235` and `ims-ua-235` (Telekom DE), `ims-ipv6-778`, `ims-signalling-778` and `no-cs-778` (TBayTel)
+- switches: `force-ims-voice`, `ims-without-data`, `data-reattach`, `crypto-iv` (Wi-Fi calling), `rtcp-bw-235` (Telekom DE), `ims-ipv6-778`, `ims-signalling-778` and `no-cs-778` (TBayTel)
 - hand-written profiles: `carrier-339-volte.xml` (real Vodafone UA APNs, since Android still lists the old MTS ones), `carrier-36-volte.xml`, `carrier-149-volte.xml`, `carrier-284-volte.xml`, `carrier-404-volte.xml`, `carrier-679-volte.xml`
 - IR.92 objects: `ir92-149`, `ir92-235`
 - `home-domains`, `volte-debug.sh` (copied in by `make`), `perms`

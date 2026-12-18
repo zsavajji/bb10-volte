@@ -491,10 +491,9 @@ static const patch_t patches[] = {
        REGISTER. Vodafone IT then files a registration over the tunnel as LTE (access-type=3GPP-E-UTRAN-FDD in
        the Path of its 200 OK) and refuses the call with 503; the header changed neither (2.51-98). */
     {0xb8d0e, 2, {0x01, 0x21}, {0x00, 0x21}, PATCH_PANI},
-    /* User-Agent: "IM-client/OMA1.0 RIM-IMS" becomes "BlackBerry-VoLTE RIM-IMS", in case a network takes us for
-       a chat client (Telekom DE's 503). Untested on a phone. */
+    /* Retired test (2.51-105 to 3.0.0-1): User-Agent "BlackBerry-VoLTE RIM-IMS". Telekom DE still sent 503. */
     {0x359cd9, 16, {'I', 'M', '-', 'c', 'l', 'i', 'e', 'n', 't', '/', 'O', 'M', 'A', '1', '.', '0'},
-     {'B', 'l', 'a', 'c', 'k', 'B', 'e', 'r', 'r', 'y', '-', 'V', 'o', 'L', 'T', 'E'}, PATCH_UA},
+     {'B', 'l', 'a', 'c', 'k', 'B', 'e', 'r', 'r', 'y', '-', 'V', 'o', 'L', 'T', 'E'}, PATCH_RETIRED},
     /* Home domain: let the carrier config replace the IMSI-derived domain. */
     {0x8d176, 2, {0x09, 0x0e}, {0x02, 0x0e}, PATCH_HOME},
     /* Home domain, retired variant: left the base slot empty, which stopped registration. */

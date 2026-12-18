@@ -494,6 +494,16 @@ static const patch_t patches[] = {
     /* Retired test (2.51-105 to 3.0.0-1): User-Agent "BlackBerry-VoLTE RIM-IMS". Telekom DE still sent 503. */
     {0x359cd9, 16, {'I', 'M', '-', 'c', 'l', 'i', 'e', 'n', 't', '/', 'O', 'M', 'A', '1', '.', '0'},
      {'B', 'l', 'a', 'c', 'k', 'B', 'e', 'r', 'r', 'y', '-', 'V', 'o', 'L', 'T', 'E'}, PATCH_RETIRED},
+    /* Test (3.0.0-4, Rogers network): User-Agent "Rogers Pixel 4 QQ3A.200805.001", the Rogers Pixel 4 modem
+       profile's template "Rogers [MI__ap] [SW__ap]" filled in. Written over the Verizon-only log format at
+       0x359c93, with the one load of the stock literal (word 0xc3804) pointed there. The same sites carried
+       "Google - Pixel 4 - QQ3A.200805.001" for Telekom DE in 3.0.0-2 (still 503); a copy holding those bytes
+       is an unknown build, so the daemon re-reads the stock file. */
+    {0x359c93, 16, {0x25, 0x73, 0x20, 0x25, 0x73, 0x20, 0x25, 0x64, 0x20, 0x56, 0x5a, 0x57, 0x3a, 0x20, 0x55, 0x73},
+     {'R', 'o', 'g', 'e', 'r', 's', ' ', 'P', 'i', 'x', 'e', 'l', ' ', '4', ' ', 'Q'}, PATCH_UA},
+    {0x359ca3, 15, {0x65, 0x72, 0x2d, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x3a, 0x20, 0x6d, 0x6f, 0x64, 0x65, 0x6c},
+     {'Q', '3', 'A', '.', '2', '0', '0', '8', '0', '5', '.', '0', '0', '1', 0x00}, PATCH_UA},
+    {0xc3804, 4, {0x0b, 0x6b, 0x29, 0x00}, {0xc5, 0x6a, 0x29, 0x00}, PATCH_UA},
     /* Home domain: let the carrier config replace the IMSI-derived domain. */
     {0x8d176, 2, {0x09, 0x0e}, {0x02, 0x0e}, PATCH_HOME},
     /* Home domain, retired variant: left the base slot empty, which stopped registration. */

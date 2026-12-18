@@ -21,8 +21,7 @@ static int patch_wanted(const patch_t *p)
 {
     return p->use == PATCH_ALWAYS || (p->use == PATCH_HOME && g_ims_patch_home_domain) ||
            (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw) || (p->use == PATCH_WIFI && g_wifi_calling) ||
-           (p->use == PATCH_PANI && g_ims_patch_pani) ||
-           (p->use == PATCH_UA && g_ims_patch_ua);
+           (p->use == PATCH_PANI && g_ims_patch_pani) || (p->use == PATCH_UA && g_ims_patch_ua);
 }
 
 int g_wifi_calling;
@@ -430,9 +429,18 @@ static void check_register_tests(void)
     for (size_t i = 0; i < COUNT; i++)
         put(buf, i, 0);
 
+    g_ims_patch_ua = 1;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + 0x359c93, "Rogers Pixel 4 QQ3A.200805.001", 31) == 0);
+    assert(memcmp(buf + 0xc3804, "\xc5\x6a\x29\x00", 4) == 0);
+    assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);
+
+    g_ims_patch_ua = 0;
     g_ims_patch_pani = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);
+    assert(memcmp(buf + 0x359c93, "%s %s %d VZW: Us", 16) == 0);
+    assert(memcmp(buf + 0xc3804, "\x0b\x6b\x29\x00", 4) == 0);
     assert(memcmp(buf + 0xb8d0e, "\x00\x21", 2) == 0);
 
     g_ims_patch_pani = 0;

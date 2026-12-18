@@ -63,6 +63,9 @@ if [ -f "$BIN.new" ]; then
         # A new build may write different settings or patch bytes. -r applies them even when IMS
         # is already registered, so an update needs no reboot.
         REFRESH=-r
+        # Rogers network test (3.0.0-4): TBayTel's ims PDN as on Rogers' own profile, IPv4v6 without the IMS
+        # signalling flag. Older packages shipped these switches, and the installer never deletes a data file.
+        rm -f "$SCRIPT_DIR/../data/ims-ipv6-778" "$SCRIPT_DIR/../data/ims-signalling-778"
         echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] UPDATED: $(grep '^Package-Version' "$SCRIPT_DIR/../MANIFEST")" >> "$LOG"
     else
         echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] UPDATE_FAILED: could not move the new binary" >> "$LOG"

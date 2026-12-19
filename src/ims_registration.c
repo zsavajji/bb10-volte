@@ -224,7 +224,7 @@ int ims_registration_reconnect(void)
 static void log_sip_sockets(void)
 {
     char buf[2048];
-    if (run_cmd_capture("netstat -an 2>&1 | grep -E '\\.(500[0-9][0-9]|506[0-9]|99[05]0) '", buf, sizeof(buf)) <= 0)
+    if (run_cmd_capture(SIP_SOCKETS_CMD, buf, sizeof(buf)) <= 0)
     {
         log_msg("[BBE] SIP_SOCKET: none");
         return;

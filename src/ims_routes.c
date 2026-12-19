@@ -2,10 +2,12 @@
 #include "platform_paths.h"
 #include "platform_log.h"
 #include "platform_proc.h"
+#include "ims_status.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <time.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <unistd.h>
@@ -178,6 +180,149 @@ int ims_routes_tunnel_up(void)
     return up;
 }
 
+/* The route to the P-CSCF in use over a tunnel with an IPv4 inner address. ims_rrm asks for its routes once, for the
+   P-CSCF of the LTE PDN. The tunnel's own P-CSCF comes later and no request follows, so the phone's SYN-ACKs to that
+   P-CSCF's connections left on the default route, which is Wi-Fi's: outgoing calls worked, and every incoming call came
+   over 2G (Beeline RU, 2026-12-19). The address is the peer of ims_rrm's own SIP connection. IPv4 only: netstat cuts
+   IPv6 addresses short.
+   The route exists only while IMS is registered. Every tunnel login gets a new inner address, and a route through the
+   old one makes the next REGISTER fail with "Can't assign requested address", which ims_rrm does not retry. The host is
+   also kept in a file, for the next daemon to clear what this one left (3.0.0-19 did not). */
+#define PEER_ROUTE_CHECK_SEC 60
+#define PEER_ROUTE_FILE RUN_PATH "/tunnel-route"
+static char g_peer_host[64] = "";
+static char g_peer_gateway[64] = "";
+static char g_peer_ifname[16] = "";
+static time_t g_peer_next_check = 0;
+
+static void peer_route_drop(void)
+{
+    char route_log[512];
+
+    g_peer_next_check = 0;
+    if (g_peer_host[0] == '\0')
+        return;
+    snprintf(route_log, sizeof(route_log), "%s/route.log", RUN_PATH);
+    run_route("delete", g_peer_host, NULL, route_log);
+    remove(PEER_ROUTE_FILE);
+    log_msg("[BBE] IMS_ROUTE_CLEARED: %s (tunnel)", g_peer_host);
+    g_peer_host[0] = '\0';
+}
+
+/* The route of an earlier daemon. */
+static void peer_route_load(void)
+{
+    struct in_addr addr;
+    FILE *f = g_peer_host[0] == '\0' ? fopen(PEER_ROUTE_FILE, "r") : NULL;
+
+    if (!f)
+        return;
+    if (fscanf(f, "%63s", g_peer_host) != 1 || inet_pton(AF_INET, g_peer_host, &addr) != 1)
+        g_peer_host[0] = '\0';
+    fclose(f);
+}
+
+static void peer_route_save(void)
+{
+    FILE *f = fopen(PEER_ROUTE_FILE, "w");
+
+    if (!f)
+        return;
+    fprintf(f, "%s\n", g_peer_host);
+    fclose(f);
+}
+
+/* Same reasons as for ims_rrm's routes: the address is gone, or moved to another interface. */
+static void peer_route_drop_stale(void)
+{
+    char owner[sizeof(g_peer_ifname)];
+
+    if (g_peer_host[0] == '\0')
+        return;
+    address_owner(g_peer_gateway, owner, sizeof(owner));
+    if (strcmp(owner, g_peer_ifname) != 0)
+        peer_route_drop();
+}
+
+static int tunnel_ipv4(char *out, size_t size)
+{
+    struct ifaddrs *list;
+    int found = 0;
+
+    if (getifaddrs(&list) != 0)
+        return 0;
+    for (struct ifaddrs *ifa = list; ifa && !found; ifa = ifa->ifa_next)
+    {
+        if (ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET && (ifa->ifa_flags & IFF_UP) &&
+            strncmp(ifa->ifa_name, "ipsec", 5) == 0)
+            found = inet_ntop(AF_INET, &((struct sockaddr_in *)ifa->ifa_addr)->sin_addr, out, size) != NULL;
+    }
+    freeifaddrs(list);
+    return found;
+}
+
+/* "tcp 0 0 203.0.113.129.50004 192.0.2.90.9900 ESTABLISHED": netstat writes the port as a fifth number. */
+int ims_routes_parse_peer(const char *line, const char *local, char *host, size_t size)
+{
+    char ours[64], theirs[64], state[32];
+    struct in_addr addr;
+
+    if (sscanf(line, "tcp %*s %*s %63s %63s %31s", ours, theirs, state) != 3 || strcmp(state, "ESTABLISHED") != 0)
+        return 0;
+    char *our_port = strrchr(ours, '.');
+    char *their_port = strrchr(theirs, '.');
+    if (!our_port || !their_port)
+        return 0;
+    *our_port = *their_port = '\0';
+    if (strcmp(ours, local) != 0 || inet_pton(AF_INET, theirs, &addr) != 1)
+        return 0;
+    snprintf(host, size, "%s", theirs);
+    return 1;
+}
+
+static void peer_route_sync(void)
+{
+    char gateway[64];
+    char host[64] = "";
+    char route_log[512];
+    char buf[4096];
+    time_t now = time(NULL);
+
+    if (!ims_status_registered())
+    {
+        peer_route_drop();
+        return;
+    }
+    if (now < g_peer_next_check || !tunnel_ipv4(gateway, sizeof(gateway)))
+        return;
+    g_peer_next_check = now + PEER_ROUTE_CHECK_SEC;
+
+    if (run_cmd_capture(SIP_SOCKETS_CMD, buf, sizeof(buf)) <= 0)
+        buf[0] = '\0';
+    for (char *save = NULL, *line = strtok_r(buf, "\n", &save); line && host[0] == '\0'; line = strtok_r(NULL, "\n", &save))
+        ims_routes_parse_peer(line, gateway, host, sizeof(host));
+    if (host[0] == '\0')
+    {
+        g_peer_next_check = 0; /* no SIP connection yet: look again on the next pass */
+        return;
+    }
+
+    snprintf(route_log, sizeof(route_log), "%s/route.log", RUN_PATH);
+    if (strcmp(host, g_peer_host) != 0 || strcmp(gateway, g_peer_gateway) != 0)
+    {
+        peer_route_drop();
+        g_peer_next_check = now + PEER_ROUTE_CHECK_SEC;
+        run_route("delete", host, NULL, route_log); /* one left by an earlier daemon */
+        snprintf(g_peer_host, sizeof(g_peer_host), "%s", host);
+        peer_route_save(); /* before the route exists, so that one is never left without its file */
+    }
+    /* Fails when the route is still there, which is the usual case after the first time. */
+    if (run_route("add", host, gateway, route_log) == 0)
+        log_msg("[BBE] IMS_ROUTE: %s via %s (tunnel)", host, gateway);
+    snprintf(g_peer_gateway, sizeof(g_peer_gateway), "%s", gateway);
+    address_owner(gateway, g_peer_ifname, sizeof(g_peer_ifname));
+}
+
 /* These static routes outlive an IP change: a carrier reload or a new bearer gives the IMS PDN a new address,
    and a route through the old one makes ims_rrm's next REGISTER fail with "Can't assign requested address",
    which it does not retry (CoopVoce, 2026-12-09: about a minute lost after each reload). Without a route that
@@ -190,6 +335,8 @@ void ims_routes_clear(void)
     char line[256];
 
     g_route_gateway[0] = '\0';
+    peer_route_load();
+    peer_route_drop();
     snprintf(path, sizeof(path), "%s/ims-start.log", RUN_PATH);
     snprintf(route_log, sizeof(route_log), "%s/route.log", RUN_PATH);
 
@@ -214,12 +361,13 @@ void ims_routes_clear(void)
 
 void ims_routes_delete_stale(void)
 {
+    peer_route_drop_stale();
     if (g_route_gateway[0] == '\0' || address_is_local(g_route_gateway))
         return;
     ims_routes_clear();
 }
 
-void ims_routes_add_missing(void)
+static void add_requested_routes(void)
 {
     static long offset = 0;
     char path[512];
@@ -278,4 +426,10 @@ void ims_routes_add_missing(void)
 
     offset = ftell(f);
     fclose(f);
+}
+
+void ims_routes_add_missing(void)
+{
+    add_requested_routes();
+    peer_route_sync();
 }

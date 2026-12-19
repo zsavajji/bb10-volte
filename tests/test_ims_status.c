@@ -131,6 +131,9 @@ int mkdir_p(const char *path, mode_t mode)
     return 0;
 }
 
+int run_cmd_capture(const char *cmd, char *out, size_t max_len) { (void)cmd; (void)out; (void)max_len; return 0; }
+
+
 int run_cmd_spawn(char *const argv[], const char *log_path)
 {
     (void)argv;

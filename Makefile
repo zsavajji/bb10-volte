@@ -14,7 +14,7 @@ TARGET_BIN := $(PKG_DIR)/ims_manager
 TARGET_SO  := $(PKG_DIR)/devnp-volte-swcrypto.so
 # The file name carries a revision: the installer may leave a file in place that io-pkt still has mapped, so a
 # changed module ships under a new name (bump it, and the name in wifi_epdg_vpn.c, pkg/init/trusted and perms).
-TARGET_NATT := $(PKG_DIR)/devnp-volte-natt2.so
+TARGET_NATT := $(PKG_DIR)/devnp-volte-natt3.so
 
 # Source files
 SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_state.c carrier_publish.c ims_service.c ims_tunnel.c ims_dca.c wifi_calling.c wifi_epdg_gateway.c wifi_epdg_vpn.c wifi_epdg_login.c ims_routes.c ims_snapshot.c ims_ipsec.c wifi_alias.c \

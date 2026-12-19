@@ -298,7 +298,7 @@ void wifi_epdg_vpn_natt_fix(void)
     }
 
     char module[600], log_file[512];
-    snprintf(module, sizeof(module), "%s/devnp-volte-natt2.so", g_init_path);
+    snprintf(module, sizeof(module), "%s/devnp-volte-natt3.so", g_init_path);
     snprintf(log_file, sizeof(log_file), "%s/natt.log", RUN_PATH);
     int own_iv = switch_on(SWITCH_CRYPTO_IV, 0);
     char *args[] = {"mount", "-T", "io-pkt", "-o", own_iv ? "natt-iv" : "natt", module, NULL};

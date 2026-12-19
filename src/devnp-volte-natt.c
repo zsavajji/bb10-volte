@@ -30,7 +30,13 @@
  * own import table. Its deepest part is then the HMAC pass (672 bytes), which leaves about 980 bytes on the deepest
  * path seen, and no session can be left without a provider. The depth of the driver's AES call itself is not
  * measured. If the driver is not the build this was read from, nothing is written and the algorithms are moved to
- * swcr as with plain natt. Option iv-status changes nothing: 0 when the driver takes its IVs from here. */
+ * swcr as with plain natt. Option iv-status changes nothing: 0 when the driver takes its IVs from here.
+ *
+ * The hook also lowers the MSS in TCP SYNs that came through IPsec (IPv4). io-pkt ties an accepted connection to the
+ * interface its packet arrived on (syn_cache_get), which for a tunnel over Wi-Fi is bcm0, so tcp_output sizes segments
+ * for 1500 bytes, and the ESP packet made of one no longer fits the tunnel's 1300: with DF set it is dropped
+ * ("datagrams that can't be fragmented"). On Beeline RU the phone's 180 to every incoming call was lost that way, three
+ * tries each, and the network moved the call to 2G (2026-12-20). The peer's MSS is the other limit tcp_output obeys. */
 #include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
@@ -39,7 +45,13 @@
 #include <sys/link.h>
 #endif
 
-struct mbuf;
+/* The start of io-pkt's mbuf, as m_pullup reads it (same offsets in the Passport's and the Classic's build). */
+struct mbuf {
+    struct mbuf *next, *nextpkt;
+    unsigned char *data;
+    void *owner;
+    int len, flags;
+};
 struct ifnet;
 struct m_tag;
 struct pfil_head;
@@ -48,6 +60,7 @@ extern int pfil_add_hook(int (*hook)(void *, struct mbuf **, struct ifnet *, int
                          struct pfil_head *head);
 extern struct m_tag *m_tag_find(struct mbuf *m, int type, struct m_tag *start);
 extern void m_tag_delete(struct mbuf *m, struct m_tag *tag);
+extern struct mbuf *m_pullup(struct mbuf *m, int len);
 /* Weak: an io-pkt without them (none known; the MSM8960 builds are not checked) still gets the NAT-T fix. */
 extern int swcr_id __attribute__((weak));
 extern int crypto_unregister(uint32_t driverid, int alg) __attribute__((weak));
@@ -59,8 +72,61 @@ extern void arc4randbytes(void *buf, size_t len) __attribute__((weak));
 #define AF_INET_QNX 2
 #define AF_INET6_QNX 24
 #define PACKET_TAG_IPSEC_NAT_T_PORTS 0x19
+#define PACKET_TAG_IPSEC_IN_DONE 0x11
 
-static int drop_natt_tag(void *arg, struct mbuf **mp, struct ifnet *ifp, int dir, unsigned fib)
+/* 1300 (the tunnel) - 40 (IP and TCP headers) - 57 (ESP at its largest: header 8, IV 16, padding 15, trailer 2, MAC 16) */
+#define TUNNEL_MSS 1200
+
+static unsigned get16(const unsigned char *p) { return (unsigned)p[0] << 8 | p[1]; }
+static void put16(unsigned char *p, unsigned v) { p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
+
+/* tcp: a whole TCP header of len bytes. Lowers an MSS option above TUNNEL_MSS and corrects the checksum (RFC 1624). */
+static void clamp_mss(unsigned char *tcp, int len)
+{
+    int i = 20;
+    while (i < len && tcp[i] != 0) {
+        int size = tcp[i] == 1 ? 1 : i + 1 < len ? tcp[i + 1] : 0;
+        if (size < 1 || (tcp[i] != 1 && size < 2) || i + size > len) return;
+        if (tcp[i] == 2 && size == 4) {
+            unsigned old = get16(tcp + i + 2), new = TUNNEL_MSS;
+            uint32_t sum;
+            if (old <= TUNNEL_MSS) return;
+            put16(tcp + i + 2, new);
+            if (i & 1) { /* the value spans two checksum words: its bytes count swapped */
+                old = (old >> 8 | old << 8) & 0xffff;
+                new = (new >> 8 | new << 8) & 0xffff;
+            }
+            sum = (~get16(tcp + 16) & 0xffff) + (~old & 0xffff) + new;
+            sum = (sum & 0xffff) + (sum >> 16);
+            sum = (sum & 0xffff) + (sum >> 16);
+            put16(tcp + 16, ~sum & 0xffff);
+            return;
+        }
+        i += size;
+    }
+}
+
+/* ip_input has checked the IP header, and passes it in network byte order. A packet m_pullup frees leaves *mp NULL,
+   which ip_input takes as dropped. */
+static void clamp_syn(struct mbuf **mp)
+{
+    struct mbuf *m = *mp;
+    unsigned char *ip = m->data;
+    int hlen, tcplen;
+
+    if (m->len < 20 || ip[0] >> 4 != 4 || ip[9] != 6 || (get16(ip + 6) & 0x3fff) != 0) return; /* IPv4, TCP, whole */
+    hlen = (ip[0] & 15) * 4;
+    if (hlen < 20 || (int)get16(ip + 2) < hlen + 20 || m_tag_find(m, PACKET_TAG_IPSEC_IN_DONE, NULL) == NULL) return;
+    if (m->len < hlen + 20 && (m = *mp = m_pullup(m, hlen + 20)) == NULL) return;
+    ip = m->data;
+    if (!(ip[hlen + 13] & 2)) return; /* not a SYN */
+    tcplen = (ip[hlen + 12] >> 4) * 4;
+    if (tcplen <= 20 || (int)get16(ip + 2) < hlen + tcplen) return;
+    if (m->len < hlen + tcplen && (m = *mp = m_pullup(m, hlen + tcplen)) == NULL) return;
+    clamp_mss(m->data + hlen, tcplen);
+}
+
+static int input_hook(void *arg, struct mbuf **mp, struct ifnet *ifp, int dir, unsigned fib)
 {
     struct m_tag *tag;
     (void)arg;
@@ -69,6 +135,8 @@ static int drop_natt_tag(void *arg, struct mbuf **mp, struct ifnet *ifp, int dir
     (void)fib;
     if (*mp != NULL && (tag = m_tag_find(*mp, PACKET_TAG_IPSEC_NAT_T_PORTS, NULL)) != NULL)
         m_tag_delete(*mp, tag);
+    if (*mp != NULL)
+        clamp_syn(mp);
     return 0;
 }
 
@@ -78,7 +146,7 @@ static int add_hook(unsigned long af)
     struct pfil_head *head = pfil_head_get(PFIL_TYPE_AF, af);
     int result;
     if (head == NULL) return ENODEV;
-    result = pfil_add_hook(drop_natt_tag, NULL, PFIL_IN, head);
+    result = pfil_add_hook(input_hook, NULL, PFIL_IN, head);
     return result == EEXIST ? 0 : result;
 }
 

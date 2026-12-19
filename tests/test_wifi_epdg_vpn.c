@@ -887,19 +887,19 @@ static void t_rrm_second_start_after_failed_spawn_reaps_nothing(void)
 static void t_natt_fix_on(void)
 {
     wifi_epdg_vpn_natt_fix();
-    EXPECT_EVENTS(NATT_MAP, "run [mount][-T][io-pkt][-o][natt][/init/devnp-volte-natt2.so] log=" RUNP "/natt.log",
+    EXPECT_EVENTS(NATT_MAP, "run [mount][-T][io-pkt][-o][natt][/init/devnp-volte-natt3.so] log=" RUNP "/natt.log",
                   "log [BBE] NATT_FIX: on");
 }
 static void t_natt_fix_failed(void)
 {
     g_run_ret = 1;
     wifi_epdg_vpn_natt_fix();
-    EXPECT_EVENTS(NATT_MAP, "run [mount][-T][io-pkt][-o][natt][/init/devnp-volte-natt2.so] log=" RUNP "/natt.log",
+    EXPECT_EVENTS(NATT_MAP, "run [mount][-T][io-pkt][-o][natt][/init/devnp-volte-natt3.so] log=" RUNP "/natt.log",
                   "log [BBE] NATT_FIX: failed");
 }
 /* data/crypto-iv: the other mount option, then a read-only mount that says whether the driver took it */
-#define NATT_IV_RUN "run [mount][-T][io-pkt][-o][natt-iv][/init/devnp-volte-natt2.so] log=" RUNP "/natt.log"
-#define NATT_IV_STATUS "run [mount][-T][io-pkt][-o][iv-status][/init/devnp-volte-natt2.so] log=(null)"
+#define NATT_IV_RUN "run [mount][-T][io-pkt][-o][natt-iv][/init/devnp-volte-natt3.so] log=" RUNP "/natt.log"
+#define NATT_IV_STATUS "run [mount][-T][io-pkt][-o][iv-status][/init/devnp-volte-natt3.so] log=(null)"
 static void t_natt_fix_own_iv(void)
 {
     fs_put("/data/crypto-iv", "");
@@ -932,7 +932,7 @@ static void t_natt_fix_already_loaded(void)
 /* The module of an earlier build (other file name) is still in io-pkt after an update: same answer. */
 static void t_natt_fix_older_revision_loaded(void)
 {
-    g_capture_text = "            vnp-volte-natt2.so @355ff000             4096  4096\n";
+    g_capture_text = "            vnp-volte-natt3.so @355ff000             4096  4096\n";
     wifi_epdg_vpn_natt_fix();
     EXPECT_EVENTS(NATT_MAP, "log [BBE] NATT_FIX: already loaded");
 }

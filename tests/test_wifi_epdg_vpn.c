@@ -56,10 +56,6 @@
         "fa addopen 0 /dev/null rdonly 0000", "fa addopen 1 " VLOG " wronly|creat|append 0644", "fa adddup2 1 2",  \
         "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/init/iked_patched][-F][-v3] env=inherit"
 #define EV_IKED(pid) EV_IKED_SPAWN, "sleep 2", "find iked 0", "waitpid " #pid " status WNOHANG"
-#define EV_IKED_V5_SPAWN                                                                                           \
-    "unblock_stop_signals", "attr flags SETSIGMASK|SETSID", "append " VLOG " --- iked\n",                          \
-        "fa addopen 0 /dev/null rdonly 0000", "fa addopen 1 " VLOG " wronly|creat|append 0644", "fa adddup2 1 2",  \
-        "spawnp on [on][-d][-u][" VPN_ID_S "][-A][nonroot,allow][/init/iked_patched][-F][-v5] env=inherit"
 /* A failed start gets one more try. */
 #define EV_IKED_RETRY "sleep 5", "log [BBE] IKED: second try"
 
@@ -440,16 +436,15 @@ static void t_iked_not_running_started(void)
     CHECK_STR("vpn-start.log", fs_get(VLOG), "--- iked\n");
 }
 
-/* The debug package ships data/iked-verbose: iked logs at -v5. */
-static void t_iked_verbose_file_v5(void)
+/* The debug package ships data/iked-verbose: it selects iked patches (wifi_patches.c), and iked still logs at -v3. */
+static void t_iked_verbose_file_v3(void)
 {
     pids("vpn_pps", 1, 500);
     pids("iked", 2, 0, 700);
     fs_put(PIDF, "500");
     fs_put("/data/iked-verbose", "");
     start_with_wifi(1);
-    EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_IKED_V5_SPAWN, "sleep 2", "find iked 0",
-                  "waitpid 1001 status WNOHANG", "log [BBE] IKED: started", EV_RRM(1002));
+    EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_IKED(1001), "log [BBE] IKED: started", EV_RRM(1002));
 }
 
 static void t_iked_spawn_error(void)
@@ -987,7 +982,7 @@ int main(void)
     RUN(t_on_stop_fails);
     RUN(t_iked_running_not_spawned);
     RUN(t_iked_not_running_started);
-    RUN(t_iked_verbose_file_v5);
+    RUN(t_iked_verbose_file_v3);
     RUN(t_iked_spawn_error);
     RUN(t_iked_exits_at_start);
     RUN(t_iked_killed_by_signal);

@@ -158,3 +158,40 @@ int drop_lines_with(char *text, const char *needle)
     *out = '\0';
     return dropped;
 }
+
+int list_file_find(const char *path, const char *key, char *out, size_t len)
+{
+    char line[256];
+    int found = 0;
+    FILE *f;
+
+    if (!key || !*key || len == 0 || !(f = fopen(path, "r")))
+        return 0;
+    while (found != 1 && fgets(line, sizeof(line), f))
+    {
+        size_t n = strlen(line);
+        char *text;
+
+        if (n > 0 && line[n - 1] != '\n' && !feof(f))
+        {
+            /* Longer than the buffer: skipped, and its tail is not a line of its own. */
+            while (fgets(line, sizeof(line), f) && !strchr(line, '\n'))
+                ;
+            continue;
+        }
+        if (n > 0 && line[n - 1] == '\n')
+            line[--n] = '\0';
+        if (n > 0 && line[n - 1] == '\r')
+            line[--n] = '\0';
+        text = strchr(line, ' ');
+        if (line[0] == '#' || !text)
+            continue;
+        *text++ = '\0';
+        if (strlen(text) >= len || (strcmp(line, key) != 0 && (found || strcmp(line, "*") != 0)))
+            continue;
+        memcpy(out, text, strlen(text) + 1);
+        found = strcmp(line, key) == 0 ? 1 : 2;
+    }
+    fclose(f);
+    return found;
+}

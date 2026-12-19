@@ -409,6 +409,57 @@ static void t_decide_lookup_without_carrier_id(void)
     EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: on");
 }
 
+/* Paused after a gateway that never answered: off with the switch on and a gateway, logged only with the lookup. */
+static void t_decide_paused(void)
+{
+    g_fake_epdg_gw = 1;
+    fs_put("/data/wifi-calling", "");
+    fs_put("/var/tmp/bb10-volte/epdg-silent", "");
+    g_wifi_calling = 1;
+    CHECK_INT("cache only", wifi_calling_decide(false), 0);
+    CHECK_INT("events", g_nev, 0);
+    CHECK_INT("with the lookup", wifi_calling_decide(true), 0);
+    CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
+    EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: paused (the gateway did not answer)");
+    g_nev = 0;
+
+    /* Without the switch or a gateway it is plain off: no pause line. */
+    fs_remove("/data/wifi-calling");
+    CHECK_INT("no switch", wifi_calling_decide(true), 0);
+    EXPECT_EVENTS("epdg_lookup 262 01");
+    g_nev = 0;
+
+    /* Resumed: on again. */
+    fs_put("/data/wifi-calling", "");
+    wifi_calling_resume();
+    EXPECT_EVENTS("unlink /var/tmp/bb10-volte/epdg-silent");
+    g_nev = 0;
+    CHECK_INT("resumed", wifi_calling_decide(true), 1);
+    EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: on");
+}
+
+static void t_pause_and_answered(void)
+{
+    CHECK_INT("not paused", wifi_calling_paused(), 0);
+    wifi_calling_pause();
+    EXPECT_EVENTS("mkdir /var/tmp/bb10-volte 0755", "write /var/tmp/bb10-volte/epdg-silent 0644");
+    g_nev = 0;
+    CHECK_INT("paused", wifi_calling_paused(), 1);
+    wifi_calling_resume();
+    CHECK_INT("resumed", wifi_calling_paused(), 0);
+    wifi_calling_resume(); /* nothing to remove: harmless */
+    EXPECT_EVENTS("unlink /var/tmp/bb10-volte/epdg-silent", "unlink /var/tmp/bb10-volte/epdg-silent");
+    g_nev = 0;
+
+    /* Kept in the data folder; written once, however often a tunnel is seen. */
+    CHECK_INT("never answered", wifi_calling_answered(), 0);
+    wifi_calling_note_answered();
+    wifi_calling_note_answered();
+    EXPECT_EVENTS("write /data/epdg-answered 0644");
+    g_nev = 0;
+    CHECK_INT("answered", wifi_calling_answered(), 1);
+}
+
 /* ====================================================================================== */
 /* 7. Per-carrier IR.92                                                                    */
 /* ====================================================================================== */
@@ -668,6 +719,8 @@ int main(void)
     RUN(t_decide_lookup_switch_no_gateway);
     RUN(t_decide_lookup_gateway_no_switch);
     RUN(t_decide_lookup_without_carrier_id);
+    RUN(t_decide_paused);
+    RUN(t_pause_and_answered);
     RUN(t_ir92_carrier_config);
     RUN(t_ir92_loader_fails);
     RUN(t_ir92_carrier_id_zero);

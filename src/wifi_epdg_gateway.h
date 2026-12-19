@@ -22,8 +22,19 @@ int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_
    Sorts fresh in place. Returns the new count. */
 int wifi_epdg_gateway_merge(epdg_ip_t cached[EPDG_GW_MAX], int n_cached, epdg_ip_t fresh[], int n_fresh);
 
-/* Resolves the network's ePDG FQDN (at most 5 s), merges the answer into the cache and saves a changed
-   cache. Returns how many gateways the cache holds afterwards. */
+/* Resolves the network's ePDG FQDN (at most 5 s), and when that gives no address the name data/epdg-networks lists
+   for the network, merges the answer into the cache and saves a changed cache. Returns how many gateways the cache
+   holds afterwards. */
 int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc);
+
+/* 1 when data/epdg-networks marks this network's gateway as needing PFS on the IPsec rekey (the word "pfs" after the
+   name). */
+int wifi_epdg_gateway_pfs(const char *mcc, const char *mnc);
+
+/* 1 when data/epdg-networks marks this network for the IMEI in the Wi-Fi calling login (the word "imei"). */
+int wifi_epdg_gateway_imei(const char *mcc, const char *mnc);
+
+/* 1 when the list marks it "ipv4": the login asks the gateway for an IPv4 inner address and P-CSCF, not IPv6. */
+int wifi_epdg_gateway_ipv4(const char *mcc, const char *mnc);
 
 #endif /* WIFI_EPDG_GATEWAY_H */

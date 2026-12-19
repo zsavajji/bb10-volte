@@ -21,9 +21,11 @@ int g_ims_patch_home_domain = 0;
 /* Set only for a carrier that ships data/rtcp-bw-<id>; otherwise the site is reverted to stock. */
 int g_ims_patch_rtcp_bw = 0;
 
-/* Tests, set only for a carrier with data/ims-pani-<id> or data/ims-ua-<id>. */
+/* Test, set only for a carrier with data/ims-pani-<id>. */
 int g_ims_patch_pani = 0;
-int g_ims_patch_ua = 0;
+
+/* The first line of data/ims-ua-<id>; empty for the stock User-Agent. */
+char g_ims_ua[IMS_UA_MAX + 1] = "";
 
 enum
 {
@@ -31,7 +33,7 @@ enum
     PATCH_RTCP,     /* only with g_ims_patch_rtcp_bw */
     PATCH_WIFI,     /* only with Wi-Fi calling on (g_wifi_calling) */
     PATCH_PANI,     /* only with g_ims_patch_pani */
-    PATCH_UA,       /* only with g_ims_patch_ua */
+    PATCH_UA,       /* only with a User-Agent in g_ims_ua */
     PATCH_RETIRED   /* retired: always reverted to stock */
 };
 
@@ -498,15 +500,11 @@ static const patch_t patches[] = {
     /* Retired test (2.51-105 to 3.0.0-1): User-Agent "BlackBerry-VoLTE RIM-IMS". Telekom DE still sent 503. */
     {0x359cd9, 16, {'I', 'M', '-', 'c', 'l', 'i', 'e', 'n', 't', '/', 'O', 'M', 'A', '1', '.', '0'},
      {'B', 'l', 'a', 'c', 'k', 'B', 'e', 'r', 'r', 'y', '-', 'V', 'o', 'L', 'T', 'E'}, PATCH_RETIRED},
-    /* Test (3.0.0-4, Rogers network): User-Agent "Rogers Pixel 4 QQ3A.200805.001", the Rogers Pixel 4 modem
-       profile's template "Rogers [MI__ap] [SW__ap]" filled in. Written over the Verizon-only log format at
-       0x359c93, with the one load of the stock literal (word 0xc3804) pointed there. The same sites carried
-       "Google - Pixel 4 - QQ3A.200805.001" for Telekom DE in 3.0.0-2 (still 503); a copy holding those bytes
-       is an unknown build, so the daemon re-reads the stock file. */
-    {0x359c93, 16, {0x25, 0x73, 0x20, 0x25, 0x73, 0x20, 0x25, 0x64, 0x20, 0x56, 0x5a, 0x57, 0x3a, 0x20, 0x55, 0x73},
-     {'R', 'o', 'g', 'e', 'r', 's', ' ', 'P', 'i', 'x', 'e', 'l', ' ', '4', ' ', 'Q'}, PATCH_UA},
-    {0x359ca3, 15, {0x65, 0x72, 0x2d, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x3a, 0x20, 0x6d, 0x6f, 0x64, 0x65, 0x6c},
-     {'Q', '3', 'A', '.', '2', '0', '0', '8', '0', '5', '.', '0', '0', '1', 0x00}, PATCH_UA},
+    /* User-Agent from data/ims-ua-<id>: its text is written over the Verizon-only log format (56 bytes at
+       0x359c93, UA_SLOT below), and the one load of the stock literal (word 0xc3804) is pointed there. The slot
+       is not in this table because its patched bytes are not fixed: ims_patch_buffer() writes it. The same sites
+       carried "Google - Pixel 4 - QQ3A.200805.001" for Telekom DE in 3.0.0-2 (still 503) and "Rogers Pixel 4
+       QQ3A.200805.001" for the Rogers network test in 3.0.0-4. */
     {0xc3804, 4, {0x0b, 0x6b, 0x29, 0x00}, {0xc5, 0x6a, 0x29, 0x00}, PATCH_UA},
     /* Home domain: let the carrier config replace the IMSI-derived domain. */
     {0x8d176, 2, {0x09, 0x0e}, {0x02, 0x0e}, PATCH_HOME},
@@ -517,13 +515,32 @@ static const patch_t patches[] = {
 
 #define PATCH_COUNT (sizeof(patches) / sizeof(patches[0]))
 
+/* The Verizon-only log format: 55 characters and its NUL. "BlackBerry---" right after it is never touched. */
+#define UA_SLOT 0x359c93
+static const char ua_stock[IMS_UA_MAX + 1] = "%s %s %d VZW: User-Agent: modelNumber(%s) OsVersion(%s)";
+
 int ims_patch_buffer(unsigned char *buf, size_t len)
 {
     unsigned wanted = (g_ims_patch_home_domain ? 1u << PATCH_HOME : 0) | (g_ims_patch_rtcp_bw ? 1u << PATCH_RTCP : 0) |
                       (g_wifi_calling ? 1u << PATCH_WIFI : 0) |
-                      (g_ims_patch_pani ? 1u << PATCH_PANI : 0) | (g_ims_patch_ua ? 1u << PATCH_UA : 0);
+                      (g_ims_patch_pani ? 1u << PATCH_PANI : 0) | (g_ims_ua[0] ? 1u << PATCH_UA : 0);
+    unsigned char slot[sizeof(ua_stock)] = {0};
+    int rc;
 
-    return platform_patch_apply(patches, PATCH_COUNT, buf, len, wanted);
+    if (UA_SLOT + sizeof(slot) > len)
+        return -1;
+    rc = platform_patch_apply(patches, PATCH_COUNT, buf, len, wanted);
+    if (rc < 0)
+        return rc;
+
+    /* Whatever the slot holds (stock, an older User-Agent), it becomes the wanted one, zero padded. */
+    strncpy((char *)slot, g_ims_ua[0] ? g_ims_ua : ua_stock, IMS_UA_MAX);
+    if (memcmp(buf + UA_SLOT, slot, sizeof(slot)) != 0)
+    {
+        memcpy(buf + UA_SLOT, slot, sizeof(slot));
+        rc = 1;
+    }
+    return rc;
 }
 
 /* src and dst may be the same file: src is read fully first and dst is replaced by a rename. */

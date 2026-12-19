@@ -81,6 +81,9 @@ void app_status_write(const char *state, const char *message)
 
     if (message)
         snprintf(g_message, sizeof(g_message), "%s", message);
+    /* The pause restarts the daemon, whose first status has no message: say why Wi-Fi calling is off. */
+    if (!g_message[0] && wifi_calling_paused())
+        snprintf(g_message, sizeof(g_message), "Wi-Fi calling is paused: the gateway does not answer");
 
     /* name:0|1 for every knob that can be flipped now; a per-carrier one waits for the carrier. */
     knobs[0] = '\0';

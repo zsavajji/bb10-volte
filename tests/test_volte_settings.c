@@ -403,6 +403,45 @@ static void test_write_all(void)
     assert(write_all(-1, "x", 1) == -1);
 }
 
+/* The "<key> <text>" list reader behind data/ims-ua and data/epdg-networks. */
+static void test_list_file_find(void)
+{
+    const char *path = "/tmp/volte-list-test";
+    char out[64], big[700];
+
+    unlink(path);
+    assert(list_file_find(path, "26201", out, sizeof(out)) == 0); /* no file */
+
+    /* The key's own line beats a * line before it; comments, blank lines and a line without text are skipped. */
+    assert(write_file(path, "# 26201 commented out\n\n26201\n* any network\n25099 other\n26201 own line\r\n", 0644) == 0);
+    assert(list_file_find(path, "26201", out, sizeof(out)) == 1 && strcmp(out, "own line") == 0);
+    assert(list_file_find(path, "26202", out, sizeof(out)) == 2 && strcmp(out, "any network") == 0);
+    assert(list_file_find(path, "", out, sizeof(out)) == 0);
+    assert(list_file_find(path, "#", out, sizeof(out)) == 2);
+
+    /* Text that does not fit out counts as no line: the * line, then nothing. */
+    assert(write_file(path, "* short\n26201 a longer text\n", 0644) == 0);
+    assert(list_file_find(path, "26201", out, 8) == 2 && strcmp(out, "short") == 0);
+    assert(list_file_find(path, "26201", out, 5) == 0);
+
+    /* No * line, no own line. */
+    assert(write_file(path, "25099 other\n", 0644) == 0);
+    assert(list_file_find(path, "26201", out, sizeof(out)) == 0);
+
+    /* A line over the 255-character buffer is skipped with its tail, which past character 255 reads like the key's
+       line: at 280 characters that tail would fit out, at 600 it spans more reads. */
+    for (size_t n = 280; n <= 600; n += 320)
+    {
+        memset(big, 'x', n);
+        memcpy(big, "26202 ", 6);
+        memcpy(big + 255, "26201 tail of a long line", 25);
+        memcpy(big + n, "\n* any network\n", 16);
+        assert(write_file(path, big, 0644) == 0);
+        assert(list_file_find(path, "26201", out, sizeof(out)) == 2 && strcmp(out, "any network") == 0);
+    }
+    unlink(path);
+}
+
 int main(void)
 {
     test_request();
@@ -415,6 +454,7 @@ int main(void)
     test_write_replace();
     test_write_all();
     test_drop_lines();
+    test_list_file_find();
     printf("test_volte_settings: OK\n");
     return 0;
 }

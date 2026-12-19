@@ -37,6 +37,7 @@
 #define WIFI_STUCK_SEC 180      /* An ePDG attempt (IKE, EAP-AKA, REGISTER) takes well under a minute */
 #define WIFI_STUCK_MAX_SEC 1800 /* Each restart reloads the carrier config, which drops mobile data for seconds */
 #define WIFI_TUNNEL_STUCK_SEC 45 /* With the tunnel up: a registration over it takes seconds, a lost UDP REGISTER 32 s */
+#define WIFI_TUNNEL_RESTART_SEC 90 /* ims_rrm's own retry comes after 60 s */
 #define IPSEC_SA_CHECK_SEC 600
 /* Of the kernel's 32, tunnel SAs included: room left for one registration and one re-registration. */
 #define IPSEC_SA_HIGH 24
@@ -260,6 +261,7 @@ void ims_registration_check_health(int *was_ready)
     static int wifi_wait = WIFI_STUCK_SEC;
     static time_t tunnel_since = 0;
     static time_t tunnel_logged = 0; /* tunnel_since of the stall last logged */
+    static int tunnel_wait = WIFI_TUNNEL_RESTART_SEC;
     static time_t last_sa_check = 0;
     static int sa_restarts = 0;
 
@@ -297,6 +299,10 @@ void ims_registration_check_health(int *was_ready)
         retry_wait = IMS_DOWN_GRACE_SEC;
         wifi_down_since = 0;
         tunnel_since = 0;
+        /* Only a registration over the tunnel: a network that refuses it but takes LTE would otherwise be
+           restarted every few minutes for ever. */
+        if (ims_routes_tunnel_up())
+            tunnel_wait = WIFI_TUNNEL_RESTART_SEC;
 
         /* Stale SAs build up slowly while one ims_rrm stays registered (seen over Wi-Fi); a restart clears them
            in ims_service_start(). At most three times in a row, in case clearing does not work on this phone. */
@@ -326,8 +332,8 @@ void ims_registration_check_health(int *was_ready)
         /* With Wi-Fi calling on, a restart detaches the rove manager and ends any Wi-Fi attempt, so the reconnect
            below is not used: an unregistered ims_rrm gets the startup order again, but only after WIFI_STUCK_SEC
            (less with Wi-Fi not connected, see below), then twice as long each time, up to WIFI_STUCK_MAX_SEC. Stuck cases seen: a failed LTE bearer bind
-           leaves the ePDG on hold for good, and a 403 over the tunnel leaves ims_rrm idle (no restart while the tunnel is
-           up, see below). */
+           leaves the ePDG on hold for good, and a 403 over the tunnel leaves ims_rrm idle (its own wait with the
+           tunnel up, see below). */
         down_since = 0;
         if (wifi_down_since == 0)
         {
@@ -355,10 +361,10 @@ void ims_registration_check_health(int *was_ready)
         int wait = pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm")
                        ? wifi_wait
                        : wifi_wait / (WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC);
-        /* Never with the tunnel up: ims_rrm hosts the rove manager, so stopping it drops the tunnel without
-           "Interworking Access Ended", the modem keeps its handover flag and every LTE ims PDN is then refused
-           with ESM #54 until a reboot (Spark, 2.51-83: our restart 110 s into a working tunnel did exactly that).
-           The stall is only logged, once per tunnel, with the SIP sockets to show who holds a port. */
+        /* With the tunnel up: logged once per tunnel after 45 s, with the SIP sockets to show who holds a port, then
+           restarted after WIFI_TUNNEL_RESTART_SEC, twice as long each time (IMS stayed unregistered for 15 min with
+           the tunnel up). Stopping ims_rrm with the tunnel up once left the modem's handover flag set (Spark,
+           2.51-83); now ims_service_stop() closes the tunnel first and daemon_handover_flag.c clears the flag. */
         if (!ims_routes_tunnel_up())
             tunnel_since = 0;
         else if (tunnel_since == 0)
@@ -372,7 +378,15 @@ void ims_registration_check_health(int *was_ready)
             {
                 tunnel_logged = tunnel_since;
                 log_sip_sockets();
-                log_msg("[BBE] WIFI_TUNNEL_UNREGISTERED: not restarting ims_rrm while the tunnel is up");
+                log_msg("[BBE] WIFI_TUNNEL_UNREGISTERED: tunnel up, IMS not registered");
+            }
+            if ((long)(now - tunnel_since) >= tunnel_wait &&
+                pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
+            {
+                wifi_calling_restart("IMS not registered over the tunnel");
+                wifi_down_since = now;
+                tunnel_since = 0;
+                tunnel_wait = tunnel_wait * 2 > WIFI_STUCK_MAX_SEC ? WIFI_STUCK_MAX_SEC : tunnel_wait * 2;
             }
             return;
         }

@@ -230,8 +230,7 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
 int carrier_profile_set_epdg(const char *path, int on, int pfs, const char *const ips[], int n_ips)
 {
     char line[200];
-    (void)pfs;
-    int off = snprintf(line, sizeof(line), "epdg %s %d", path, on);
+    int off = snprintf(line, sizeof(line), "epdg %s %d%s", path, on, pfs ? " pfs" : "");
     for (int i = 0; i < n_ips; i++)
         off += snprintf(line + off, sizeof(line) - off, " %s", ips[i]);
     ev("%s", line);
@@ -240,6 +239,13 @@ int carrier_profile_set_epdg(const char *path, int on, int pfs, const char *cons
 
 int g_wifi_calling;
 static int g_epdg_gw; /* gateways in the cache */
+static int g_epdg_pfs; /* data/epdg-networks marks the network for PFS */
+
+int wifi_epdg_gateway_pfs(const char *mcc, const char *mnc)
+{
+    ev("pfs? %s%s", mcc, mnc);
+    return g_epdg_pfs;
+}
 
 int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_GW_MAX])
 {
@@ -777,7 +783,7 @@ static void t_epdg_on_without_switch_file(void)
 {
     g_wifi_calling = 1;
     apply_default_xml();
-    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0",
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0", "pfs? 62150",
                   "epdg " DEFAULT_XML " 1 192.0.2.1 192.0.2.2", E_PUBLISH_DEFAULT);
 }
 
@@ -785,6 +791,23 @@ static void t_epdg_off_with_switch_file(void)
 {
     g_wifi_calling = 0;
     add_exist("/data/wifi-calling");
+    apply_default_xml();
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0",
+                  "epdg " DEFAULT_XML " 0 192.0.2.1 192.0.2.2", E_PUBLISH_DEFAULT);
+}
+
+/* PFS follows the list, only with Wi-Fi calling on, and is logged once however often the profile is built. */
+static void t_epdg_pfs_from_list(void)
+{
+    g_wifi_calling = 1;
+    g_epdg_pfs = 1;
+    apply_default_xml();
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0", "pfs? 62150",
+                  "log [BBE] EPDG_PFS: on for 62150", "epdg " DEFAULT_XML " 1 pfs 192.0.2.1 192.0.2.2", E_PUBLISH_DEFAULT);
+    apply_default_xml();
+    EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0", "pfs? 62150",
+                  "epdg " DEFAULT_XML " 1 pfs 192.0.2.1 192.0.2.2", E_PUBLISH_DEFAULT);
+    g_wifi_calling = 0;
     apply_default_xml();
     EXPECT_EVENTS("log [BBE] CARRIER_XML_FALLBACK: mcc=621 mnc=50", "data_gate " DEFAULT_XML " 0",
                   "epdg " DEFAULT_XML " 0 192.0.2.1 192.0.2.2", E_PUBLISH_DEFAULT);
@@ -843,6 +866,7 @@ int main(void)
     RUN(t_build_from_stock);
     RUN(t_epdg_on_without_switch_file);
     RUN(t_epdg_off_with_switch_file);
+    RUN(t_epdg_pfs_from_list);
     printf("%d of %d scenarios failed\n", g_failed, g_run);
     if (!g_failed)
         printf("carrier_list_refresh: all ok\n");

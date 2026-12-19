@@ -11,6 +11,9 @@
 #include <unistd.h>
 #include <stdbool.h>
 
+/* RUN_PATH is emptied by a reboot, which is how long a pause lasts. */
+#define PAUSED_PATH RUN_PATH "/epdg-silent"
+
 int g_wifi_calling = 0;
 
 bool wifi_calling_offered(void)
@@ -24,10 +27,50 @@ bool wifi_calling_decide(bool lookup)
     /* A gateway found in DNS for the SIM's network says Wi-Fi calling can work; the data/wifi-calling switch
        says the user wants it. The lookup runs before the profile is applied so it gets fresh addresses. */
     bool gateway = lookup ? wifi_epdg_gateway_refresh(g_sim.mcc, g_sim.mnc) > 0 : wifi_calling_offered();
-    g_wifi_calling = gateway && switch_on(SWITCH_WIFI_CALLING, 0);
+    bool wanted = gateway && switch_on(SWITCH_WIFI_CALLING, 0);
+    g_wifi_calling = wanted && !wifi_calling_paused();
     if (lookup && g_wifi_calling)
         log_msg("[BBE] WIFI_CALLING: on");
+    else if (lookup && wanted)
+        log_msg("[BBE] WIFI_CALLING: paused (the gateway did not answer)");
     return g_wifi_calling;
+}
+
+bool wifi_calling_paused(void)
+{
+    return access(PAUSED_PATH, F_OK) == 0;
+}
+
+void wifi_calling_pause(void)
+{
+    mkdir_p(RUN_PATH, 0755);
+    write_file(PAUSED_PATH, "", 0644);
+}
+
+void wifi_calling_resume(void)
+{
+    unlink(PAUSED_PATH);
+}
+
+static void answered_path(char *buf, size_t n)
+{
+    snprintf(buf, n, "%s/epdg-answered", g_data_path);
+}
+
+bool wifi_calling_answered(void)
+{
+    char path[600];
+    answered_path(path, sizeof(path));
+    return access(path, F_OK) == 0;
+}
+
+/* Called on every monitor pass while a tunnel is up, so the file is written only when missing. */
+void wifi_calling_note_answered(void)
+{
+    char path[600];
+    answered_path(path, sizeof(path));
+    if (access(path, F_OK) != 0)
+        write_file(path, "", 0644);
 }
 
 void wifi_calling_write_dca(void)

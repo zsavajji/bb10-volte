@@ -200,6 +200,13 @@ int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_
     return 0;
 }
 
+int wifi_epdg_gateway_pfs(const char *mcc, const char *mnc)
+{
+    (void)mcc;
+    (void)mnc;
+    return 0;
+}
+
 int carrier_list_save_stock(const char *src, const char *dst)
 {
     (void)src;

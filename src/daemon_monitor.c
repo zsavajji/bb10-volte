@@ -11,6 +11,7 @@
 #include "ims_watchdog.h"
 #include "ims_routes.h"
 #include "ims_snapshot.h"
+#include "wifi_epdg_login.h"
 #include "data_dns.h"
 #include "data_reattach.h"
 #include "radio_state.h"
@@ -123,6 +124,7 @@ static void *detailed_pps_monitor_thread(void *arg)
 
         ims_voice_flag_sync(1);
         ims_registration_check_health(&was_ready);
+        wifi_epdg_login_check(ims_routes_tunnel_up());
         daemon_handover_flag_check();
         ims_watchdog_check();
         data_dns_check();

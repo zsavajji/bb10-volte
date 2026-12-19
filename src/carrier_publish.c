@@ -29,6 +29,7 @@
 static int g_built_carrier_id = -1;
 static char g_built_sim[64]; /* mcc/mnc/gid1: a stock carrier's APNs follow the SIM's row, not only its ID */
 static int g_config_reloaded = 0;
+static int g_pfs_logged = 0;
 
 /*
  * Prefers a hand-written XML for this SIM's carrier ID, then one built on the phone. A SIM with no
@@ -249,9 +250,16 @@ int carrier_publish_apply(void)
     int n_gw = wifi_epdg_gateway_load(g_sim.mcc, g_sim.mnc, gw);
     for (int i = 0; i < n_gw; i++)
         gw_ips[i] = gw[i];
-    /* Telus's ePDG (Telus, Koodo) answers an IPsec rekey without a key exchange with NO_PROPOSAL_CHOSEN and the
-       tunnel ends every 2 h 42 min; its Pixel modem profiles set ke_payload_enabled. */
-    int pfs = strcmp(g_sim.mcc, "302") == 0 && strcmp(g_sim.mnc, "220") == 0;
+    /* PFS on the IPsec rekey for the networks data/epdg-networks marks. Telus (302220, also Koodo) is the proven one:
+       its ePDG answers a rekey without a key exchange with NO_PROPOSAL_CHOSEN and the tunnel ends every 2 h 42 min.
+       The other 55 come from Samsung's per-operator settings and are untested here. Logged once per daemon start:
+       this runs on every carrier reload. */
+    int pfs = g_wifi_calling && wifi_epdg_gateway_pfs(g_sim.mcc, g_sim.mnc);
+    if (pfs && !g_pfs_logged)
+    {
+        log_msg("[BBE] EPDG_PFS: on for %s%s", g_sim.mcc, g_sim.mnc);
+        g_pfs_logged = 1;
+    }
     if (carrier_profile_set_epdg(carrier_xml, g_wifi_calling, pfs, gw_ips, n_gw) < 0)
         log_msg("[BBE] CARRIER_XML_EPDG_FAILED: %s", carrier_xml);
 

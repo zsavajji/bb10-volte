@@ -107,12 +107,14 @@ int platform_patch_trust(const char *path)
     return run_cmd_spawn(argv, NULL);
 }
 
-/* Writes dst as the patched src and trusts it. Runtime-written files cannot run untrusted, and trust
-   is per inode until reboot, so this runs before each use. Returns 1 when dst is in place, 0 after logging the failure under tag. */
-int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, const char *dst, const char *tag)
+/* Writes dst as src patched with wanted (as in platform_patch_apply) and trusts it. Runtime-written files cannot run
+   untrusted, and trust is per inode until reboot, so this runs before each use. Returns 1 when dst is in place, 0 after
+   logging the failure under tag. */
+int platform_patch_trusted_copy(const char *src, size_t size, const patch_t *t, size_t n, unsigned wanted, const char *dst,
+                                const char *tag)
 {
     unsigned char *buf = platform_patch_read(src, size);
-    int rc = buf ? platform_patch_apply(t, n, buf, size, 0) : -1;
+    int rc = buf ? platform_patch_apply(t, n, buf, size, wanted) : -1;
 
     if (rc < 0 || platform_patch_write(dst, buf, size) != 0)
     {

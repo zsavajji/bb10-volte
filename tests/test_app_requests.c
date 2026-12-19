@@ -249,6 +249,163 @@ static void init_rtcp_flag_sets_global(void)
     CHECK(g_ims_patch_rtcp_bw == 1);
 }
 
+/* data/ims-ua-<id>: its first line is the User-Agent, 1 to 55 printable characters without '%'. Anything else
+   counts as absent (no list here, so the stock one stays). */
+static void init_ims_ua_first_line(void)
+{
+    static const char *const unusable[] = {
+        "0123456789012345678901234567890123456789012345678901234X\n", /* 56 characters */
+        "\nsamsung_SM-F731B_Android14_UP1A.231005.007\n",
+        "Rogers\tPixel 4\n",
+        "Rogers 100% Pixel 4\n",
+    };
+
+    env_default();
+    fs_put("/data/ims-ua-42", "samsung_SM-F731B_Android14_UP1A.231005.007\nsecond line\n");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "samsung_SM-F731B_Android14_UP1A.231005.007");
+    CHECK(strstr(g_trace, "log [BBE] IMS_UA: \"samsung_SM-F731B_Android14_UP1A.231005.007\" (data/ims-ua-42)\n") != NULL);
+
+    fs_put("/data/ims-ua-42", "0123456789012345678901234567890123456789012345678901234\r\n");
+    boot();
+    CHECK_STR(g_ims_ua, "0123456789012345678901234567890123456789012345678901234");
+
+    for (size_t i = 0; i < sizeof(unusable) / sizeof(unusable[0]); i++)
+    {
+        fs_put("/data/ims-ua-42", unusable[i]);
+        app_requests_init();
+        CHECK_STR(g_ims_ua, "");
+        CHECK(strstr(g_trace, "log [BBE] IMS_UA: data/ims-ua-42 is not a usable User-Agent, the list is used\n") != NULL);
+        trace_clear();
+    }
+
+    /* A missing file: the stock User-Agent, nothing logged. */
+    fs_put("/data/ims-ua-42", "Rogers Pixel 4 QQ3A.200805.001\n");
+    boot();
+    CHECK_STR(g_ims_ua, "Rogers Pixel 4 QQ3A.200805.001");
+    fs_del("/data/ims-ua-42");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "");
+    CHECK(strstr(g_trace, "IMS_UA") == NULL);
+}
+
+/* data/ims-ua: the SIM network's line wherever it stands, else the * line; an unusable line keeps the stock one.
+   The reader itself (list_file_find) is tested in test_volte_settings.c. */
+static void init_ims_ua_list(void)
+{
+    env_default(); /* SIM 262/01, carrier 42 */
+    fs_put("/data/ims-ua", "# User-Agent by network\n"
+                           "\n"
+                           "# 26201 commented out\n"
+                           "* SM-S948B-BZL3 Samsung IMS 6.0\n"
+                           "25099 samsung_SM-F731B_Android14_UP1A.231005.007\n"
+                           "26201 Samsung IMS 6.0 BZL3\r\n");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "Samsung IMS 6.0 BZL3");
+    CHECK(strstr(g_trace, "log [BBE] IMS_UA: \"Samsung IMS 6.0 BZL3\" (list, 26201)\n") != NULL);
+    trace_clear();
+
+    /* Another network: the * line. */
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "02");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "SM-S948B-BZL3 Samsung IMS 6.0");
+    CHECK(strstr(g_trace, "log [BBE] IMS_UA: \"SM-S948B-BZL3 Samsung IMS 6.0\" (list, *)\n") != NULL);
+    trace_clear();
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "01");
+
+    /* The carrier's own file wins over the list; an unusable one falls through to it. */
+    fs_put("/data/ims-ua-42", "Rogers Pixel 4 QQ3A.200805.001\n");
+    boot();
+    CHECK_STR(g_ims_ua, "Rogers Pixel 4 QQ3A.200805.001");
+    fs_put("/data/ims-ua-42", "Rogers 100% Pixel 4\n");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "Samsung IMS 6.0 BZL3");
+    CHECK(strstr(g_trace, "log [BBE] IMS_UA: data/ims-ua-42 is not a usable User-Agent, the list is used\n"
+                          "log [BBE] IMS_UA: \"Samsung IMS 6.0 BZL3\" (list, 26201)\n") != NULL);
+    trace_clear();
+    fs_del("/data/ims-ua-42");
+
+    /* The network's own line with a '%' or 56 characters keeps the stock User-Agent: no fallback to the * line. */
+    fs_put("/data/ims-ua", "* SM-S948B-BZL3 Samsung IMS 6.0\n"
+                           "26201 Samsung %s IMS\n");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "");
+    CHECK(strstr(g_trace, "log [BBE] IMS_UA: the list line for 26201 is not usable, stock one kept\n") != NULL);
+    trace_clear();
+    fs_put("/data/ims-ua", "26201 0123456789012345678901234567890123456789012345678901234X\n"
+                           "* SM-S948B-BZL3 Samsung IMS 6.0\n");
+    boot();
+    CHECK_STR(g_ims_ua, "");
+
+    /* An unusable * line keeps it too. */
+    fs_put("/data/ims-ua", "* Samsung\tIMS\n");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "");
+    CHECK(strstr(g_trace, "log [BBE] IMS_UA: the list line for * is not usable, stock one kept\n") != NULL);
+    trace_clear();
+
+    /* No * line and no line for the network, or no list: the stock User-Agent, nothing logged. */
+    fs_put("/data/ims-ua", "25099 samsung_SM-F731B_Android14_UP1A.231005.007\n");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "");
+    CHECK(strstr(g_trace, "IMS_UA") == NULL);
+    trace_clear();
+    fs_del("/data/ims-ua");
+    app_requests_init();
+    CHECK_STR(g_ims_ua, "");
+    CHECK(strstr(g_trace, "IMS_UA") == NULL);
+}
+
+/* The shipped list (run from the repo root): well formed, one * line, no network twice, Beeline's tester string. */
+static void ims_ua_shipped_list(void)
+{
+    FILE *f = (fopen)("pkg/data/ims-ua", "r"); /* the real file, not the fake file system */
+    static char all[65536], keys[400][8];
+    char line[512];
+    size_t len = 0, nkeys = 0, stars = 0;
+
+    CHECK(f != NULL);
+    while (fgets(line, sizeof(line), f))
+    {
+        char *text;
+        size_t n;
+
+        CHECK(len + strlen(line) < sizeof(all));
+        memcpy(all + len, line, strlen(line) + 1);
+        len += strlen(line);
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '#' || line[0] == '\0')
+            continue;
+        text = strchr(line, ' ');
+        CHECK(text != NULL);
+        *text++ = '\0';
+        n = strlen(line);
+        CHECK(strcmp(line, "*") == 0 || ((n == 5 || n == 6) && strspn(line, "0123456789") == n));
+        CHECK(ims_ua_usable(text));
+        stars += strcmp(line, "*") == 0;
+        for (size_t i = 0; i < nkeys; i++)
+            CHECK(strcmp(keys[i], line) != 0);
+        CHECK(nkeys < sizeof(keys) / sizeof(keys[0]));
+        memcpy(keys[nkeys++], line, n + 1);
+        if (strcmp(line, "25099") == 0)
+            CHECK_STR(text, "samsung_SM-F731B_Android14_UP1A.231005.007");
+    }
+    fclose(f);
+    CHECK(stars == 1);
+
+    /* The loader on it: Beeline gets its line, a network without one the default. */
+    env_default();
+    fs_put("/data/ims-ua", all);
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "250");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "99");
+    boot();
+    CHECK_STR(g_ims_ua, "samsung_SM-F731B_Android14_UP1A.231005.007");
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "001");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "01");
+    boot();
+    CHECK_STR(g_ims_ua, "SM-S948B-BZL3 Samsung IMS 6.0");
+}
+
 /* ================= which requests run ================= */
 
 static void poll_before_init_does_nothing(void)
@@ -1063,14 +1220,17 @@ static const knob_row_t g_knob_rows[] = {
     {"wifi-calling", 0, "/data/wifi-calling", 1, NULL, 1,
      "write_file(/data/wifi-calling,on\\n)\n"
      "log [BBE] KNOB: wifi-calling on\n"
+     "unlink(/var/tmp/bb10-volte/epdg-silent)\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
      "lifecycle_request_restart\n",
      "unlink(/data/wifi-calling)\n"
      "log [BBE] KNOB: wifi-calling off\n"
+     "unlink(/var/tmp/bb10-volte/epdg-silent)\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
      "lifecycle_request_restart\n",
      "write_file(/data/wifi-calling,on\\n)\n"
      "log [BBE] KNOB: wifi-calling on\n"
+     "unlink(/var/tmp/bb10-volte/epdg-silent)\n"
      "status[applying] <Saved; restarting VoLTE...>\n"
      "lifecycle_request_restart\n"},
     {"ims-signalling", 1, "/data/ims-signalling-42", 1, NULL, 0,
@@ -1458,6 +1618,31 @@ static void knob_wifi_available_with_gateway(void)
     do_request("knob=wifi-calling:1");
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
                       "sms-over-ims:0,wifi-calling:1,ims-signalling:0");
+}
+
+static void knob_wifi_ends_pause(void)
+{
+    /* Paused after a gateway that never answered: the status says so until another message replaces it, and
+       setting the switch, either way, ends the pause before the restart. */
+    env_default();
+    g_fake_epdg_gw = 1;
+    fs_put("/data/wifi-calling", "on\n");
+    fs_put("/var/tmp/bb10-volte/epdg-silent", "");
+    boot();
+    CHECK_ST("message", "Wi-Fi calling is paused: the gateway does not answer");
+    do_request("knob=bogus:1");
+    CHECK_ST("message", "Unknown setting");
+    do_request("");
+    CHECK_ST("message", "Wi-Fi calling is paused: the gateway does not answer");
+    do_request("knob=wifi-calling:0");
+    CHECK(fs_get("/var/tmp/bb10-volte/epdg-silent") == NULL);
+    CHECK_ST("message", "Saved; restarting VoLTE...");
+    do_request("");
+    CHECK_ST("message", "");
+
+    fs_put("/var/tmp/bb10-volte/epdg-silent", "");
+    do_request("knob=wifi-calling:1");
+    CHECK(fs_get("/var/tmp/bb10-volte/epdg-silent") == NULL);
 }
 
 static void knob_per_carrier_file_name(void)
@@ -1857,6 +2042,7 @@ static void busy_wifi_calling(void)
     do_busy("knob=wifi-calling:1");
     CHECK_TRACE("write_file(/data/wifi-calling,on\\n)\n"
                 "log [BBE] KNOB: wifi-calling on\n"
+                "unlink(/var/tmp/bb10-volte/epdg-silent)\n"
                 "status[applying] <Saved; restarting VoLTE...>\n"
                 "lifecycle_request_restart\n");
 }
@@ -1873,6 +2059,7 @@ static void busy_wifi_calling_off_and_no_change(void)
     do_busy("knob=wifi-calling:0");
     CHECK_TRACE("unlink(/data/wifi-calling)\n"
                 "log [BBE] KNOB: wifi-calling off\n"
+                "unlink(/var/tmp/bb10-volte/epdg-silent)\n"
                 "status[applying] <Saved; restarting VoLTE...>\n"
                 "lifecycle_request_restart\n");
 }
@@ -2047,6 +2234,9 @@ int main(void)
     RUN(knobs_line_no_gateway_hides_wifi);
     RUN(init_unlinks_old_request);
     RUN(init_rtcp_flag_sets_global);
+    RUN(init_ims_ua_first_line);
+    RUN(init_ims_ua_list);
+    RUN(ims_ua_shipped_list);
 
     RUN(poll_before_init_does_nothing);
     RUN(request_from_before_init_is_not_run);
@@ -2132,6 +2322,7 @@ int main(void)
     RUN(knob_bad_value_before_call_check);
     RUN(knob_wifi_refused_without_epdg);
     RUN(knob_wifi_available_with_gateway);
+    RUN(knob_wifi_ends_pause);
     RUN(knob_signalling_hidden_for_hand_written_profile);
     RUN(knob_per_carrier_file_name);
     RUN(knob_data_path_is_used);

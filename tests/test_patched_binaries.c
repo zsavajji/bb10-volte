@@ -1,5 +1,6 @@
 /* Characterization test for the file-handling half of src/ims_patch.c: ims_patch_file(),
- * ims_patch_rrm_binary(), wifi_patches_link_epdg_adapter() and wifi_patches_vpn_pps_binary().
+ * ims_patch_rrm_binary(), wifi_patches_link_epdg_adapter() and wifi_patches_vpn_pps_binary(), and the
+ * data/iked-verbose switch and the IMEI patch (data/epdg-networks "imei") of wifi_patches_iked_binary().
  *
  * It pins today's behaviour so the file can be split without changing it: the bytes of every file
  * written, the unlinks, the links made, the pathtrust argv, the log lines and the returned paths.
@@ -123,20 +124,53 @@ static int fake_unlink(const char *path)
     return rc;
 }
 
+/* The iked copy that holds the IMEI is restricted: recorded, and chown (which needs root) not done. */
+static int fake_chown(const char *path, uid_t uid, gid_t gid)
+{
+    ev("chown %s %d:%d", path, (int)uid, (int)gid);
+    return 0;
+}
+
+static int fake_chmod(const char *path, mode_t mode)
+{
+    ev("chmod %s %o", path, (unsigned)mode);
+    return chmod(mapped(path), mode);
+}
+
+static mode_t fake_umask(mode_t mask)
+{
+    ev("umask %03o", (unsigned)mask);
+    return umask(mask);
+}
+
 #define open fake_open
 #define write fake_write
 #define rename fake_rename
 #define unlink fake_unlink
+#define access(p, m) access(mapped(p), m)
+#define fopen(p, m) fopen(mapped(p), m)
+#define chown fake_chown
+#define chmod fake_chmod
+#define umask fake_umask
 #include "../src/ims_patch.c"
 #include "../src/platform_patch.c"
 #include "../src/platform_file.c"
 #include "../src/wifi_patches.c"
+#include "../src/wifi_epdg_gateway.c"
 #undef open
 #undef write
 #undef rename
 #undef unlink
+#undef access
+#undef fopen
+#undef chown
+#undef chmod
+#undef umask
+
+sim_identity_t g_sim;
 
 char g_init_path[512] = "/init";
+char g_data_path[512] = "/data";
 
 int run_cmd_spawn(char *const argv[], const char *log_path)
 {
@@ -238,7 +272,7 @@ static void setup(void)
 {
     char path[400];
     const char *dirs[] = {"/radio", "/radio/bin", "/base", "/base/usr", "/base/usr/lib", "/base/usr/sbin",
-                          "/init", "/usr", "/usr/lib", NULL};
+                          "/init", "/usr", "/usr/lib", "/usr/sbin", "/data", NULL};
     snprintf(g_root, sizeof(g_root), "%s/%d", getenv("PB_BASE"), g_scenario);
     mkdir(g_root, 0755);
     for (int i = 0; dirs[i]; i++)
@@ -749,6 +783,114 @@ static void t_vpn_trust_fails(void)
     CHECK_INT("copy stays", exists(I_VPN), 1);
 }
 
+/* ====================================================================================== */
+/* wifi_patches_iked_binary: data/iked-verbose                                             */
+/* ====================================================================================== */
+static void t_iked_verbose_switch(void)
+{
+    setup();
+    unsigned char *stock = stock_image(iked_patches, sizeof(iked_patches) / sizeof(iked_patches[0]), IKED_SIZE), *out;
+    size_t len;
+    put_file("/usr/sbin/iked", stock, IKED_SIZE);
+    put_file("/data/iked-verbose", stock, 0);
+    CHECK_STR("path", wifi_patches_iked_binary(), "/init/iked");
+    EXPECT_EVENTS("spawn /proc/boot/pathtrust !/init/iked");
+    out = get_file("/init/iked", &len);
+    CHECK_INT("len", len, IKED_SIZE);
+    CHECK_INT("mask all", memcmp(out + 0x18dc2, "\xff\x23", 2), 0);
+    CHECK_INT("32 pages", memcmp(out + 0x1eb54, "\x20\x23", 2), 0);
+    /* Gone: the next start writes the stock bytes there. */
+    unlink(mapped("/data/iked-verbose"));
+    CHECK_STR("path again", wifi_patches_iked_binary(), "/init/iked");
+    EXPECT_EVENTS("spawn /proc/boot/pathtrust !/init/iked");
+    out = get_file("/init/iked", &len);
+    CHECK_INT("mask stock", memcmp(out + 0x18dc2, "\x00\x23", 2), 0);
+    CHECK_INT("8 pages", memcmp(out + 0x1eb54, "\x08\x23", 2), 0);
+}
+
+/* ---- data/epdg-networks "imei": the DEVICE_IDENTITY notify with the phone's IMEI (fake) ---- */
+#define FAKE_IMEI_DATA "\x00\x09\x01\x21\x43\x65\x87\x09\x21\x43\xf5" /* 123456789012345 */
+
+static void put_text(const char *path, const char *text)
+{
+    put_file(path, (const unsigned char *)text, strlen(text));
+}
+
+static void setup_imei(const char *list, const char *props)
+{
+    unsigned char *stock = stock_image(iked_patches, IKED_COUNT, IKED_SIZE);
+    setup();
+    mkdir(mapped("/pps"), 0755);
+    mkdir(mapped("/pps/services"), 0755);
+    mkdir(mapped("/pps/services/private"), 0755);
+    put_file("/usr/sbin/iked", stock, IKED_SIZE);
+    free(stock);
+    put_text("/data/epdg-networks", list);
+    if (props)
+        put_text(DEVICE_PROPERTIES, props);
+    else
+        unlink(mapped(DEVICE_PROPERTIES));
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "250");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "99");
+}
+
+/* The written copy has the stock bytes at every place the IMEI patch changes. */
+static void check_iked_stock(const char *what)
+{
+    size_t len;
+    unsigned char *out = get_file("/init/iked", &len);
+    CHECK_INT(what, out && len == IKED_SIZE && memcmp(out + 0x4043c, "\xfc\xf7\x51\xfb", 4) == 0 && out[0x9c57b] == 0x2a &&
+                        memcmp(out + 0x9c5bc, "C=11,Crypto", 11) == 0, 1);
+    free(out);
+}
+
+static void t_iked_imei(void)
+{
+    setup_imei("# test\n26201 - pfs\n25099 - imei\n",
+               "@deviceproperties\ndevicename::Fake\nIMEI::123456789012345\nhwid::0x1\n");
+    CHECK_STR("path", wifi_patches_iked_binary(), "/init/iked");
+    EXPECT_EVENTS("umask 027", "spawn /proc/boot/pathtrust !/init/iked", "umask 022", "chown /init/iked 0:0",
+                  "chmod /init/iked 750", "spawn /proc/boot/pathtrust !/init/iked",
+                  "log [BBE] IKED_IMEI: on for 25099");
+    size_t len;
+    unsigned char *out = get_file("/init/iked", &len);
+    CHECK_INT("len", len, IKED_SIZE);
+    CHECK_INT("bl 0x9c57c", memcmp(out + 0x4043c, "\x5c\xf0\x9e\xf8", 4), 0);
+    CHECK_INT("format string cut", out[0x9c57b], 0);
+    CHECK_INT("notify data", memcmp(out + 0x9c5bc, FAKE_IMEI_DATA, 11), 0);
+    CHECK_INT("mode", mode_of("/init/iked"), 0750);
+    free(out);
+
+    /* Another network next: a stock copy, written as without the patch. */
+    snprintf(g_sim.mcc, sizeof(g_sim.mcc), "262");
+    snprintf(g_sim.mnc, sizeof(g_sim.mnc), "01");
+    CHECK_STR("path again", wifi_patches_iked_binary(), "/init/iked");
+    EXPECT_EVENTS("spawn /proc/boot/pathtrust !/init/iked");
+    check_iked_stock("stock again");
+    CHECK_INT("mode again", mode_of("/init/iked"), 0755);
+}
+
+static void t_iked_imei_not_marked(void)
+{
+    setup_imei("25099 - pfs\n* - imei\n", "IMEI::123456789012345\n");
+    CHECK_STR("path", wifi_patches_iked_binary(), "/init/iked");
+    EXPECT_EVENTS("spawn /proc/boot/pathtrust !/init/iked");
+    check_iked_stock("stock");
+}
+
+static void t_iked_imei_unreadable(void)
+{
+    const char *const props[] = {NULL, "@deviceproperties\ndevicename::Fake\n", "IMEI::12345678901234\n",
+                                 "IMEI::1234567890123456\n", "hwid::1\nIMEI::1234567x9012345\n", "xIMEI::123456789012345\n"};
+    for (size_t i = 0; i < sizeof(props) / sizeof(props[0]); i++)
+    {
+        setup_imei("25099 - imei\n", props[i]);
+        CHECK_STR("path", wifi_patches_iked_binary(), "/init/iked");
+        EXPECT_EVENTS("log [BBE] IKED_IMEI: no IMEI found", "spawn /proc/boot/pathtrust !/init/iked");
+        check_iked_stock(props[i] ? props[i] : "no deviceproperties");
+    }
+}
+
 int main(void)
 {
     char base[] = "/tmp/patched-bin-XXXXXX";
@@ -798,6 +940,11 @@ int main(void)
     RUN_S(t_vpn_missing_source);
     RUN_S(t_vpn_write_fails);
     RUN_S(t_vpn_trust_fails);
+
+    RUN_S(t_iked_verbose_switch);
+    RUN_S(t_iked_imei);
+    RUN_S(t_iked_imei_not_marked);
+    RUN_S(t_iked_imei_unreadable);
 
     char cmd[400];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", base);

@@ -1084,11 +1084,16 @@ static void t_health_wifi_stuck_without_wifi(void)
     EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
 }
 
+#define TUNNEL_STALL "log [BBE] WIFI_TUNNEL_UNREGISTERED: tunnel up, IMS not registered"
+#define TUNNEL_RESTART                                                                                              \
+    "log [BBE] WIFI_CALLING_RESTART: IMS not registered over the tunnel", "ims_service_stop", "ims_service_start",     \
+        "sleep 3", "carrier_publish_reload", "wifi_alias_raise"
+
 static void t_health_wifi_stuck_over_tunnel(void)
 {
-    /* The tunnel is up but ims_rrm does not register over it. A restart would drop the tunnel without "Interworking
-       Access Ended" and leave LTE IMS refused with ESM #54 until a reboot (Spark, 2.51-83), so ims_rrm is left
-       alone: the stall is logged once per tunnel, after 45 s, with the SIP sockets. */
+    /* The tunnel is up but ims_rrm does not register over it (seen for 15 min). The stall is logged once per tunnel
+       after 45 s, with the SIP sockets, and ims_rrm restarted after 90 s, then twice as long each time:
+       ims_service_stop() closes the tunnel first, so the modem's handover flag is no longer left set. */
     int was_ready = 0;
     g_radio_state = (radio_state_t){1, 1, 1};
     g_wifi_calling = 1;
@@ -1104,33 +1109,104 @@ static void t_health_wifi_stuck_over_tunnel(void)
     g_now = T0 + 45;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "log [BBE] SIP_SOCKET: tcp6 0 0 2a00:f50:8042:83.50003 *.* LISTEN",
-                  "log [BBE] SIP_SOCKET: udp6 0 0 2a00:f50:8042:83.50003 *.*",
-                  "log [BBE] WIFI_TUNNEL_UNREGISTERED: not restarting ims_rrm while the tunnel is up");
+                  "log [BBE] SIP_SOCKET: udp6 0 0 2a00:f50:8042:83.50003 *.*", TUNNEL_STALL);
     g_sockets = "";
 
-    /* Logged once: past the 180 s wait and much later, still no restart and no second line. */
-    g_now = T0 + 180;
+    /* Logged once; the restart at 90 s. */
+    g_now = T0 + 89;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "wifi_alias_repair");
-    g_now = T0 + 3000;
+    g_now = T0 + 90;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    EXPECT_EVENTS(PDN, TUNNEL_RESTART);
 
-    /* Tunnel gone: the wait has long passed, so the restart comes at once. */
-    g_tunnel_up = 0;
-    g_now = T0 + 3010;
-    ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
-
-    /* A new tunnel that stalls is logged again. */
-    g_tunnel_up = 1;
-    g_now = T0 + 3020;
+    /* The next ims_rrm's tunnel gets 180 s, and not during a call. */
+    g_now = T0 + 100;
     ims_registration_check_health(&was_ready);
     EXPECT_EVENTS(PDN, "wifi_alias_raise");
-    g_now = T0 + 3065;
+    g_now = T0 + 279;
     ims_registration_check_health(&was_ready);
-    EXPECT_EVENTS(PDN, "wifi_alias_repair", "log [BBE] SIP_SOCKET: none",
-                  "log [BBE] WIFI_TUNNEL_UNREGISTERED: not restarting ims_rrm while the tunnel is up");
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", "log [BBE] SIP_SOCKET: none", TUNNEL_STALL);
+    g_pps_phone_idle = 0;
+    g_now = T0 + 280;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_pps_phone_idle = 1;
+    g_now = T0 + 290;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, TUNNEL_RESTART);
+
+    /* Registered on LTE, without the tunnel: the wait stays at 360 s, or a network that refuses registration over
+       the tunnel would be restarted every few minutes for ever. */
+    g_tunnel_up = 0;
+    g_connected = 1;
+    g_now = T0 + 300;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_connected = 0;
+    g_tunnel_up = 1;
+    g_now = T0 + 310; /* checks every 10 s once was_ready is set */
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_raise");
+    g_now = T0 + 660;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", "log [BBE] SIP_SOCKET: none", TUNNEL_STALL);
+    g_now = T0 + 670;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, TUNNEL_RESTART);
+
+    /* Registered over the tunnel: back to 90 s. */
+    g_connected = 1;
+    g_now = T0 + 690;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_connected = 0;
+    g_now = T0 + 700;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_raise");
+    g_now = T0 + 780;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", "log [BBE] SIP_SOCKET: none", TUNNEL_STALL);
+    g_now = T0 + 790;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, TUNNEL_RESTART);
+
+    /* Tunnel gone: the restart without a tunnel counts from the last one, 180 s. */
+    g_tunnel_up = 0;
+    g_now = T0 + 960;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = T0 + 970;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
+}
+
+static void t_health_wifi_tunnel_wait_capped(void)
+{
+    /* 90 s, then twice as long each time, up to 30 min. */
+    const int waits[] = {90, 180, 360, 720, 1440, 1800, 1800};
+    int was_ready = 0;
+    g_radio_state = (radio_state_t){1, 1, 1};
+    g_wifi_calling = 1;
+    g_pps_phone_idle = 1;
+    g_tunnel_up = 1;
+    for (int i = 0; i < (int)(sizeof(waits) / sizeof(waits[0])); i++)
+    {
+        time_t since = g_now;
+        int restarts = 0;
+        ims_registration_check_health(&was_ready);
+        g_now = since + waits[i] - 1;
+        ims_registration_check_health(&was_ready);
+        for (int k = 0; k < g_nev; k++)
+            restarts += strstr(g_ev[k], "over the tunnel") != NULL;
+        CHECK_INT("before the wait", restarts, 0);
+        g_now = since + waits[i];
+        ims_registration_check_health(&was_ready);
+        for (int k = 0; k < g_nev; k++)
+            restarts += strstr(g_ev[k], "over the tunnel") != NULL;
+        CHECK_INT("at the wait", restarts, 1);
+        g_nev = 0;
+    }
 }
 
 static void t_health_wifi_healthy_skips_alias(void)
@@ -1579,6 +1655,7 @@ int main(void)
     RUN(t_health_wifi_stuck);
     RUN(t_health_wifi_stuck_without_wifi);
     RUN(t_health_wifi_stuck_over_tunnel);
+    RUN(t_health_wifi_tunnel_wait_capped);
     RUN(t_health_wifi_healthy_skips_alias);
     RUN(t_health_wifi_rrm_not_running);
     RUN(t_health_wifi_rrm_gone_reconnect_reloads);

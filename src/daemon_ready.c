@@ -42,6 +42,9 @@ static void wait_for_lte(int for_app)
         }
         if (for_app)
             answer_app();
+        /* Another carrier's SIM keeps the old carrier's profile loaded, and with it LTE may never come. */
+        if (for_app && sim_identity_changed())
+            g_restart_requested = 1;
         daemon_monitor_exit_if_stopped();
         if (for_app && g_restart_requested)
         {

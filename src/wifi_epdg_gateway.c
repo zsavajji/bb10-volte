@@ -219,10 +219,49 @@ static int resolve_ipv4(const char *host, epdg_ip_t out[LOOKUP_MAX])
     return n;
 }
 
+/* This network's line of data/epdg-networks ("<name> [pfs] [imei]"), or 0. The * line means nothing here. */
+static int network_line(const char *mcc, const char *mnc, char *out, size_t len)
+{
+    char path[600], key[8];
+
+    snprintf(path, sizeof(path), "%s/epdg-networks", g_data_path);
+    snprintf(key, sizeof(key), "%s%s", mcc ? mcc : "", mnc ? mnc : "");
+    return list_file_find(path, key, out, len) == 1;
+}
+
+/* 1 when this network's line has word after its name, as a whole word. */
+static int network_flag(const char *mcc, const char *mnc, const char *word)
+{
+    char text[128], *save = NULL;
+
+    if (!network_line(mcc, mnc, text, sizeof(text)) || !strtok_r(text, " ", &save))
+        return 0;
+    for (char *w = strtok_r(NULL, " ", &save); w; w = strtok_r(NULL, " ", &save))
+        if (strcmp(w, word) == 0)
+            return 1;
+    return 0;
+}
+
+int wifi_epdg_gateway_pfs(const char *mcc, const char *mnc)
+{
+    return network_flag(mcc, mnc, "pfs");
+}
+
+int wifi_epdg_gateway_imei(const char *mcc, const char *mnc)
+{
+    return network_flag(mcc, mnc, "imei");
+}
+
+int wifi_epdg_gateway_ipv4(const char *mcc, const char *mnc)
+{
+    return network_flag(mcc, mnc, "ipv4");
+}
+
 int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc)
 {
-    char fqdn[128], path[600], text[EPDG_GW_MAX * sizeof(epdg_ip_t) + 1] = "";
+    char fqdn[128], path[600], text[EPDG_GW_MAX * sizeof(epdg_ip_t) + 1] = "", line[128];
     epdg_ip_t cached[EPDG_GW_MAX], old[EPDG_GW_MAX], fresh[LOOKUP_MAX];
+    const char *asked = fqdn;
 
     if (wifi_epdg_gateway_fqdn(mcc, mnc, fqdn, sizeof(fqdn)) != 0 || cache_path(mcc, mnc, path, sizeof(path)) != 0)
         return 0;
@@ -230,6 +269,17 @@ int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc)
     int n_old = wifi_epdg_gateway_load(mcc, mnc, cached);
     memcpy(old, cached, sizeof(old));
     int n_fresh = resolve_ipv4(fqdn, fresh);
+    /* The standard name first: some names of the list are wrong, and the operator's own one is the safer. */
+    if (n_fresh == 0 && network_line(mcc, mnc, line, sizeof(line)))
+    {
+        line[strcspn(line, " ")] = '\0';
+        if (line[0] && strcmp(line, "-") != 0)
+        {
+            log_msg("[BBE] EPDG_GW: %s -> none (kept %d cached)", fqdn, n_old);
+            asked = line;
+            n_fresh = resolve_ipv4(line, fresh);
+        }
+    }
     int n = wifi_epdg_gateway_merge(cached, n_old, fresh, n_fresh);
 
     int changed = n != n_old;
@@ -250,11 +300,11 @@ int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc)
             strcat(answer, i ? " " : "");
             strcat(answer, fresh[i]);
         }
-        log_msg("[BBE] EPDG_GW: %s -> %s", fqdn, answer);
+        log_msg("[BBE] EPDG_GW: %s -> %s", asked, answer);
     }
     else
     {
-        log_msg("[BBE] EPDG_GW: %s -> none (kept %d cached)", fqdn, n);
+        log_msg("[BBE] EPDG_GW: %s -> none (kept %d cached)", asked, n);
     }
     return n;
 }

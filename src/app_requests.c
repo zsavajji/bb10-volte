@@ -13,6 +13,7 @@
 #include "platform_file.h"
 #include "platform_paths.h"
 #include "switches.h"
+#include "wifi_calling.h"
 #include "ims_patch.h"
 #include "ims_voice_flag.h"
 #include "platform_log.h"
@@ -70,6 +71,52 @@ static int carrier_file(const char *name)
     return g_dial.carrier_id > 0 && access(path, F_OK) == 0;
 }
 
+/* The text goes into a SIP header and over a printf format of ims_rrm: 1 to IMS_UA_MAX printable ASCII
+   characters, no '%'. */
+static int ims_ua_usable(const char *s)
+{
+    size_t n = strlen(s), i;
+
+    for (i = 0; i < n && s[i] >= 0x20 && s[i] <= 0x7e && s[i] != '%'; i++)
+        ;
+    return n > 0 && n <= IMS_UA_MAX && i == n;
+}
+
+/* g_ims_ua from the first line of data/ims-ua-<id>, else from the list data/ims-ua (the SIM network's line, else
+   the * line). An unusable per-carrier file falls through to the list; an unusable list line keeps the stock one. */
+static void load_ims_ua(void)
+{
+    char path[600], text[256], plmn[8];
+    int found;
+
+    g_ims_ua[0] = '\0';
+    snprintf(path, sizeof(path), "%s/ims-ua-%d", g_data_path, g_dial.carrier_id);
+    if (g_dial.carrier_id > 0 && read_file(path, text, 128) > 0)
+    {
+        text[strcspn(text, "\r\n")] = '\0';
+        if (ims_ua_usable(text))
+        {
+            memcpy(g_ims_ua, text, strlen(text) + 1);
+            log_msg("[BBE] IMS_UA: \"%s\" (data/ims-ua-%d)", g_ims_ua, g_dial.carrier_id);
+            return;
+        }
+        log_msg("[BBE] IMS_UA: data/ims-ua-%d is not a usable User-Agent, the list is used", g_dial.carrier_id);
+    }
+
+    snprintf(path, sizeof(path), "%s/ims-ua", g_data_path);
+    snprintf(plmn, sizeof(plmn), "%s%s", g_sim.mcc, g_sim.mnc);
+    found = list_file_find(path, plmn, text, sizeof(text));
+    if (!found)
+        return;
+    if (!ims_ua_usable(text))
+    {
+        log_msg("[BBE] IMS_UA: the list line for %s is not usable, stock one kept", found == 1 ? plmn : "*");
+        return;
+    }
+    memcpy(g_ims_ua, text, strlen(text) + 1);
+    log_msg("[BBE] IMS_UA: \"%s\" (list, %s)", g_ims_ua, found == 1 ? plmn : "*");
+}
+
 void app_requests_init(void)
 {
     dial_state_load(carrier_lookup_id(g_sim.mcc, g_sim.mnc, g_sim.gid1));
@@ -83,9 +130,9 @@ void app_requests_init(void)
         log_msg("[BBE] RTCP_BW: patch on for carrier %d", g_dial.carrier_id);
 
     g_ims_patch_pani = carrier_file("ims-pani");
-    g_ims_patch_ua = carrier_file("ims-ua");
-    if (g_ims_patch_pani || g_ims_patch_ua)
-        log_msg("[BBE] IMS_TEST: pani=%d ua=%d for carrier %d", g_ims_patch_pani, g_ims_patch_ua, g_dial.carrier_id);
+    if (g_ims_patch_pani)
+        log_msg("[BBE] IMS_TEST: pani=1 for carrier %d", g_dial.carrier_id);
+    load_ims_ua();
 
     /* A request left from before this start was already handled or is stale: only a newer one, written while
        the daemon runs, counts. This also stops a restart or fetch request from running again after the
@@ -184,7 +231,9 @@ static void apply_knob(char *spec)
     {
         /* The profile and the data gate are set at start, so the daemon starts over, as for a new carrier list.
            Wi-Fi calling too: only the start sets up or removes the VPN adapter, repairs the aliases and reloads
-           the carrier config, in that order. */
+           the carrier config, in that order. Setting the Wi-Fi calling switch, either way, also ends a pause. */
+        if (id == SWITCH_WIFI_CALLING)
+            wifi_calling_resume();
         app_status_write("applying", "Saved; restarting VoLTE...");
         lifecycle_request_restart();
         return;

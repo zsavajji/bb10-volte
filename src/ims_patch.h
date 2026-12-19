@@ -10,9 +10,12 @@ extern int g_ims_patch_home_domain;
 /* The RTCP-bandwidth patch is applied only when this is set. Set from data/rtcp-bw-<carrier id>. */
 extern int g_ims_patch_rtcp_bw;
 
-/* Tests, each applied only when set. Set from data/ims-pani- and ims-ua-<carrier id>. */
+/* Test, applied only when set. Set from data/ims-pani-<carrier id>. */
 extern int g_ims_patch_pani;
-extern int g_ims_patch_ua;
+
+/* User-Agent for this carrier: the first line of data/ims-ua-<carrier id>. Empty: the stock one. */
+#define IMS_UA_MAX 55
+extern char g_ims_ua[IMS_UA_MAX + 1];
 
 /* Applies the byte patches still missing. 1 if it changed bytes, 0 if all are there already,
    -1 and no change if a site holds neither the stock nor the patched bytes. */

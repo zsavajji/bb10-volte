@@ -21,12 +21,28 @@ static int patch_wanted(const patch_t *p)
 {
     return p->use == PATCH_ALWAYS || (p->use == PATCH_HOME && g_ims_patch_home_domain) ||
            (p->use == PATCH_RTCP && g_ims_patch_rtcp_bw) || (p->use == PATCH_WIFI && g_wifi_calling) ||
-           (p->use == PATCH_PANI && g_ims_patch_pani) || (p->use == PATCH_UA && g_ims_patch_ua);
+           (p->use == PATCH_PANI && g_ims_patch_pani) || (p->use == PATCH_UA && g_ims_ua[0]);
 }
 
 int g_wifi_calling;
 
 char g_init_path[512];
+char g_data_path[512];
+
+/* wifi_patches_iked_binary() asks these; test_patched_binaries.c runs it. */
+sim_identity_t g_sim;
+int wifi_epdg_gateway_imei(const char *mcc, const char *mnc)
+{
+    (void)mcc;
+    (void)mnc;
+    return 0;
+}
+int wifi_epdg_gateway_ipv4(const char *mcc, const char *mnc)
+{
+    (void)mcc;
+    (void)mnc;
+    return 0;
+}
 
 void log_msg(const char *fmt, ...)
 {
@@ -56,6 +72,19 @@ static void put(unsigned char *buf, size_t i, int to)
     memcpy(buf + patches[i].off, to ? patches[i].to : patches[i].from, patches[i].len);
 }
 
+/* The User-Agent slot is not a table site: ims_patch_buffer() writes it whole, zero padded. */
+#define SAMSUNG_UA "samsung_SM-F731B_Android14_UP1A.231005.007"
+#define UA_55 "0123456789012345678901234567890123456789012345678901234"
+#define UA_SLOT_LEN sizeof(ua_stock)
+
+static int slot_holds(const unsigned char *buf, const char *text)
+{
+    unsigned char want[UA_SLOT_LEN] = {0};
+
+    memcpy(want, text, strlen(text));
+    return memcmp(buf + UA_SLOT, want, sizeof(want)) == 0;
+}
+
 static void check_buffer(void)
 {
     unsigned char *buf = calloc(1, SIZE);
@@ -63,7 +92,7 @@ static void check_buffer(void)
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
     g_ims_patch_pani = 1;
-    g_ims_patch_ua = 1;
+    snprintf(g_ims_ua, sizeof(g_ims_ua), "%s", SAMSUNG_UA);
     g_wifi_calling = 1;
     unsigned char *copy = calloc(1, SIZE);
 
@@ -331,6 +360,19 @@ static void check_real_binary(void)
     free(stock);
     g_wifi_calling = 1;
 
+    /* A 55-character User-Agent fills the stock format's slot up to its NUL; "BlackBerry---" after it stays. */
+    stock = slurp(REAL_BINARY, &len);
+    assert(memcmp(stock + UA_SLOT, ua_stock, UA_SLOT_LEN) == 0);
+    snprintf(g_ims_ua, sizeof(g_ims_ua), "%s", UA_55);
+    assert(ims_patch_file(REAL_BINARY, "build/ims_rrm_ua") == 1);
+    other = slurp("build/ims_rrm_ua", &len);
+    assert(len == IMS_RRM_SIZE && slot_holds(other, UA_55));
+    assert(memcmp(other + 0xc3804, "\xc5\x6a\x29\x00", 4) == 0);
+    assert(memcmp(other + 0x359ccb, "BlackBerry---", 13) == 0);
+    g_ims_ua[0] = '\0';
+    free(other);
+    free(stock);
+
     /* Not the known build, or a copy a reinstall emptied */
     assert(ims_patch_file("build/test_ims_patch", "build/ims_rrm_bad") == -1);
     assert(access("build/ims_rrm_bad", F_OK) != 0);
@@ -356,7 +398,7 @@ static void check_home_toggle(void)
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
     g_ims_patch_pani = 0;
-    g_ims_patch_ua = 0;
+    g_ims_ua[0] = '\0';
     g_wifi_calling = 0;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
@@ -369,7 +411,7 @@ static void check_home_toggle(void)
     g_ims_patch_home_domain = 1;
     g_ims_patch_rtcp_bw = 1;
     g_ims_patch_pani = 1;
-    g_ims_patch_ua = 1;
+    snprintf(g_ims_ua, sizeof(g_ims_ua), "%s", SAMSUNG_UA);
     g_wifi_calling = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     for (size_t i = 0; i < COUNT; i++)
@@ -394,7 +436,7 @@ static void check_wifi_toggle(void)
     g_ims_patch_home_domain = 0;
     g_ims_patch_rtcp_bw = 0;
     g_ims_patch_pani = 0;
-    g_ims_patch_ua = 0;
+    g_ims_ua[0] = '\0';
     g_wifi_calling = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x1fc032, "\x00\xbf", 2) == 0);
@@ -428,24 +470,51 @@ static void check_register_tests(void)
     assert(buf);
     for (size_t i = 0; i < COUNT; i++)
         put(buf, i, 0);
+    memcpy(buf + UA_SLOT, ua_stock, sizeof(ua_stock));
+    buf[UA_SLOT + UA_SLOT_LEN] = 0x42; /* the byte after the slot, "B" of "BlackBerry---" in the real file */
 
-    g_ims_patch_ua = 1;
+    /* The Samsung User-Agent: its text, then zeros through all 56 bytes. */
+    snprintf(g_ims_ua, sizeof(g_ims_ua), "%s", SAMSUNG_UA);
+    assert(strlen(SAMSUNG_UA) == 42);
     assert(ims_patch_buffer(buf, SIZE) == 1);
-    assert(memcmp(buf + 0x359c93, "Rogers Pixel 4 QQ3A.200805.001", 31) == 0);
+    assert(slot_holds(buf, SAMSUNG_UA));
     assert(memcmp(buf + 0xc3804, "\xc5\x6a\x29\x00", 4) == 0);
     assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);
+    assert(ims_patch_buffer(buf, SIZE) == 0);
 
-    g_ims_patch_ua = 0;
+    /* A shorter one leaves nothing of the longer one. */
+    snprintf(g_ims_ua, sizeof(g_ims_ua), "%s", "Rogers Pixel 4 QQ3A.200805.001");
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(slot_holds(buf, "Rogers Pixel 4 QQ3A.200805.001"));
+    assert(memcmp(buf + 0xc3804, "\xc5\x6a\x29\x00", 4) == 0);
+
+    /* 55 characters fill the slot up to its NUL; the next byte is never touched. */
+    snprintf(g_ims_ua, sizeof(g_ims_ua), "%s", UA_55);
+    assert(strlen(UA_55) == IMS_UA_MAX);
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(slot_holds(buf, UA_55));
+    assert(buf[UA_SLOT + UA_SLOT_LEN] == 0x42);
+
+    /* No User-Agent: the stock format and literal again, whatever the slot held. */
+    g_ims_ua[0] = '\0';
     g_ims_patch_pani = 1;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x359cd9, "IM-client/OMA1.0", 16) == 0);
-    assert(memcmp(buf + 0x359c93, "%s %s %d VZW: Us", 16) == 0);
+    assert(memcmp(buf + UA_SLOT, "%s %s %d VZW: User-Agent: modelNumber(%s) OsVersion(%s)", 56) == 0);
     assert(memcmp(buf + 0xc3804, "\x0b\x6b\x29\x00", 4) == 0);
     assert(memcmp(buf + 0xb8d0e, "\x00\x21", 2) == 0);
+    assert(buf[UA_SLOT + UA_SLOT_LEN] == 0x42);
 
     g_ims_patch_pani = 0;
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0xb8d0e, "\x01\x21", 2) == 0);
+    assert(ims_patch_buffer(buf, SIZE) == 0);
+
+    /* Too short for the slot: nothing is written. */
+    snprintf(g_ims_ua, sizeof(g_ims_ua), "%s", SAMSUNG_UA);
+    assert(ims_patch_buffer(buf, UA_SLOT + UA_SLOT_LEN - 1) == -1);
+    assert(memcmp(buf + 0xc3804, "\x0b\x6b\x29\x00", 4) == 0);
+    g_ims_ua[0] = '\0';
 
     free(buf);
 }
@@ -505,7 +574,7 @@ static void check_epdg_adapter(void)
     unsigned char *buf = platform_patch_read(path, EPDG_ADAPTER_SIZE);
     size_t n = sizeof(epdg_adapter_patches) / sizeof(epdg_adapter_patches[0]);
     assert(buf);
-    assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 0) == 1);
+    assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 1u << PATCH_EPDG_PCSCF6) == 1);
     assert(memcmp(buf + 0x33fa, "\x79\x44\x61\x62", 4) == 0); /* add r1, pc kept; list at +0x24 */
     assert(memcmp(buf + 0x9a58, "\xdd\xf8\x28\x80", 4) == 0);
     assert(strcmp((char *)buf + 0xc279, "set sendnocertreqflag 1") == 0);
@@ -535,7 +604,15 @@ static void check_epdg_adapter(void)
     assert(memcmp(buf + 0x87a0, "\xb9\xf1\x00\x0f\x00\xbf\xd3\x4b", 8) == 0);
     /* dpddelay defaults to 240 s when the profile has none: cbz r0; movs r3, #240; str r3, [sp, #60] */
     assert(memcmp(buf + 0x8e28, "\x08\xb1\xf0\x23\x0f\x93", 6) == 0);
-    assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 0) == 0);
+    assert(memcmp(buf + 0x874a, "\x9d\xf8\x47\x90", 4) == 0); /* ipv6flag still read from the profile */
+    assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 1u << PATCH_EPDG_PCSCF6) == 0);
+    /* a network marked "ipv4": r9 = 0, so no "set ipv6flag 1", and the stock branch picks pcscf4 */
+    assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 1u << PATCH_EPDG_IPV4) == 1);
+    assert(memcmp(buf + 0x874a, "\x4f\xf0\x00\x09\xb9\xf1\x00\x0f\x14\xd0", 10) == 0); /* mov.w r9,#0; cmp; beq */
+    assert(memcmp(buf + 0x87a0, "\xb9\xf1\x00\x0f\x02\xd0", 6) == 0);
+    assert(memcmp(buf + 0x8798, "\x04\x99\x00\xbf", 4) == 0); /* still asks on a handover */
+    assert(platform_patch_apply(epdg_adapter_patches, n, buf, EPDG_ADAPTER_SIZE, 1u << PATCH_EPDG_PCSCF6) == 1);
+    assert(memcmp(buf + 0x874a, "\x9d\xf8\x47\x90", 4) == 0 && memcmp(buf + 0x87a4, "\x00\xbf", 2) == 0);
     free(buf);
 }
 
@@ -579,6 +656,25 @@ static void check_iked(void)
     assert(0xa7645 + strlen((char *)buf + 0xa7645) < 0xa7668);
     assert(strcmp((char *)buf + 0xa7688, "ASP [%08X] - gateway [%s] in %s") == 0);
     assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 0) == 0);
+    /* data/iked-verbose: toolkit log mask "all" (movs r3,#0xff, then str.w r3,[r5,#1640]) and a 32-page slog2 buffer
+       (movs r3,#32; str r3,[r4,#16]; blx slog2_register); stock without it, and stock again once it is gone */
+    assert(memcmp(buf + 0x18dc2, "\x00\x23", 2) == 0 && memcmp(buf + 0x1eb54, "\x08\x23", 2) == 0);
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 1u << PATCH_IKED_VERBOSE) == 1);
+    assert(memcmp(buf + 0x18dc2, "\xff\x23\x05\xf5\xce\x60\xc5\xf8\x68\x36", 10) == 0);
+    assert(memcmp(buf + 0x1eb54, "\x20\x23\x23\x61\xef\xf7\x1a\xec", 8) == 0);
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 1u << PATCH_IKED_VERBOSE) == 0);
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 0) == 1);
+    assert(memcmp(buf + 0x18dc2, "\x00\x23", 2) == 0 && memcmp(buf + 0x1eb54, "\x08\x23", 2) == 0);
+    /* data/epdg-networks "imei": bl 0x9c57c at the EAP length call, the code over the EAP-FAST format string, whose
+       first byte becomes NUL, and the notify data left zero here (filled in at run time); stock again without the bit */
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 1u << PATCH_IKED_IMEI) == 1);
+    assert(memcmp(buf + 0x4043c, "\x5c\xf0\x9e\xf8", 4) == 0 && buf[0x9c57b] == 0 && buf[0x9c57c] == 0xf0);
+    assert(memcmp(buf + 0x9c5bc, "\0\0\0\0\0\0\0\0\0\0\0", 11) == 0);
+    assert(memcmp(buf + 0x18dc2, "\x00\x23", 2) == 0); /* the verbose sites stay as they were */
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 1u << PATCH_IKED_IMEI) == 0);
+    assert(platform_patch_apply(iked_patches, n, buf, IKED_SIZE, 0) == 1);
+    assert(memcmp(buf + 0x4043c, "\xfc\xf7\x51\xfb", 4) == 0 && memcmp(buf + 0x9c57b, "* tlv_type (Resu", 16) == 0);
+    assert(memcmp(buf + 0x9c5bc, "C=11,Crypto", 11) == 0);
     free(buf);
 }
 

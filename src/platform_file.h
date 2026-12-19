@@ -14,5 +14,10 @@ int append_file(const char *path, const char *content);
 int mkdir_p(const char *path, mode_t mode);
 /* Removes, in place, every line of text that contains needle. Returns how many it removed. */
 int drop_lines_with(char *text, const char *needle);
+/* Looks key up in a list file of "<key> <text>" lines ('#' and blank lines skipped, a line over the 255-character
+   buffer skipped with its remainder, trailing \r dropped). Copies the text of key's own line into out (wherever it
+   stands), else that of the "*" line. Returns 1 for key's line, 2 for "*", 0 for neither, a missing file or an
+   empty key. Text longer than len - 1 counts as no line. */
+int list_file_find(const char *path, const char *key, char *out, size_t len);
 
 #endif /* PLATFORM_FILE_H */

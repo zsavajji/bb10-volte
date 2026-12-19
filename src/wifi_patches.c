@@ -1,6 +1,9 @@
 #include "wifi_patches.h"
+#include "wifi_epdg_gateway.h"
+#include "sim_identity.h"
 #include "platform_patch.h"
 #include "platform_paths.h"
+#include "platform_file.h"
 #include "platform_log.h"
 
 #include <errno.h>
@@ -8,10 +11,16 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/pathmgr.h>
+#include <sys/stat.h>
 
 /* The stock epdg adapter fills an older capabilities struct than vpn_pps reads, so vpn_pps crashes
    at the first login. These patches write the current layout. */
 #define EPDG_ADAPTER_SIZE 58864
+enum
+{
+    PATCH_EPDG_PCSCF6 = 1, /* every network but those marked "ipv4" in data/epdg-networks */
+    PATCH_EPDG_IPV4        /* only those */
+};
 static const patch_t epdg_adapter_patches[] = {
     {0x33e6, 16, {0x06, 0x21, 0x02, 0x23, 0x84, 0xe8, 0x0a, 0x00, 0x3c, 0x21, 0xa1, 0x60, 0x01, 0x23, 0x15, 0x49},
      {0x06, 0x21, 0x02, 0x23, 0x21, 0x60, 0x63, 0x60, 0xa6, 0x60, 0xe3, 0x60, 0x01, 0x23, 0x15, 0x49}, PATCH_ALWAYS},
@@ -98,7 +107,15 @@ static const patch_t epdg_adapter_patches[] = {
        "Locating P-CSCF"), so always ask (cbnz -> nop), and always for IPv6, since the tunnel's inner address is
        IPv6 while ipv6flag is unset in our profile (beq -> nop). */
     {0x879a, 2, {0xb9, 0xb9}, {0x00, 0xbf}, PATCH_ALWAYS},
-    {0x87a4, 2, {0x02, 0xd0}, {0x00, 0xbf}, PATCH_ALWAYS},
+    {0x87a4, 2, {0x02, 0xd0}, {0x00, 0xbf}, PATCH_EPDG_PCSCF6},
+    /* IPv4 tunnel, a test for networks marked "ipv4" (Beeline RU): the adapter reads the profile's ipv6flag into r9
+       (missing counts as true; ims_rrm writes false only for a profile named "vzwapp") and with true sends
+       "set ipv6flag 1" and "set pcscf6 none", so iked asks the gateway for an IPv6 address only. Beeline's ims APN
+       is IPv4 and its gateway answers our login with INTERNAL_ADDRESS_FAILURE right after the SIM's answer
+       (3.0.0-14-debug). ldrb.w r9,[sp,#71] -> mov.w r9,#0: no ipv6flag line, and with the stock branch at 0x87a4
+       "set pcscf4 none". Never run on a phone: no tunnel here has had an IPv4 inner address, and the default route
+       net_pps adds for ipsecN (vpn_pps patch 0x414ba) may then compete with Wi-Fi's own IPv4 default. */
+    {0x874a, 4, {0x9d, 0xf8, 0x47, 0x90}, {0x4f, 0xf0, 0x00, 0x09}, PATCH_EPDG_IPV4},
     /* Dead peer detection: the adapter writes "set dpddelay <profile dpd>", 0 (iked: NO_DPD) when the profile has
        none, and ims_rrm leaves its 240 s out of the profile for SIM (eap_aka) logins. With no DPD a tunnel the
        ePDG has dropped stays "up" until the next SIP refresh fails. Default 240 s, ims_rrm's own value; operator
@@ -116,10 +133,15 @@ int wifi_patches_link_epdg_adapter(void)
 {
     char path[PATH_BUF];
 
+    int ipv4 = wifi_epdg_gateway_ipv4(g_sim.mcc, g_sim.mnc);
+
     snprintf(path, sizeof(path), "%s/libvpn_adapter_epdg_g.so", g_init_path);
     if (!platform_patch_trusted_copy(EPDG_ADAPTER_SYSTEM, EPDG_ADAPTER_SIZE, epdg_adapter_patches,
-                            sizeof(epdg_adapter_patches) / sizeof(epdg_adapter_patches[0]), path, "EPDG_ADAPTER"))
+                                     sizeof(epdg_adapter_patches) / sizeof(epdg_adapter_patches[0]),
+                                     1u << (ipv4 ? PATCH_EPDG_IPV4 : PATCH_EPDG_PCSCF6), path, "EPDG_ADAPTER"))
         return 0;
+    if (ipv4)
+        log_msg("[BBE] EPDG_IPV4: on for %s%s", g_sim.mcc, g_sim.mnc);
     unlink(EPDG_ADAPTER_DEBUG);
     if (pathmgr_symlink(path, EPDG_ADAPTER_DEBUG) != 0)
     {
@@ -146,7 +168,7 @@ const char *wifi_patches_vpn_pps_binary(void)
 
     snprintf(path, sizeof(path), "%s/vpn_pps", g_init_path);
     if (!platform_patch_trusted_copy(VPN_PPS_SYSTEM, VPN_PPS_SIZE, vpn_pps_patches,
-                            sizeof(vpn_pps_patches) / sizeof(vpn_pps_patches[0]), path, "VPN_PPS_BIN"))
+                            sizeof(vpn_pps_patches) / sizeof(vpn_pps_patches[0]), 0, path, "VPN_PPS_BIN"))
         return VPN_PPS_SYSTEM;
     return path;
 }
@@ -160,6 +182,13 @@ const char *wifi_patches_vpn_pps_binary(void)
    ims_rrm from an LTE bearer. */
 #define IKED_SYSTEM "/usr/sbin/iked"
 #define IKED_SIZE 729520
+enum
+{
+    PATCH_IKED_VERBOSE = 1, /* only while data/iked-verbose exists: stock again at the next start once it is gone */
+    PATCH_IKED_IMEI = 2     /* only for a network marked "imei" in data/epdg-networks, with the IMEI filled in */
+};
+#define IKED_IMEI_DATA 0x9c5bb /* the entry whose to[1..11] hold the notify data, filled in at run time */
+#define IKED_IMEI_LEN 11
 static const patch_t iked_patches[] = {
     /* Login (file 0x15f98): CFG_REQUEST attribute for pcscf6 / pcscf4, movw r2,#0x4006 / #0x4005 -> #21 / #20. */
     {0x1624e, 4, {0x44, 0xf2, 0x06, 0x02}, {0x40, 0xf2, 0x15, 0x02}, PATCH_ALWAYS},
@@ -232,15 +261,122 @@ static const patch_t iked_patches[] = {
      {0x02, 0x68, 0x43, 0x68, 0xd1, 0xf8, 0x00, 0xc0, 0x62, 0x45, 0x04, 0xbf, 0xd1, 0xf8, 0x04, 0xc0}, PATCH_ALWAYS},
     {0xa7678, 12, {0x20, 0x6f, 0x75, 0x74, 0x62, 0x6f, 0x75, 0x6e, 0x64, 0x20, 0x53, 0x50},
      {0x63, 0x45, 0x18, 0xbf, 0x70, 0x47, 0x10, 0x22, 0x66, 0xf7, 0x54, 0xbb}, PATCH_ALWAYS},
+    /* Nonce length: an IKEv2 session takes it from the policy when it is created (file 0x5577c, ldrh.w r3,[r5,#0x68a]
+       stored to session+0x590, which the nonce generator at 0x381dc reads); the policy holds 64. Now movs r3,#32; nop.
+       Beeline RU's gateways (85.249.16.248, 85.249.19.248) drop an IKE_SA_INIT with a 64-byte nonce without any
+       answer and answer the same offer with 32 or 48 bytes (probes from a PC, 2026-12-19: 4 of 4 silent, 6 of 6
+       answered; MegaFon and Telus answer both). 32 bytes is what Android and strongSwan send; RFC 7296 asks for 16
+       or more and half the PRF key size, and the largest PRF offered is SHA-256. (3.0.0-11 and -12 patched 0x6cb20
+       instead, the IKEv1 generator's default: a capture from a phone on 3.0.0-12 still showed 64 bytes.) */
+    {0x5577c, 4, {0xb5, 0xf8, 0x8a, 0x36}, {0x20, 0x23, 0x00, 0xbf}, PATCH_ALWAYS},
+    /* Toolkit log, debug package only (data/iked-verbose). The IKE toolkit inside iked logs its debug and packet lines
+       (decrypted payloads as hex dumps: what an ePDG sends when it refuses a login) only for levels in its own mask,
+       config word 0x668. Only "set logging" writes it and vpn_pps never sends that, so it stays 0. -v cannot help: it
+       sets iked's own level, which these calls never test (so they print at -v3 too). main's default for the mask
+       (movs r3,#0 -> #0xff: all), and the slog2 buffer's num_pages (movs r3,#8 -> #32, 128 KB), as one such login fills
+       the stock 8. The dumps hold the IMSI as ASCII digits: volte-debug.sh scrubs them. */
+    {0x18dc2, 2, {0x00, 0x23}, {0xff, 0x23}, PATCH_IKED_VERBOSE},
+    /* Correction (3.0.0-13): iked reads /etc/iked.conf at start, whose "set logging status" sets the mask to 4
+       ("Set logging level = 00000004" in every log), so main's default never counted and a 3.0.0-12-debug report
+       had no toolkit lines. The keyword table's value for "status" (file 0xb0254, 4) becomes 0xff. */
+    {0xb0254, 4, {0x04, 0x00, 0x00, 0x00}, {0xff, 0x00, 0x00, 0x00}, PATCH_IKED_VERBOSE},
+    {0x1eb54, 2, {0x08, 0x23}, {0x20, 0x23}, PATCH_IKED_VERBOSE},
+    /* IMEI in the login (DEVICE_IDENTITY, TS 24.302 8.2.9.2), for networks marked "imei" in data/epdg-networks.
+       The IKE_AUTH request builder's call that writes the EAP payload's length (file 0x4043c) goes to new code at
+       0x9c57c, written over an EAP-FAST debug format string whose first byte 0x9c57b becomes NUL, so it reads as
+       empty. The new code makes the original call, then, when the EAP payload is the message's last one, appends a
+       Notify payload of type 41101 through iked's own notify encoder (0x44ce8) and links the EAP payload to it. So the
+       notify goes out with every IKE_AUTH request that carries an EAP payload. Its 11 data bytes (00 09 01, then the
+       IMEI as BCD) sit at 0x9c5bc: bytes 1..11 of the 0x9c5bb entry's to[], zero here and filled in by
+       wifi_patches_iked_binary(). Why: Beeline RU's modem profiles and Samsung's per-operator settings both send the
+       IMEI there, and Beeline admits listed devices only; T-Mobile PL is marked as a test of its unexplained refusal.
+       An ePDG that did not ask for it must ignore a status notify it does not expect (RFC 7296 3.10.1). Emulated with
+       the real encoder (re/tools/imei/emu.py), never run on a phone; no gateway has been seen to need it yet. */
+    {0x9c57b, 16, {0x2a, 0x20, 0x74, 0x6c, 0x76, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x20, 0x28, 0x52, 0x65, 0x73, 0x75},
+     {0x00, 0xf0, 0xb5, 0x8f, 0xb0, 0xa0, 0xf7, 0xaf, 0xfa, 0x28, 0x78, 0xb8, 0xb9, 0x02, 0xaf, 0x34}, PATCH_IKED_IMEI},
+    {0x9c58b, 16, {0x6c, 0x74, 0x3d, 0x33, 0x2c, 0x4e, 0x41, 0x4b, 0x3d, 0x34, 0x2c, 0x45, 0x72, 0x72, 0x6f, 0x72},
+     {0x21, 0x04, 0x39, 0x78, 0x50, 0xfc, 0xd1, 0x4a, 0xf2, 0x8d, 0x01, 0xf9, 0x80, 0x0b, 0x21, 0xb9}, PATCH_IKED_IMEI},
+    {0x9c59b, 16, {0x3d, 0x35, 0x2c, 0x56, 0x65, 0x6e, 0x64, 0x6f, 0x72, 0x3d, 0x37, 0x2c, 0x45, 0x41, 0x50, 0x3d},
+     {0x62, 0x07, 0xa1, 0x39, 0x63, 0x29, 0x21, 0x29, 0x70, 0x00, 0x96, 0x20, 0x46, 0x39, 0x46, 0x42}, PATCH_IKED_IMEI},
+    {0x9c5ab, 16, {0x39, 0x2c, 0x49, 0x6e, 0x74, 0x52, 0x65, 0x73, 0x75, 0x6c, 0x74, 0x3d, 0x31, 0x30, 0x2c, 0x50},
+     {0x46, 0x4b, 0x46, 0xa8, 0xf7, 0x9b, 0xfb, 0x08, 0xb1, 0x00, 0x21, 0x29, 0x70, 0x0f, 0xb0, 0xf0}, PATCH_IKED_IMEI},
+    {0x9c5bb, 12, {0x41, 0x43, 0x3d, 0x31, 0x31, 0x2c, 0x43, 0x72, 0x79, 0x70, 0x74, 0x6f},
+     {0xbd, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, PATCH_IKED_IMEI},
+    {0x4043c, 4, {0xfc, 0xf7, 0x51, 0xfb}, {0x5c, 0xf0, 0x9e, 0xf8}, PATCH_IKED_IMEI},
 };
+
+#define IKED_COUNT (sizeof(iked_patches) / sizeof(iked_patches[0]))
+#define DEVICE_PROPERTIES "/pps/services/private/deviceproperties"
+
+/* The DEVICE_IDENTITY notify data from the phone's IMEI (the "IMEI::" line of deviceproperties, exactly 15 digits):
+   length 9, identity type 1 (IMEI), then the digits as BCD, low nibble first, the last byte's high nibble 0xf.
+   Returns 0 when there is no such line. */
+static int imei_notify_data(unsigned char data[IKED_IMEI_LEN])
+{
+    char text[512];
+    const char *p;
+    int i;
+
+    if (read_file(DEVICE_PROPERTIES, text, sizeof(text)) <= 0)
+        return 0;
+    p = strncmp(text, "IMEI::", 6) == 0 ? text : strstr(text, "\nIMEI::");
+    if (!p)
+        return 0;
+    p += *p == '\n' ? 7 : 6;
+    for (i = 0; i < 15 && p[i] >= '0' && p[i] <= '9'; i++)
+        ;
+    if (i < 15 || (p[15] != '\0' && p[15] != '\n'))
+        return 0;
+    data[0] = 0x00;
+    data[1] = 0x09;
+    data[2] = 0x01;
+    for (i = 0; i < 8; i++)
+        data[3 + i] = (unsigned char)((p[2 * i] - '0') | (i < 7 ? (p[2 * i + 1] - '0') << 4 : 0xf0));
+    return 1;
+}
 
 const char *wifi_patches_iked_binary(void)
 {
     static char path[PATH_BUF];
+    char verbose[PATH_BUF];
+    patch_t table[IKED_COUNT];
+    unsigned char data[IKED_IMEI_LEN];
+    unsigned wanted;
+    mode_t mask = 0;
+    int have = 0, imei = 0, ok;
 
+    snprintf(verbose, sizeof(verbose), "%s/iked-verbose", g_data_path);
     snprintf(path, sizeof(path), "%s/iked", g_init_path);
-    if (!platform_patch_trusted_copy(IKED_SYSTEM, IKED_SIZE, iked_patches, sizeof(iked_patches) / sizeof(iked_patches[0]),
-                                     path, "IKED_BIN"))
+    wanted = access(verbose, F_OK) == 0 ? 1u << PATCH_IKED_VERBOSE : 0;
+    memcpy(table, iked_patches, sizeof(table));
+    if (wifi_epdg_gateway_imei(g_sim.mcc, g_sim.mnc) && !(have = imei_notify_data(data)))
+        log_msg("[BBE] IKED_IMEI: no IMEI found");
+    for (size_t i = 0; have && i < IKED_COUNT; i++)
+    {
+        if (table[i].off == IKED_IMEI_DATA)
+        {
+            memcpy(table[i].to + 1, data, IKED_IMEI_LEN);
+            wanted |= 1u << PATCH_IKED_IMEI;
+            imei = 1;
+        }
+    }
+
+    /* The copy then holds the IMEI: only root and group 0 (iked runs as 49:0) may read it. */
+    if (imei)
+        mask = umask(027);
+    ok = platform_patch_trusted_copy(IKED_SYSTEM, IKED_SIZE, table, IKED_COUNT, wanted, path, "IKED_BIN");
+    if (imei)
+    {
+        umask(mask);
+        if (ok && (chown(path, 0, 0) != 0 || chmod(path, 0750) != 0))
+            log_msg("[BBE] IKED_IMEI: could not restrict the copy (errno %d)", errno);
+        /* Trusted again: whether a change of owner or mode leaves the first trust in place is not known. */
+        if (ok)
+            platform_patch_trust(path);
+    }
+    if (!ok)
         return IKED_SYSTEM;
+    if (imei)
+        log_msg("[BBE] IKED_IMEI: on for %s%s", g_sim.mcc, g_sim.mnc);
     return path;
 }

@@ -885,6 +885,53 @@ static void t_wait_lte_answers_app(void)
                   "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
 }
 
+#define UICC_OTHER "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state:json:{\"state\":\"READY\"}\n"
+
+static void sim_swapped_then_lte(int n)
+{
+    /* Sleeps: 1 the settle, 2 the first LTE wait (the SIM is swapped), 3 the second (LTE comes). */
+    if (n == 2)
+        g_uicc = UICC_OTHER;
+    if (n == 3)
+        g_radio = RADIO_LTE;
+}
+
+static void t_wait_lte_sim_swapped(void)
+{
+    /* Another carrier's SIM put in while waiting for LTE: the old profile may keep LTE away for good, so the
+       daemon starts over in the same pass. */
+    world();
+    g_radio = RADIO_3G;
+    g_on_sleep = sim_swapped_then_lte;
+    daemon_ready_wait();
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0", "carrier_publish_fix_before_lte",
+                  "verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
+                  "app_requests_init", "app_requests_poll_busy", ES3, "app_requests_poll_busy",
+                  "log [BBE] SIM_CHANGED: mcc=310 mnc=260 (was 234 30)", "daemon_monitor_exit_if_stopped",
+                  "daemon_monitor_run_until_stopped 1", "sleep 3", "verbose LTE network detected. Proceeding...",
+                  "log [BBE] LTE_CONNECTED");
+}
+
+static void sim_swapped_in_check(int n)
+{
+    if (n == 1)
+        g_uicc = UICC_OTHER;
+    if (n == 2)
+        g_radio = RADIO_LTE;
+}
+
+static void t_ready_check_sim_swapped(void)
+{
+    /* The "check" action answers nobody and starts nothing over: it does not look at the SIM while it waits. */
+    world();
+    g_radio = RADIO_3G;
+    g_on_sleep = sim_swapped_in_check;
+    CHECK_INT("exit", run_ready_check(), 0);
+    EXPECT_EVENTS("verbose LTE network not available. Waiting for LTE connection...", "log [BBE] WAITING_FOR_LTE",
+                  "daemon_monitor_exit_if_stopped", "sleep 3", "daemon_monitor_exit_if_stopped", "sleep 3",
+                  "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
+}
+
 static void t_wait_data_knob(void)
 {
     /* With the knob on, data off is not a failure, and the settings app is not woken for it. */
@@ -963,6 +1010,8 @@ int main(void)
     RUN(t_wait_busy_ends_at_limit);
     RUN(t_wait_whole_order);
     RUN(t_wait_lte_answers_app);
+    RUN(t_wait_lte_sim_swapped);
+    RUN(t_ready_check_sim_swapped);
     RUN(t_wait_data_knob);
     RUN(t_wait_carrier_filled);
 

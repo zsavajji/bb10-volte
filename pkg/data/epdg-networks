@@ -1,0 +1,171 @@
+# Wi-Fi calling gateway settings by network. Line: <MCC+MNC of the SIM> <gateway name or IPv4, or -> [pfs] [imei] [ipv4]
+# The name is used only when the SIM's own name (epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org) gives no address.
+# pfs: the IPsec rekey carries a key exchange, for a gateway that refuses a rekey without one.
+# ipv4: the login asks for an IPv4 address inside the tunnel instead of IPv6 (a test).
+# imei: the login carries the phone's IMEI (DEVICE_IDENTITY), for a gateway that admits listed devices only.
+20205 - pfs
+20209 epdg.epc.mnc010.mcc202.pub.3gppnetwork.org
+20410 epdg.epc.mnc008.mcc204.pub.3gppnetwork.org
+20605 epdg.telco.telenet-ops.be
+20610 - pfs
+20620 epdg.telco.telenet-ops.be
+20801 - pfs
+20802 epdg.epc.mnc001.mcc208.pub.3gppnetwork.org pfs
+20809 epdg.epc.mnc010.mcc208.pub.3gppnetwork.org
+20811 epdg.epc.mnc010.mcc208.pub.3gppnetwork.org
+20816 epdg.epc.mnc015.mcc208.pub.3gppnetwork.org
+20821 epdg.epc.mnc020.mcc208.pub.3gppnetwork.org
+20844 epdg.epc.mnc010.mcc208.pub.3gppnetwork.org
+21920 epdg.epc.mnc001.mcc219.pub.3gppnetwork.org
+22206 epdg.epc.mnc010.mcc222.pub.3gppnetwork.org
+22207 epdg.epc.mnc001.mcc222.pub.3gppnetwork.org
+22208 epdg.fastweb.it
+22288 - pfs
+22299 - pfs
+22853 epdg-ch.upcmobile.com
+23007 epdg.epc.mnc007.mcc240.pub.3gppnetwork.org
+23101 - pfs
+23106 - pfs
+23202 epdg.epc.mnc001.mcc232.pub.3gppnetwork.org
+23209 epdg.epc.mnc001.mcc232.pub.3gppnetwork.org
+23219 epdg.epc.mnc010.mcc232.pub.3gppnetwork.org
+23223 epdg.epc.mnc003.mcc232.pub.3gppnetwork.org
+23228 epdg.epc.mnc017.mcc232.pub.3gppnetwork.org
+23402 epdg.epc.mnc010.mcc234.pub.3gppnetwork.org
+23407 epdg.epc.mnc015.mcc234.pub.3gppnetwork.org
+23408 epdg.epc.mnc030.mcc234.pub.3gppnetwork.org
+23830 epdg.epc.mnc020.mcc238.pub.3gppnetwork.org
+23877 epdg.epc.mnc002.mcc238.pub.3gppnetwork.org
+24403 epdg.epc.mnc012.mcc244.pub.3gppnetwork.org
+24404 epdg.epc.mnc012.mcc244.pub.3gppnetwork.org
+25099 - imei ipv4
+25502 epdg.epc.mnc003.mcc255.pub.3gppnetwork.org
+26001 - pfs
+26002 - imei
+26006 - pfs
+26098 - pfs
+26206 epdg.epc.mnc001.mcc262.pub.3gppnetwork.org
+26208 epdg.epc.mnc003.mcc262.pub.3gppnetwork.org
+26211 epdg.epc.mnc003.mcc262.pub.3gppnetwork.org
+26277 epdg.epc.mnc003.mcc262.pub.3gppnetwork.org
+26899 epdg.epc.mnc003.mcc268.pub.3gppnetwork.org
+27202 epdg.three.ie
+27205 epdg.three.ie
+29501 epdg.epc.mnc001.mcc228.pub.3gppnetwork.org
+302220 - pfs
+302270 - pfs
+302512 epdg.epc.mnc500.mcc302.pub.3gppnetwork.org
+302520 epdg.epc.mnc500.mcc302.pub.3gppnetwork.org
+30272 epdg.epc.mnc370.mcc302.pub.3gppnetwork.org
+302990 epdg.epc.mnc270.mcc302.pub.3gppnetwork.org pfs
+310004 wo.vzwwo.com
+310090 epdg.epc.att.net
+310170 epdg.epc.att.net
+310380 epdg.epc.att.net
+310560 epdg.epc.att.net
+310590 wo.vzwwo.com
+310599 wo.vzwwo.com
+310890 wo.vzwwo.com
+310950 epdg.epc.att.net
+310999 epdg.epc.att.net
+311270 wo.vzwwo.com
+311278 wo.vzwwo.com
+311279 wo.vzwwo.com
+311280 wo.vzwwo.com
+311480 wo.vzwwo.com
+312670 epdg.epc.att.net
+312770 wo.vzwwo.com
+313130 epdg.epc.att.net
+313140 epdg.epc.att.net
+314200 wo.vzwwo.com
+314240 wo.vzwwo.com
+33405 epdg.epc.mnc050.mcc334.pub.3gppnetwork.org
+334070 epdg.epc.mnc050.mcc334.pub.3gppnetwork.org
+34001 - pfs
+374120 epdg.epc.mnc012.mcc374.pub.3gppnetwork.org
+374129 epdg.epc.mnc012.mcc374.pub.3gppnetwork.org
+40479 epdg.epc.mnc034.mcc404.pub.3gppnetwork.org
+405840 - pfs
+405854 - pfs
+405855 - pfs
+405856 - pfs
+405857 - pfs
+405858 - pfs
+405859 - pfs
+405860 - pfs
+405861 - pfs
+405862 - pfs
+405863 - pfs
+405864 - pfs
+405865 - pfs
+405866 - pfs
+405867 - pfs
+405868 - pfs
+405869 - pfs
+405870 - pfs
+405871 - pfs
+405872 - pfs
+405873 - pfs
+405874 - pfs
+42003 - pfs
+42006 epdg.mobily.com.sa pfs
+42402 epdg.epc.mnc002.mcc424.etisalat.ae
+42510 epdg.epc.mnc001.mcc425.pub.3gppnetwork.org
+42524 epdg.epc.mnc001.mcc425.pub.3gppnetwork.org
+42604 epdg.epc.mnc004.mcc426.pub.stc.com.bh
+44007 epdg.epc.mnc051.mcc440.pub.3gppnetwork.org pfs
+44008 epdg.epc.mnc051.mcc440.pub.3gppnetwork.org pfs
+44050 - pfs
+44051 - pfs
+44054 epdg.epc.mnc051.mcc440.pub.3gppnetwork.org pfs
+45206 vowifi.mobifone.vn
+45402 epdg.epc.mnc000.mcc454.pub.3gppnetwork.org
+45404 wlan.three.com.hk
+45413 epdg.epc.mnc012.mcc454.pub.3gppnetwork.org
+45414 wlan.three.com.hk
+45415 epdg.epc.mnc006.mcc454.pub.3gppnetwork.org
+45417 epdg.epc.mnc006.mcc454.pub.3gppnetwork.org
+45418 epdg.epc.mnc000.mcc454.pub.3gppnetwork.org
+45420 epdg.epc.mnc000.mcc454.pub.3gppnetwork.org
+45430 epdg.epc.mnc012.mcc454.pub.3gppnetwork.org
+454383 epdg.epc.mnc012.mcc454.pub.3gppnetwork.org
+46602 epdg.epc.mnc001.mcc466.pub.3gppnetwork.org
+46603 epdg.epc.mnc001.mcc466.pub.3gppnetwork.org
+46611 epdg.epc.mnc092.mcc466.pub.3gppnetwork.org
+46688 epdg.epc.mnc001.mcc466.pub.3gppnetwork.org
+46693 epdg.epc.mnc097.mcc466.pub.3gppnetwork.org pfs
+46697 - pfs
+46699 epdg.epc.mnc097.mcc466.pub.3gppnetwork.org pfs
+50208 epdg.epc.mnc018.mcc502.pub.3gppnetwork.org
+50501 - pfs
+50502 - pfs
+50503 - pfs
+50506 - pfs
+50511 epdg.epc.mnc001.mcc505.pub.3gppnetwork.org pfs
+50571 - pfs
+50572 - pfs
+52001 epdg.epc.mnc003.mcc520.pub.3gppnetwork.org
+52054 epdg.epc.mnc003.mcc520.pub.3gppnetwork.org
+52074 epdg.epc.mnc003.mcc520.pub.3gppnetwork.org
+52502 epdg.epc.mnc001.mcc525.pub.3gppnetwork.org
+52503 epdg.mobileone.net.sg
+52596 epdg.epc.mnc001.mcc525.pub.3gppnetwork.org
+53099 epdg.epc.mnc099.mcc530.pub.3gppnetwork.spark.co.nz
+60400 - pfs
+60401 ePDG.iam.ma
+64700 - pfs
+65508 epdg.epc.mnc007.mcc655.pub.3gppnetwork.org
+70401 epdg.ims.mnc001.mcc704.pub.3gppnetwork.org
+70601 epdg.ims.mnc001.mcc706.pub.3gppnetwork.org
+708001 epdg.ims.mnc001.mcc708.pub.3gppnetwork.org
+71203 epdg.ims.mnc003.mcc712.pub.3gppnetwork.org
+71403 epdg.ims.mnc003.mcc714.pub.3gppnetwork.org
+71610 epdg.ims.mnc010.mcc716.pub.3gppnetwork.org
+72201 186.143.132.125
+722070 epdg.epc.mnc007.mcc722.pub.3gppnetwork.org
+72231 epdg.epc.mnc310.mcc722.pub.3gppnetwork.org
+72400 epdg.ims.mnc005.mcc724.pub.3gppnetwork.org
+72489 epdg.epc.mnc006.mcc724.pub.3gppnetwork.org
+73003 epdg.ims.mnc003.mcc730.pub.3gppnetwork.org
+73010 epdg.epc.mnc001.mcc730.pub.3gppnetwork.org
+73023 epdg.ims.mnc003.mcc730.pub.3gppnetwork.org

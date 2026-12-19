@@ -37,6 +37,7 @@ static int fake_access(const char *path, int mode);
 static int fake_unlink(const char *path);
 static unsigned int fake_sleep(unsigned int seconds);
 static time_t fake_time(time_t *t);
+static FILE *fake_fopen(const char *path, const char *mode);
 #define glob(p, f, e, g) fake_glob(p, f, e, g)
 #define globfree(g) fake_globfree(g)
 #define lstat(p, st) fake_lstat(p, st)
@@ -44,6 +45,7 @@ static time_t fake_time(time_t *t);
 #define unlink(p) fake_unlink(p)
 #define sleep(s) fake_sleep(s)
 #define time(t) fake_time(t)
+#define fopen(p, m) fake_fopen(p, m) /* read only; (fopen)(...) still opens a real file */
 
 #include "../src/dial_state.c"
 #include "../src/app_status.c"
@@ -52,6 +54,16 @@ static time_t fake_time(time_t *t);
 #include "../src/app_requests.c"
 #include "../src/wifi_calling.c"
 #include "../src/switches.c"
+/* The real list_file_find(), reading through fake_fopen(): platform_file.c with the functions faked below renamed away. */
+#define read_file real_read_file
+#define write_file real_write_file
+#define write_file_replace real_write_file_replace
+#define mkdir_p real_mkdir_p
+#include "../src/platform_file.c"
+#undef read_file
+#undef write_file
+#undef write_file_replace
+#undef mkdir_p
 
 /* The ePDG gateway module resolves DNS: replaced by a count the scenario sets. */
 int g_fake_epdg_gw;
@@ -100,7 +112,7 @@ int g_force_ims_voice;
 int g_ims_patch_home_domain;
 int g_ims_patch_rtcp_bw;
 int g_ims_patch_pani;
-int g_ims_patch_ua;
+char g_ims_ua[IMS_UA_MAX + 1];
 
 /* ---- the trace ---- */
 
@@ -316,6 +328,20 @@ static int fake_access(const char *path, int mode)
 {
     (void)mode;
     return fs_find(path) ? 0 : -1;
+}
+
+/* A file of the in-memory file system as a real stream, for reading. */
+static FILE *fake_fopen(const char *path, const char *mode)
+{
+    const char *d = fs_get(path);
+    FILE *f;
+
+    (void)mode;
+    if (!d || !(f = tmpfile()))
+        return NULL;
+    fputs(d, f);
+    rewind(f);
+    return f;
 }
 
 static int g_unlink_fail;

@@ -233,12 +233,7 @@ static int spawn_iked(void)
     posix_spawnattr_init(&attr);
     spawnattr_unblock_stop_signals(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSID);
-    /* data/iked-verbose (debug package only): -v5, the highest level iked tests (it checks > 2, > 3 and > 4), for the
-       ePDG's answers in IKE_AUTH. The IMSI and keys in its packet dumps are scrubbed by volte-debug.sh. */
-    char verbose_path[600];
-    snprintf(verbose_path, sizeof(verbose_path), "%s/iked-verbose", g_data_path);
-    char *level = access(verbose_path, F_OK) == 0 ? "-v5" : "-v3";
-    char *args[] = {"on", "-d", "-u", VPN_ID, "-A", "nonroot,allow", (char *)wifi_patches_iked_binary(), "-F", level, NULL};
+    char *args[] = {"on", "-d", "-u", VPN_ID, "-A", "nonroot,allow", (char *)wifi_patches_iked_binary(), "-F", "-v3", NULL};
     pid_t pid;
     int status = spawn_as_vpn("iked", args, &attr, &pid);
     posix_spawnattr_destroy(&attr);

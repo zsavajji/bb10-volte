@@ -18,9 +18,51 @@ SLOG_BUFFERS=bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr,
 # The phone's sed has -r but not -E. Avoid single quotes inside these patterns.
 # SIP login headers keep the challenge and the answer, which are good for one login: they show why a network refuses
 # one. The user name (the IMSI) and the keys go. Dashes keep the answers clear of the long hex and number rules.
-# iked packet dumps (-v5, debug package): runs of 6+ ASCII-digit bytes (the IMSI) and of 16+ bytes (keys) go.
+# Hex dumps: runs of 6+ ASCII-digit bytes (the IMSI) and of 16+ bytes (keys) go. Rows of the IKE toolkit's dumps in
+# iked's log (debug package: "* 0010 30 32 ...", up to 16 bytes, then the same as text) are done first, before those
+# rules can: the text goes, and each ASCII-digit byte after the offset becomes 3x, one per pass of the :a loop. No digit
+# of the IMSI is left wherever a row break splits it, and every byte keeps its place.
+# Keys first: the rows under a label that names a key or a SIM answer (the IKE keys, CK/IK, RES, RAND, AUTN, MAC) become
+# <secret>, whatever they hold. The label line itself is printed as it is (n), and the loop goes on to the next label.
+# (A 3.0.0-14-debug report showed them: the rules below only hide digits.)
+# The IMEI, which iked sends in a DEVICE_IDENTITY notify for networks marked "imei" in data/epdg-networks (type 41101 =
+# a0 8d, then the data 00 09 01 and the 15 digits as 8 BCD bytes): in a dump row whose text is gone, what follows
+# a0 8d, or 00 09 01 at the start of a value's first row, becomes <device id> (anywhere in a row it also hid a gateway's
+# own notify once). In any other dump row, two neighbouring bytes of the phone's own IMEI (read from
+# deviceproperties, BCD built here) become xx xx, and so does a byte next to one already masked, until nothing changes.
+# Both run before the digit and hex rules can change those bytes. VOLTE_DEVICE_PROPERTIES replaces the PPS path (tests).
 scrub() {
+    imei_sed=:v
+    imei_prev=
+    for imei_byte in $(sed -n -r 's/^IMEI::([0-9]{15})$/\1/p' \
+        "${VOLTE_DEVICE_PROPERTIES:-/pps/services/private/deviceproperties}" 2>/dev/null |
+        sed -r 's/([0-9])([0-9])/\2\1 /g; s/([0-9])$/f\1/'); do
+        [ -z "$imei_prev" ] || imei_sed="$imei_sed
+/\\* [0-9a-fA-F]{4} /s/\\b($imei_prev)( {1,2})($imei_byte|xx)\\b/xx\\2xx/Ig
+/\\* [0-9a-fA-F]{4} /s/\\b($imei_prev|xx)( {1,2})($imei_byte)\\b/xx\\2xx/Ig"
+        imei_prev=$imei_byte
+    done
+    [ -z "$imei_prev" ] || imei_sed="$imei_sed
+tv"
+    key_sed=':top
+        /\* (dh_secret|skeyseed|sk_[a-z]|(init|resp)_sk_[a-z]|ik|ck|key|Shared Secret|prf[0-9]|auth_data|res|rand|autn|mac)=/{
+        :k
+        n
+        /\* [0-9a-fA-F]{4} /{
+        s/(\* [0-9a-fA-F]{4}) .*/\1 <secret>/
+        bk
+        }
+        btop
+        }'
+    # Never seen on a phone's sed: if it refuses this block, the report keeps its other rules.
+    echo x | sed -r -e "$key_sed" > /dev/null 2>&1 || key_sed=:nokeys
     sed -r \
+        -e "$key_sed" \
+        -e 's/(\* [0-9a-fA-F]{4}( [0-9a-fA-F]{2}){1,8}( ?( [0-9a-fA-F]{2}){1,8})?) .*/\1/' \
+        -e 's/(\* [0-9a-fA-F]{4}(  ?[0-9a-fA-F]{2})*  ?a0  ?8d) .*/\1 <device id>/I' \
+        -e 's/(\* 0000  ?00  ?09  ?01) .*/\1 <device id>/' \
+        -e "$imei_sed" \
+        -e :a -e 's/(\* [0-9a-fA-F]{4}(  ?[0-9a-fA-Fx]{2})*  ?3)[0-9]\b/\1x/' -e ta \
         -e '/(Authorization|WWW-Authenticate)[ ]*:[ ]*Digest /I!s/(Authorization|WWW-Authenticate|Proxy-Authenticate|Authentication-Info)[ ]*:.*/\1: <hidden>/Ig' \
         -e '/(Authorization|WWW-Authenticate)[ ]*:/I!s/\b(nonce|cnonce|response|opaque|auts)[ ]*=[ ]*("[^"]*"|[^ ,;]*)/\1=<hidden>/Ig' \
         -e 's/\b(response|cnonce)="([0-9a-f]{8})([0-9a-f]{8})([0-9a-f]{8})([0-9a-f]{8})"/\1="\2-\3-\4-\5"/Ig' \
@@ -64,6 +106,8 @@ net_state() {
     {
         echo "--- ifconfig"
         ifconfig -a
+        echo "--- IPv4 routes"
+        netstat -rn -f inet
         echo "--- IPv6 routes"
         netstat -rn -f inet6
         echo "--- P-CSCF from the ePDG"
@@ -225,6 +269,11 @@ if [ -n "$daemon" ]; then
     # Only the -debug package has it: the LTE bearer messages of the calls.
     capture=$addon/data/modem-capture.sh
     [ -f "$capture" ] && cat "$capture" | sh -s report "$daemon" 2>&1 | scrub > "$OUT/modem.txt"
+    # Also -debug only: the IKE packets on Wi-Fi since the last report or boot, the cleartext ones in hex
+    # (tools/ike_capture.py decodes them). It ends and restarts only its own tcpdump, before the 20 s capture below.
+    capture=$addon/data/ike-capture.sh
+    [ -f "$capture" ] && cat "$capture" | sh -s report "$addon/data" 2>&1 | scrub > "$OUT/ike.txt"
+    [ -f "$capture" ] && cat "$capture" | sh -s esp-report 2>&1 | scrub > "$OUT/esp.txt"
     # Every profile the daemon may edit (the ePDG block goes into hand-written ones too) and the ePDG gateways from DNS.
     for xml in "$addon"/data/carrier-*-volte.xml "$addon"/data/epdg-gw-*; do
         [ -f "$xml" ] && save "$xml" "${xml##*/}"

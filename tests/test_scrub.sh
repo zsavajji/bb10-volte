@@ -27,6 +27,9 @@ fi
 R=$(mktemp -d)
 IN=$R/in
 OUT=$R/out
+# The phone's IMEI for scrub(), invented: its BCD bytes are 21 43 65 87 09 21 43 f5.
+printf '@deviceproperties\ndevicename::Fake\nIMEI::123456789012345\nhwid::0x1\n' > "$R/props"
+VOLTE_DEVICE_PROPERTIES=$R/props
 
 # All values are invented. Each "#" line names the scrub() expression the lines below exercise.
 grep -v '^#' > "$IN" <<'EOF'
@@ -104,7 +107,38 @@ bb10_volte: forwarding to +3900035
 iked: IDi 30 32 32 32 30 31 30 30 30 30 30 30 30 30 34 37 40
 iked: SK_d dd:ad:be:ef:ca:fe:ba:be:fe:ed:fa:ce:00:c0:ff:48
 iked: EAP de ad be ef ca fe ba be fe ed fa ce 00 c0 ff 49 aa
+# tcpdump -x hex (ike-capture.sh): a run of 6+ ASCII-digit bytes goes there too
+	0x0040:  3032 3232 3031 3030 3030 3030 3030 3530
+# IKE toolkit dump rows in iked's log (debug package): the text column goes, each ASCII-digit byte becomes 3x, the offset
+# and what comes before "*" stay (Dec 31). A full row, one whose text looks like hex bytes, and a short last row.
+Dec 18 20:13:12.702                  iked.22007946          iked_logger      0  [Debug] * 0010 30 32 36 30 30 32 31 32  33 34 35 36 37 38 39 40 02600212 3456789@
+Dec 31 20:13:12.703                  iked.22007946          iked_logger      0  [Debug] * 0030 61 62 20 63 64 20 65 66  20 61 30 20 62 31 20 63 ab cd ef  a0 b1 c
+Dec 18 20:13:12.704                  iked.22007946          iked_logger      0  [Debug] * 0039 61 62 20 63 64 20 31 32  33                      ab cd 12 3
+# The IMEI (DEVICE_IDENTITY notify on "imei" networks): in a dump row, what follows a0 8d (the notify type) or
+# 00 09 01 (its data) goes; elsewhere neighbouring BCD bytes of the phone's IMEI become xx (a row with neither marker)
+Dec 18 20:13:12.705                  iked.22007946          iked_logger      0  [Debug] * 0020 00 0d a0 8d 00 09 01 21  43 65 87 09 21 43 f5 00 ......!Ce...!C..
+Dec 18 20:13:12.706                  iked.22007946          iked_logger      0  [Debug] * 0000 00 09 01 21 43 65 87 09  21 43 f5                ...!Ce....!C.
+Dec 18 20:13:12.707                  iked.22007946          iked_logger      0  [Debug] * 0040 5a 5b 5c 5d 5e 5f 87 09  21 43 5a 5b          Z[.]^_..!CZ[
+# Key material under its label goes whole; a row that merely holds 00 09 01 in the middle, and a value that is no key, stay
+Dec 18 20:13:12.708                  iked.22007946          iked_logger      0  [Packet] * 0020 29 00 00 08 01 00 00 24  00 00 00 09 01 02 0a 0b ).....$ ........
+Dec 18 20:13:12.709                  iked.22007946          iked_logger      0  [Debug] * ik=
+Dec 18 20:13:12.710                  iked.22007946          iked_logger      0  [Debug] * 0000 A3 86 3A 58 D0 63 7B B5  EF 67 E3 F4 E6 40 62 2E ..:X.c{. .g...@b.
+Dec 18 20:13:12.711                  iked.22007946          iked_logger      0  [Debug] * skeyseed=
+Dec 18 20:13:12.712                  iked.22007946          iked_logger      0  [Debug] * 0000 56 48 9D 55 64 DA CD 44  48 7C 82 F8 91 2C A5 80 VH.Ud..D H|...,..
+Dec 18 20:13:12.713                  iked.22007946          iked_logger      0  [Debug] * 0010 F7 6B D0 4D BE CE 05 4A  76 16 B4 D1 58 EB 83 06 .k.M...J v...X...
+Dec 18 20:13:12.714                  iked.22007946          iked_logger      0  [Debug] * eap_data=
+Dec 18 20:13:12.715                  iked.22007946          iked_logger      0  [Debug] * 0000 01 44 00 48 17 01 00 00  01 05 00 00 B3 17 4A 6E .D.H.... ......Jn
+# Not dump rows: left to the rules above
+iked: EAP-AKA AT_IDENTITY 30 32 32 32 30 31 30 30 30 30 30 30 30 30 35 32 40 6e
+iked: Notify data 30 32 00 0c
 # Must survive
+2026-12-18 23:42:29.281000 IP 192.168.1.117.500 > 198.51.100.7.500: isakmp:
+	0x0000:  4500 0320 1c46 4000 4011 0000 c0a8 0175
+	0x0010:  c633 6407 01f4 01f4 030c 0000 0102 0304
+	0x0020:  0506 0708 0000 0000 0000 0000 2120 2208
+2026-12-18 23:42:30.112000 IP 192.168.1.117.4500 > 198.51.100.7.4500: UDP, length 772
+2026-12-19 23:15:10.123456 IP 192.0.2.90 > 203.0.113.98: ESP(spi=0x0d260c4d,seq=0xe), length 132
+2026-12-18 23:42:31.500000 IP 203.0.113.1 > 192.168.1.117: ICMP 198.51.100.7 udp port 500 unreachable, length 36
 [BBE] IMS_ROUTE: 10.0.0.1 via 10.0.0.2
 [BBE] IMS_ROUTE6: 2001:db8:10::1 via fe80::1 dev ipsec0
 Dec 11 20:48:01.123  ims_rrm.258105  main  0  SIP/2.0 503 Service Unavailable
@@ -120,7 +154,7 @@ iked: EAP Failure 04 07 00 04
 iked: AKA Notification 01 07 00 0c 17 0c 00 00 0c 01 40 00
 EOF
 
-scrub < "$IN" > "$OUT"
+VOLTE_DEVICE_PROPERTIES=$VOLTE_DEVICE_PROPERTIES scrub < "$IN" > "$OUT"
 
 # Lines in file $2 holding $1, with what scrub made of them (scrub keeps line numbers).
 show() {
@@ -224,6 +258,16 @@ gone +3900035
 gone '30 32 32 32 30 31'
 gone 'fa:ce:00:c0:ff:48'
 gone 'fa ce 00 c0 ff 49'
+gone '3032 3232 3031'
+gone 02600212
+gone 'ab cd ef'
+gone 'ab cd 12'
+gone '21 43'
+gone '21  43'
+gone '43 65'
+gone '65 87'
+gone '87 09'
+gone '43 f5'
 
 echo "--- debugging content is kept"
 kept 'nonce="KEPTnonceZZ01+/w=="'
@@ -255,6 +299,39 @@ kept '0x1fc032'
 kept '0x60021'
 kept '04 07 00 04'
 kept '01 07 00 0c 17 0c 00 00 0c 01 40 00'
+kept '2026-12-18 23:42:29.281000 IP 192.168.1.117.500 > 198.51.100.7.500: isakmp:'
+kept '	0x0000:  4500 0320 1c46 4000 4011 0000 c0a8 0175'
+kept '	0x0010:  c633 6407 01f4 01f4 030c 0000 0102 0304'
+kept '	0x0020:  0506 0708 0000 0000 0000 0000 2120 2208'
+kept '192.168.1.117.4500 > 198.51.100.7.4500: UDP, length 772'
+kept 'IP 203.0.113.1 > 192.168.1.117: ICMP 198.51.100.7 udp port 500 unreachable, length 36'
+kept 'Dec 18 20:13:12.702                  iked.22007946          iked_logger      0  [Debug] * 0010 3x 3x 3x 3x 3x 3x 3x 3x  3x 3x 3x 3x 3x 3x 3x 40'
+kept 'Dec 31 20:13:12.703                  iked.22007946          iked_logger      0  [Debug] * 0030 61 62 20 63 64 20 65 66  20 61 3x 20 62 3x 20 63'
+kept '[Debug] * 0039 61 62 20 63 64 20 3x 3x  3x'
+kept 'AT_IDENTITY <digits> 40 6e'
+kept 'Notify data 30 32 00 0c'
+kept '[Debug] * 0020 00 0d a0 8d <device id>'
+kept '[Debug] * 0000 00 09 01 <device id>'
+kept '[Debug] * 0040 5a 5b 5c 5d 5e 5f xx xx  xx xx 5a 5b'
+kept '[Packet] * 0020 29 00 00 08 01 00 00 24  00 00 00 09 01 02 0a 0b'
+gone 'A3 86 3A 58'
+gone '56 48 9D 55'
+gone 'F7 6B D0 4D'
+kept '[Debug] * 0000 <secret>'
+kept '[Debug] * 0010 <secret>'
+kept '[Debug] * skeyseed='
+kept '[Debug] * 0000 01 44 00 48 17 01 00 00  01 05 00 00 B3 17 4A 6E'
+kept 'IP 192.0.2.90 > 203.0.113.98: ESP(spi=0x0d260c4d,seq=0xe), length 132'
+
+echo "--- no IMEI readable: no IMEI rules"
+row='[Debug] * 0040 5a 5b 5c 5d 5e 5f 87 09  21 43 5a 5b          Z[.]^_..!CZ['
+out=$(echo "$row" | VOLTE_DEVICE_PROPERTIES=$R/none scrub)
+if [ "$out" = '[Debug] * 0040 5a 5b 5c 5d 5e 5f 87 09  21 43 5a 5b' ]; then
+    echo "ok   kept without an IMEI: 87 09  21 43"
+else
+    echo "FAIL without an IMEI: $out"
+    FAILS=$((FAILS + 1))
+fi
 
 rm -rf "$R"
 [ "$FAILS" = 0 ] && echo "All passed." || { echo "$FAILS failed."; exit 1; }

@@ -10,18 +10,20 @@ for f in "$SCRIPT_DIR"/version-*; do
     [ "$f" = "$SCRIPT_DIR/version-$VER" ] || rm -f "$f"
 done
 
-# The -debug package also records the modem's bearer messages. A normal package installed over it ends that.
-# Read from stdin, as the system refuses to run an untrusted script by path.
-modem_capture() {
-    capture=$SCRIPT_DIR/../data/modem-capture.sh
+# The -debug package also records the modem's bearer messages and the IKE packets on Wi-Fi. A normal package installed
+# over it ends both. Read from stdin, as the system refuses to run an untrusted script by path.
+# $1: the script in data/, $2: its install log tag, then the other files a normal package deletes with it.
+debug_capture() {
+    capture=$SCRIPT_DIR/../data/$1
     [ -f "$capture" ] || return 0
     case $VER in
     *-debug)
-        echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] MODEM_CAPTURE: $(cat "$capture" | sh -s start "$SCRIPT_DIR/../data" 2>&1)" >> "$LOG"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] $2: $(cat "$capture" | sh -s start "$SCRIPT_DIR/../data" 2>&1)" >> "$LOG"
         ;;
     *)
         cat "$capture" | sh -s stop > /dev/null 2>&1
-        rm -f "$capture" "$SCRIPT_DIR/../data/volte_esm.qcfg"
+        shift 2
+        rm -f "$capture" "$@"
         ;;
     esac
 }
@@ -66,13 +68,22 @@ if [ -f "$BIN.new" ]; then
         # Rogers network test (3.0.0-4): TBayTel's ims PDN as on Rogers' own profile, IPv4v6 without the IMS
         # signalling flag. Older packages shipped these switches, and the installer never deletes a data file.
         rm -f "$SCRIPT_DIR/../data/ims-ipv6-778" "$SCRIPT_DIR/../data/ims-signalling-778"
+        # Up to 3.0.0-3 this file was a switch holding a description; from 3.0.0-11 the first line of an
+        # ims-ua-<id> file is sent as the User-Agent.
+        rm -f "$SCRIPT_DIR/../data/ims-ua-235"
+        # A pause of Wi-Fi calling (three logins the gateway never answered) ends with an update: the new
+        # build may be the one that gets an answer.
+        rm -f /var/tmp/bb10-volte/epdg-silent
         echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] UPDATED: $(grep '^Package-Version' "$SCRIPT_DIR/../MANIFEST")" >> "$LOG"
     else
         echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] UPDATE_FAILED: could not move the new binary" >> "$LOG"
     fi
 fi
 
-modem_capture
+debug_capture modem-capture.sh MODEM_CAPTURE "$SCRIPT_DIR/../data/volte_esm.qcfg"
+# The installer never deletes a data file, so the -debug package's switch for iked's toolkit log would outlive it. Not
+# tied to the capture scripts: an earlier normal install may have removed those already.
+case $VER in *-debug) ;; *) rm -f "$SCRIPT_DIR/../data/iked-verbose" ;; esac
 
 # Trust is on the inode and a moved file doesn't keep it, so trust it on every start, boot included.
 # The daemon does the same for its ims_rrm copy.
@@ -91,3 +102,6 @@ if ! launch; then
     cp -p "$BIN" "$BIN.copy" && mv -f "$BIN.copy" "$BIN"
     launch || echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] START_FAILED: reboot" >> "$LOG"
 fi
+
+# After the daemon: it once never returned, and the daemon was not started. The daemon's first login comes later.
+debug_capture ike-capture.sh IKE_CAPTURE

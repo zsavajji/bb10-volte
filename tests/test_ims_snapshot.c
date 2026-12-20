@@ -1,5 +1,7 @@
 /* Host test for ims_snapshot.c: when a log snapshot is taken around ePDG tunnel changes. */
 #include <assert.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,7 +32,9 @@ int pps_attr_contains(const char *pps_path, const char *attr_name, const char *e
 int ims_status_registered(void) { return g_registered; }
 int run_cmd_spawn(char *const argv[], const char *log_path)
 {
-    const char *reason = strstr(argv[2], "cat \"/data dir/volte-debug.sh\" | sh -s snap ");
+    char want[600];
+    snprintf(want, sizeof(want), "cat \"%s/volte-debug.sh\" | sh -s snap ", g_data_path);
+    const char *reason = strstr(argv[2], want);
     assert(reason && !log_path && !argv[3]);
     strcat(g_taken, strrchr(argv[2], ' ') + 1);
     strcat(g_taken, ";");
@@ -120,6 +124,20 @@ int main(void)
         ims_snapshot_before_stop();
         assert(strcmp(g_taken, t[i].want ? "before-ims-stop;" : "") == 0);
     }
+
+    /* The -slim package's data/low-log: nothing is taken, and again once it is gone. */
+    g_up = 1;
+    snprintf(g_data_path, sizeof(g_data_path), "build/low-log-test");
+    mkdir(g_data_path, 0755);
+    FILE *f = fopen("build/low-log-test/low-log", "w");
+    assert(f && fclose(f) == 0);
+    g_taken[0] = '\0';
+    ims_snapshot_before_stop();
+    assert(g_taken[0] == '\0');
+    unlink("build/low-log-test/low-log");
+    ims_snapshot_before_stop();
+    assert(strcmp(g_taken, "before-ims-stop;") == 0);
+    rmdir(g_data_path);
     printf("test_ims_snapshot: OK\n");
     return 0;
 }

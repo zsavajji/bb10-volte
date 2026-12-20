@@ -84,6 +84,8 @@ debug_capture modem-capture.sh MODEM_CAPTURE "$SCRIPT_DIR/../data/volte_esm.qcfg
 # The installer never deletes a data file, so the -debug package's switch for iked's toolkit log would outlive it. Not
 # tied to the capture scripts: an earlier normal install may have removed those already.
 case $VER in *-debug) ;; *) rm -f "$SCRIPT_DIR/../data/iked-verbose" ;; esac
+# The same for the -slim package's switch that turns the log snapshots off.
+case $VER in *-slim) ;; *) rm -f "$SCRIPT_DIR/../data/low-log" ;; esac
 
 # Trust is on the inode and a moved file doesn't keep it, so trust it on every start, boot included.
 # The daemon does the same for its ims_rrm copy.

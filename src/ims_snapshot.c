@@ -12,6 +12,7 @@
 
 #include <stdio.h>
 #include <time.h>
+#include <unistd.h>
 
 #define SETTLE_SEC 20 /* a lost tunnel is often replaced within seconds: one snapshot covers both */
 #define STALL_SEC 45  /* before the 60 s restart that follows a tunnel lost with the phone's Wi-Fi off */
@@ -20,7 +21,12 @@
 
 static void take(const char *reason)
 {
-    char cmd[1024];
+    char cmd[1024], low_log[600];
+
+    /* Only the -slim package ships this file. A snapshot costs some 10 s of CPU and 1.5 MB of flash. */
+    snprintf(low_log, sizeof(low_log), "%s/low-log", g_data_path);
+    if (access(low_log, F_OK) == 0)
+        return;
 
     log_msg("[BBE] SNAPSHOT: %s", reason);
     /* Returns once the raw logs are saved; the script scrubs them in the background. */

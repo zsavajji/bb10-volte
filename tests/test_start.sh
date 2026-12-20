@@ -117,5 +117,14 @@ touch "$R/addon/data/iked-verbose"
 "$SH" "$INIT/start.sh"
 check "even with no capture script left" '[ ! -e "$R/addon/data/iked-verbose" ]'
 
+echo "--- low-log, only in a -slim package"
+echo on > "$R/addon/data/low-log"
+echo 'Package-Version: new-slim' > "$R/addon/MANIFEST"
+"$SH" "$INIT/start.sh"
+check "a slim package keeps it" '[ -e "$R/addon/data/low-log" ]'
+echo 'Package-Version: newer' > "$R/addon/MANIFEST"
+"$SH" "$INIT/start.sh"
+check "a normal package removes it" '[ ! -e "$R/addon/data/low-log" ]'
+
 rm -rf "$R"
 [ "$FAILS" = 0 ] && echo "all passed" || { echo "$FAILS failed"; exit 1; }

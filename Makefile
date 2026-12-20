@@ -47,7 +47,7 @@ else
     STRIP_CMD = @echo "[*] Stripping $@..."; $(STRIP) $@
 endif
 
-.PHONY: all clean package package-debug help debug test
+.PHONY: all clean package package-debug package-slim help debug test
 
 all: package
 
@@ -154,6 +154,20 @@ package-debug: package
 	cd $(DEBUG_PKG) && $(ZIP) -r -q ../../volte-$(VERSION)-debug.zip ./*
 	@echo "[+] Package created: volte-$(VERSION)-debug.zip"
 
+# The same package without the log snapshots the daemon takes on its own (data/low-log). The debug report still works.
+SLIM_PKG := build/pkg-slim
+package-slim: package
+	rm -rf $(SLIM_PKG) volte-$(VERSION)-slim.zip
+	mkdir -p build
+	cp -R pkg $(SLIM_PKG)
+	echo on > $(SLIM_PKG)/data/low-log
+	echo "low-log:0:0:644" >> $(SLIM_PKG)/data/perms
+	sed 's/^\(Package-Version:.*\)$$/\1-slim/' pkg/MANIFEST > $(SLIM_PKG)/MANIFEST
+	mv $(SLIM_PKG)/init/version-$(VERSION) $(SLIM_PKG)/init/version-$(VERSION)-slim
+	sed 's/^version-.*/&-slim/' pkg/init/trusted > $(SLIM_PKG)/init/trusted
+	cd $(SLIM_PKG) && $(ZIP) -r -q ../../volte-$(VERSION)-slim.zip ./*
+	@echo "[+] Package created: volte-$(VERSION)-slim.zip"
+
 # Runs on the build host, not the phone. A test is rebuilt when any source, test header or fake changes.
 TEST_DEPS := $(wildcard src/*.c src/*.h tests/*.h tests/qnx/*.h tests/qnx/sys/*.h tests/qnx/status/sys/*.h)
 
@@ -180,6 +194,7 @@ help:
 	@echo "  make               - Build release binaries into pkg/init/ and create $(ZIP_NAME)"
 	@echo "  make DEBUG=1       - Build debug binaries (-g -O0, no strip)"
 	@echo "  make package-debug - The package plus the modem message capture, as volte-<version>-debug.zip"
+	@echo "  make package-slim  - The package without automatic log snapshots, as volte-<version>-slim.zip"
 	@echo "  make debug         - Alias for 'make DEBUG=1'"
 	@echo "  make -j4           - Parallel build using 4 core workers"
 	@echo "  make clean         - Remove object files, generated dependencies, and archive"

@@ -1,6 +1,8 @@
 #include "wifi_epdg_vpn.h"
+#include "sim_identity.h"
 #include "switches.h"
 #include "wifi_calling.h"
+#include "wifi_epdg_gateway.h"
 #include "wifi_patches.h"
 #include "platform_paths.h"
 #include "platform_log.h"
@@ -111,13 +113,20 @@ static int start_vpn_pps(const char *adapters)
     return started;
 }
 
+/* The network settings that live in the running programs: the IMEI in iked's copy, IPv4 in the adapter's. */
+static int login_settings(void)
+{
+    return wifi_epdg_gateway_imei(g_sim.mcc, g_sim.mnc) | wifi_epdg_gateway_ipv4(g_sim.mcc, g_sim.mnc) << 1;
+}
+
 /* vpn_pps loads its adapters once, at start, so adding epdg means restarting it, once: the pid file
-   names the vpn_pps started here. ims_rrm must be stopped first, since its IPsec sessions live in
+   names the vpn_pps started here and the login settings it was started with: a SIM of a network with other
+   settings restarts it, and iked with it. ims_rrm must be stopped first, since its IPsec sessions live in
    vpn_pps. If the epdg one does not stay up, the stock list comes back and data/vpn-pps-epdg-failed
    stops further attempts until the next install; a missing vpn_pps can still be started. */
 static void vpn_pps_add_epdg(void)
 {
-    char pid_path[512], failed_path[600], bin_path[600], buf[16] = "";
+    char pid_path[512], failed_path[600], bin_path[600], buf[24] = "";
     snprintf(pid_path, sizeof(pid_path), "%s/vpn_pps.pid", RUN_PATH);
     snprintf(failed_path, sizeof(failed_path), "%s/vpn-pps-epdg-failed", g_data_path);
     snprintf(bin_path, sizeof(bin_path), "%s/ims_manager", g_init_path);
@@ -129,8 +138,18 @@ static void vpn_pps_add_epdg(void)
     int stale = stat(pid_path, &pid_st) == 0 && stat(bin_path, &bin) == 0 && pid_st.st_mtime < bin.st_mtime;
 
     int old = find_pid_by_name("vpn_pps", 0);
-    if (old > 0 && (failed || (!stale && read_file(pid_path, buf, sizeof(buf)) > 0 && atoi(buf) == old)))
+    if (old > 0 && failed)
         return;
+    int settings = login_settings();
+    if (old > 0 && !stale && read_file(pid_path, buf, sizeof(buf)) > 0)
+    {
+        int pid = 0, started_with = 0;
+        sscanf(buf, "%d %d", &pid, &started_with);
+        if (pid == old && started_with == settings)
+            return;
+        if (pid == old)
+            log_msg("[BBE] VPN_PPS: other login settings for %s%s", g_sim.mcc, g_sim.mnc);
+    }
     if (old <= 0 && failed)
     {
         log_msg(start_vpn_pps(VPN_PPS_ADAPTERS) ? "[BBE] VPN_PPS: was down, stock adapters back"
@@ -162,8 +181,8 @@ static void vpn_pps_add_epdg(void)
 
     if (start_vpn_pps(VPN_PPS_ADAPTERS " epdg"))
     {
-        char pid_buf[16];
-        snprintf(pid_buf, sizeof(pid_buf), "%d", find_pid_by_name("vpn_pps", 0));
+        char pid_buf[24];
+        snprintf(pid_buf, sizeof(pid_buf), "%d %d", find_pid_by_name("vpn_pps", 0), settings);
         write_file(pid_path, pid_buf, 0644);
         unlink(failed_path); /* an older build's failure no longer applies */
         log_msg("[BBE] VPN_PPS: restarted with epdg");

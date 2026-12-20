@@ -122,7 +122,7 @@ static void t_on_running_no_pid_file_restarts(void)
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_IKED_STOP, EV_RESTART_OK(1001), "find iked 0",
                   EV_IKED(1002), "log [BBE] IKED: started", EV_RRM(1003));
-    CHECK_STR("pid file", fs_get(PIDF), "600");
+    CHECK_STR("pid file", fs_get(PIDF), "600 0");
     CHECK_STR("failed marker", fs_get(FAILED), NULL);
     CHECK_STR("vpn-start.log", fs_get(VLOG), "--- " L_EPDG "\n--- iked\n");
 }
@@ -138,7 +138,44 @@ static void t_on_ours_older_than_install_restarts(void)
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_IKED_STOP, EV_RESTART_OK(1001), "find iked 0",
                   EV_IKED(1002), "log [BBE] IKED: started", EV_RRM(1003));
-    CHECK_STR("pid file", fs_get(PIDF), "600");
+    CHECK_STR("pid file", fs_get(PIDF), "600 0");
+}
+
+/* A SIM of a network with other login settings (a swap without a reboot): the IMEI is in the running iked and
+   IPv4 in the loaded adapter, so both start again. */
+static void t_on_ours_other_login_settings_restarts(void)
+{
+    g_gw_imei = g_gw_ipv4 = 1;
+    pids("vpn_pps", 3, 500, 600, 600);
+    pids("iked", 2, 0, 700);
+    fs_put(PIDF, "500 0");
+    start_with_wifi(1);
+    EXPECT_EVENTS("find vpn_pps 0", "log [BBE] VPN_PPS: other login settings for 26201", "wifi_patches_link_epdg_adapter",
+                  "slay vpn_pps 5000", EV_IKED_STOP, EV_RESTART_OK(1001), "find iked 0", EV_IKED(1002),
+                  "log [BBE] IKED: started", EV_RRM(1003));
+    CHECK_STR("pid file", fs_get(PIDF), "600 3");
+}
+
+/* ... and back: a network without them must not log in with the IMEI of the last one. */
+static void t_on_ours_settings_gone_restarts(void)
+{
+    pids("vpn_pps", 3, 500, 600, 600);
+    pids("iked", 1, 700);
+    fs_put(PIDF, "500 3");
+    start_with_wifi(1);
+    CHECK_STR("log", g_ev[1], "log [BBE] VPN_PPS: other login settings for 26201");
+    CHECK_STR("pid file", fs_get(PIDF), "600 0");
+}
+
+static void t_on_ours_same_login_settings_no_restart(void)
+{
+    g_gw_imei = 1;
+    pids("vpn_pps", 1, 500);
+    pids("iked", 1, 600);
+    fs_put(PIDF, "500 1");
+    start_with_wifi(1);
+    EXPECT_EVENTS("find vpn_pps 0", "find iked 0", EV_RRM(1001));
+    CHECK_STR("pid file", fs_get(PIDF), "500 1");
 }
 
 static void t_on_running_other_pid_in_file_restarts(void)
@@ -149,7 +186,7 @@ static void t_on_running_other_pid_in_file_restarts(void)
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_IKED_STOP, EV_RESTART_OK(1001), "find iked 0",
                   EV_RRM(1002));
-    CHECK_STR("pid file", fs_get(PIDF), "600");
+    CHECK_STR("pid file", fs_get(PIDF), "600 0");
 }
 
 static void t_on_running_garbage_pid_file_restarts(void)
@@ -225,7 +262,7 @@ static void t_on_down_no_marker_starts_epdg_without_slay(void)
     pids("iked", 1, 600);
     start_with_wifi(1);
     EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", EV_IKED_STOP, EV_RESTART_OK(1001), "find iked 0", EV_RRM(1002));
-    CHECK_STR("pid file", fs_get(PIDF), "600");
+    CHECK_STR("pid file", fs_get(PIDF), "600 0");
 }
 
 /* ---- the epdg start does not stay up ---- */
@@ -956,6 +993,9 @@ int main(void)
     RUN(t_on_ours_running_no_restart);
     RUN(t_on_ours_pid_file_with_newline);
     RUN(t_on_ours_older_than_install_restarts);
+    RUN(t_on_ours_other_login_settings_restarts);
+    RUN(t_on_ours_settings_gone_restarts);
+    RUN(t_on_ours_same_login_settings_no_restart);
     RUN(t_on_running_no_pid_file_restarts);
     RUN(t_on_running_other_pid_in_file_restarts);
     RUN(t_on_running_garbage_pid_file_restarts);

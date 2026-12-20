@@ -1,7 +1,7 @@
 # Wi-Fi calling gateway settings by network. Line: <MCC+MNC of the SIM> <gateway name or IPv4, or -> [pfs] [imei] [ipv4]
 # The name is used only when the SIM's own name (epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org) gives no address.
 # pfs: the IPsec rekey carries a key exchange, for a gateway that refuses a rekey without one.
-# ipv4: the login asks for an IPv4 address inside the tunnel instead of IPv6 (a test).
+# ipv4: the login asks for an IPv4 address inside the tunnel instead of IPv6.
 # imei: the login carries the phone's IMEI (DEVICE_IDENTITY), for a gateway that admits listed devices only.
 20205 - pfs
 20209 epdg.epc.mnc010.mcc202.pub.3gppnetwork.org
@@ -38,6 +38,8 @@
 23877 epdg.epc.mnc002.mcc238.pub.3gppnetwork.org
 24403 epdg.epc.mnc012.mcc244.pub.3gppnetwork.org
 24404 epdg.epc.mnc012.mcc244.pub.3gppnetwork.org
+25001 - pfs
+25002 - imei ipv4
 25099 - imei ipv4
 25502 epdg.epc.mnc003.mcc255.pub.3gppnetwork.org
 26001 - pfs

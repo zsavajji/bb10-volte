@@ -505,6 +505,17 @@ int wifi_epdg_gateway_load(const char *mcc, const char *mnc, epdg_ip_t ips[EPDG_
     return g_fake_epdg_gw;
 }
 
+static int g_gw_imei, g_gw_ipv4;
+int wifi_epdg_gateway_imei(const char *mcc, const char *mnc)
+{
+    (void)mcc, (void)mnc;
+    return g_gw_imei;
+}
+int wifi_epdg_gateway_ipv4(const char *mcc, const char *mnc)
+{
+    (void)mcc, (void)mnc;
+    return g_gw_ipv4;
+}
 int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc)
 {
     ev("epdg_lookup %s %s", mcc, mnc);

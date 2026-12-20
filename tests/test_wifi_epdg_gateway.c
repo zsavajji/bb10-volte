@@ -314,7 +314,7 @@ static void test_shipped_network_list(void)
     static char keys[400][8];
     char line[256];
     size_t nkeys = 0;
-    int telus = 0, beeline = 0, tmobile = 0;
+    int telus = 0, beeline = 0, megafon = 0, mts = 0, tmobile = 0;
 
     assert(f);
     while (fgets(line, sizeof(line), f))
@@ -344,10 +344,12 @@ static void test_shipped_network_list(void)
         memcpy(keys[nkeys++], key, n + 1);
         telus += strcmp(key, "302220") == 0 && pfs;
         beeline += strcmp(key, "25099") == 0 && imei && ipv4;
+        megafon += strcmp(key, "25002") == 0 && imei && ipv4;
+        mts += strcmp(key, "25001") == 0 && pfs;
         tmobile += strcmp(key, "26002") == 0 && imei;
     }
     fclose(f);
-    assert(telus == 1 && beeline == 1 && tmobile == 1);
+    assert(telus == 1 && beeline == 1 && megafon == 1 && mts == 1 && tmobile == 1);
 }
 
 int main(void)

@@ -160,6 +160,7 @@ static int g_open_fails;       /* /proc/<pid>/as can't be opened */
 static int g_devctl_fails;     /* devctl() answers an error */
 static int g_thread_tid = 1;   /* what DCMD_PROC_TIDSTATUS reports */
 static int g_thread_state;
+static unsigned long g_thread_object; /* the mutex or thread it waits for */
 static int g_rrm_pid;
 
 static int fake_open(const char *path, int flags)
@@ -217,6 +218,10 @@ int devctl(int fd, int dcmd, void *data, size_t nbytes, int *info)
         return 5;
     st->tid = g_thread_tid;
     st->state = g_thread_state;
+    if (g_thread_state == STATE_MUTEX)
+        st->blocked.sync.sync = g_thread_object;
+    else
+        st->blocked.join.tid = (int)g_thread_object;
     return EOK;
 }
 #else
@@ -1464,6 +1469,40 @@ static void t_stuck_kills_after_5s(void)
     EXPECT_EVENTS(STUCK_LOG(5, 4242), KILL(4242));
 }
 
+/* The audio lock is held by a thread io-audio never answers: the main thread waits for one mutex. */
+static void t_stuck_on_a_mutex(void)
+{
+    g_rrm_pid = 4242;
+    g_thread_tid = 1;
+    g_thread_state = STATE_MUTEX;
+    g_thread_object = 0x10d94fe0;
+    ims_watchdog_check();
+    g_now = T0 + 4;
+    ims_watchdog_check();
+    EXPECT_NONE();
+    g_now = T0 + 5;
+    ims_watchdog_check();
+    EXPECT_EVENTS("log [BBE] IMS_RRM_STUCK: main thread locked out for 5s, killing pid 4242", KILL(4242));
+}
+
+/* Short waits for different mutexes, each caught by a check, are normal work. */
+static void t_stuck_other_mutex_restarts_count(void)
+{
+    g_rrm_pid = 4242;
+    g_thread_tid = 1;
+    g_thread_state = STATE_MUTEX;
+    for (int i = 0; i < 10; i++)
+    {
+        g_thread_object = 0x1000 + i;
+        ims_watchdog_check();
+        g_now += 4;
+    }
+    joining(1); /* the same number, but another kind of wait */
+    g_thread_object = 0x1009;
+    ims_watchdog_check();
+    EXPECT_NONE();
+}
+
 static void t_stuck_reports_real_duration(void)
 {
     g_rrm_pid = 4242;
@@ -1675,6 +1714,8 @@ int main(void)
 
 #if FAKE_QNX
     RUN(t_stuck_kills_after_5s);
+    RUN(t_stuck_on_a_mutex);
+    RUN(t_stuck_other_mutex_restarts_count);
     RUN(t_stuck_reports_real_duration);
     RUN(t_stuck_resets_when_not_joining);
     RUN(t_stuck_resets_when_not_running);

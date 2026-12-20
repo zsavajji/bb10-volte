@@ -5,6 +5,7 @@
 #define DCMD_PROC_INFO 0x5000
 #define DCMD_PROC_TIDSTATUS 0x5001
 #define STATE_JOIN 5
+#define STATE_MUTEX 6
 #define STATE_RUNNING 3
 
 typedef struct
@@ -16,6 +17,18 @@ typedef struct
 {
     int tid;
     int state;
+    union
+    {
+        struct
+        {
+            int tid;
+        } join;
+        struct
+        {
+            int id;
+            unsigned long sync;
+        } sync;
+    } blocked;
 } procfs_status;
 
 #endif

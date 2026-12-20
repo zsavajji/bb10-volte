@@ -326,6 +326,7 @@ void ims_registration_check_health(int *was_ready)
 }
 void ims_watchdog_check(void) { ev("ims_watchdog_check"); }
 void daemon_handover_flag_check(void) {}
+void daemon_ims_unload_check(void) {}
 int ims_routes_tunnel_up(void) { return 0; }
 void wifi_epdg_login_check(int tunnel_up) { (void)tunnel_up; }
 void data_dns_check(void) { ev("data_dns_check"); }

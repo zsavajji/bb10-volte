@@ -2,6 +2,7 @@
 #include "platform_paths.h"
 #include "daemon_indicator.h"
 #include "daemon_handover_flag.h"
+#include "daemon_ims_unload.h"
 #include "ims_status.h"
 #include "platform_lifecycle.h"
 #include "carrier_publish.h"
@@ -96,6 +97,7 @@ static void *detailed_pps_monitor_thread(void *arg)
                 log_msg("[BBE] PPS_OPENED: %s", paths[i]);
         }
 
+        daemon_ims_unload_check(); /* first: after a SIM removal the rest of a pass can take seconds */
         ims_routes_add_missing();
         ims_snapshot_poll();
         app_requests_poll();

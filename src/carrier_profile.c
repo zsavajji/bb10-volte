@@ -601,7 +601,8 @@ static const char k_epdg_template[] =
     "<EPDGConfiguration xmlns=\"" RIM_CARRIER_NS "\">"
     "<SupportedService>true</SupportedService>"
     "<IDR>aW1z</IDR>"
-    "<AccessConfiguration>WifiAndCellular</AccessConfiguration>"
+    /* WifiAndCellular sets the constraint that ePDG bring-up requires a connected cellular bearer. */
+    "<AccessConfiguration>WifiOrCellular</AccessConfiguration>"
     "<AddressContinuity>true</AddressContinuity>"
     "<DisableCellularWhenConnected>true</DisableCellularWhenConnected>"
     "<VPNConfiguration>"

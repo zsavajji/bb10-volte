@@ -346,6 +346,7 @@ int main(void)
     assert(count_of(ep, "<EPDGConfiguration>") == 1);
     assert(strstr(ep, "<AlwaysOn>false</AlwaysOn>") < strstr(ep, "<EPDGConfiguration>"));
     assert(strstr(ep, "<SupportedService>true</SupportedService>"));
+    assert(strstr(ep, "<AccessConfiguration>WifiOrCellular</AccessConfiguration>"));
     assert(strstr(ep, "<gwPerimeter>global</gwPerimeter>") < strstr(ep, "<gwIp>198.51.100.7</gwIp>"));
     assert(strstr(ep, "<gwIp>198.51.100.7</gwIp>") < strstr(ep, "<gwIp>198.51.100.8</gwIp>"));
     assert(strstr(ep, "<gwIp>198.51.100.8</gwIp>") < strstr(ep, "<gwReqIdType>"));
@@ -378,6 +379,7 @@ int main(void)
     write_text("epdg.xml",
                "<?xml version=\"1.0\"?>\n<CarrierConfiguration><CarrierDataConfiguration><ServiceConfiguration>"
                "<Name>ims</Name><EPDGConfiguration><SupportedService>true</SupportedService><IDR>aW1z</IDR>"
+               "<AccessConfiguration>WifiAndCellular</AccessConfiguration>"
                "<VPNConfiguration><gwPerimeter>global</gwPerimeter><gwIp>207.219.233.33</gwIp>"
                "<ikeProposals><cipher>aes-128</cipher><hash>sha1</hash><prf>sha256</prf><dhgroup>14</dhgroup>"
                "</ikeProposals></VPNConfiguration></EPDGConfiguration><Tail/></ServiceConfiguration>"
@@ -385,6 +387,8 @@ int main(void)
     assert(carrier_profile_set_epdg("epdg.xml", 1, 0, gw + 1, 1) == 1);
     ep = read_text("epdg.xml");
     assert(!strstr(ep, "207.219.233.33"));
+    assert(strstr(ep, "<AccessConfiguration>WifiOrCellular</AccessConfiguration>"));
+    assert(!strstr(ep, "WifiAndCellular"));
     assert(count_of(ep, "<gwIp>") == 1 && strstr(ep, "<gwIp>198.51.100.8</gwIp>"));
     assert(count_of(ep, "<ikeProposals>") == 12);
     assert(strstr(ep, "</EPDGConfiguration>") < strstr(ep, "<Tail/>"));

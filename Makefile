@@ -47,7 +47,7 @@ else
     STRIP_CMD = @echo "[*] Stripping $@..."; $(STRIP) $@
 endif
 
-.PHONY: all clean package package-debug package-slim help debug test
+.PHONY: all clean package package-debug package-slim release help debug test
 
 all: package
 
@@ -168,6 +168,13 @@ package-slim: package
 	cd $(SLIM_PKG) && $(ZIP) -r -q ../../volte-$(VERSION)-slim.zip ./*
 	@echo "[+] Package created: volte-$(VERSION)-slim.zip"
 
+# GitHub gets the -slim package under the plain name, volte-<version>.zip. Runs on the computer with gh, not in the NDK
+# image, so it uploads a zip already built. A draft: nothing is public until it is published on GitHub. Push the tag first.
+release:
+	@unzip -p volte-$(VERSION).zip MANIFEST | grep -q '^Package-Version: $(VERSION)-slim' || \
+		{ echo "volte-$(VERSION).zip is not the -slim package: make package-slim, then rename volte-$(VERSION)-slim.zip to it"; exit 1; }
+	gh release create v$(VERSION) volte-$(VERSION).zip --repo zsavajji/bb10-volte --title $(VERSION) --draft --verify-tag --notes ""
+
 # Runs on the build host, not the phone. A test is rebuilt when any source, test header or fake changes.
 TEST_DEPS := $(wildcard src/*.c src/*.h tests/*.h tests/qnx/*.h tests/qnx/sys/*.h tests/qnx/status/sys/*.h)
 
@@ -195,6 +202,7 @@ help:
 	@echo "  make DEBUG=1       - Build debug binaries (-g -O0, no strip)"
 	@echo "  make package-debug - The package plus the modem message capture, as volte-<version>-debug.zip"
 	@echo "  make package-slim  - The package without automatic log snapshots, as volte-<version>-slim.zip"
+	@echo "  make release       - Draft a GitHub release with the -slim package (tag pushed first)"
 	@echo "  make debug         - Alias for 'make DEBUG=1'"
 	@echo "  make -j4           - Parallel build using 4 core workers"
 	@echo "  make clean         - Remove object files, generated dependencies, and archive"

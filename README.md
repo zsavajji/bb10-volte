@@ -133,7 +133,10 @@ The addon can carry calls and SMS over Wi-Fi, so they work where LTE coverage is
 | Spark (New Zealand) | Classic | Calls in and out. Back on LTE in 2 to 6 s after leaving Wi-Fi. |
 | Vodafone (Ukraine) | Passport | Outgoing calls, a tunnel held for 13 hours. No incoming call tested yet. |
 | Vodafone (Italy) | Passport | Registers, handovers in 1 to 5 s, outgoing calls. No incoming call tested yet. |
-| Other networks | | The switch is offered when the gateway name resolves. Untested; reports are welcome. |
+| T-Mobile (Poland) | Passport | Calls in and out over Wi-Fi while on LTE, on GSM only, and in airplane mode. |
+| Beeline (Russia) | Passport | Calls in and out over Wi-Fi. |
+| MegaFon and MTS (Russia) | Passport, Z30 | Wi-Fi calling reported working. |
+| Other networks | | The switch is offered when the gateway name resolves. Availability varies by carrier. |
 
 ### Turning it on and off
 
@@ -147,7 +150,7 @@ Turning it off puts the phone's own Wi-Fi calling components back as they were (
 
 Wi-Fi calling is experimental.
 
-- **It needs LTE at start.** The phone has to be on LTE when the daemon starts, because the stock gateway client waits for the LTE IMS connection first. A phone that boots with no LTE does not get Wi-Fi calling until LTE has been seen. Once registered over Wi-Fi, it keeps working without cellular service.
+- **Starting without LTE.** With Wi-Fi calling enabled and a gateway available, 3.1.0 can register on Wi-Fi before LTE comes up. A fresh tunnel and calls in both directions were tested after entering airplane mode on a running phone. Booting directly into airplane mode with Wi-Fi enabled still needs testing.
 - **Emergency calls over Wi-Fi have not been checked.** Do not rely on them.
 - **Outgoing SMS over Wi-Fi** needs the **SMS over IMS** switch too; otherwise the phone sends SMS over 2G/3G, which a phone with only Wi-Fi does not have.
 - **Weak Wi-Fi is not used.** The stock client moves to Wi-Fi only above a signal threshold, about -75 dBm.
@@ -187,6 +190,7 @@ Two documents explain how the addon works inside and why each part is built the 
 
 - [How the VoLTE side works](docs/volte-internals.md): startup, carrier provisioning, the IMS configuration and the `ims_rrm` patches, recovery, the settings app, the code map, building and debugging.
 - [How Wi-Fi calling works](docs/wifi-calling-internals.md): the stock ePDG chain, what was broken and how it was fixed, the handover between LTE and Wi-Fi, results per carrier and how to read a debug report.
+- [Changelog](CHANGELOG.md)
 
 ## 🧪 Building and testing
 

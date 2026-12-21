@@ -33,7 +33,7 @@ Unmarked statements describe what this repo's code does. Offsets in stock binari
 
 **Goal.** Let the phone reach the operator's IMS voice and SMS services over Wi-Fi through its ePDG (Evolved Packet Data Gateway). This is Wi-Fi calling (VoWiFi). BB10 has every piece for it, but BlackBerry never turned it on for these carriers, and most pieces were broken.
 
-**Status on 2026-12-17.**
+**Status for 3.1.0**
 
 | Carrier | Phone | Result |
 |---|---|---|
@@ -41,13 +41,15 @@ Unmarked statements describe what this repo's code does. Offsets in stock binari
 | Spark NZ (530/05, carrier 194) | a tester's Classic | Works since 2.51-95: registration over Wi-Fi (3 of 3 tunnels that stayed up), an incoming and an outgoing call over Wi-Fi (AMR-WB, audio both ways by packet count). On 2.51-123 the hand-backs to LTE registered there in 2 to 6 s. Until 2.51-123, leaving Wi-Fi could leave LTE IMS refused until a reboot (3.7) |
 | Vodafone UA (255/01, carrier 339) | a tester's Passport | Works since 2.51-79 (2026-12-14): registration over Wi-Fi, outgoing calls over Wi-Fi with audio both ways (AMR-WB), the P-CSCF from the ePDG since 2.51-82, a tunnel up for 13 h with its IPsec rekey. No incoming call over Wi-Fi in a log |
 | Vodafone IT (222/10, carrier 284) | the test Passport | Registers over Wi-Fi, handovers in 1 to 5 s. An outgoing call over Wi-Fi worked on 2.51-107 (2026-12-16) with two patches every carrier now has (4.7, patches V and W). Calls on the final form of those patches (2.51-110 on) and an incoming call over Wi-Fi are not tested yet. The test Passport has had no SIM since 2026-12-16 evening |
+| T-Mobile Poland (260/02) | Passport | Registered before LTE came up. Calls in and out over Wi-Fi while on LTE and on GSM. After entering airplane mode, a fresh tunnel and IMS registration came up with the radio off, and calls worked in both directions. Tested on 3.0.0-35-debug |
+| Beeline, MegaFon and MTS (Russia) | Passport, Z30 | Wi-Fi calling reported working. Incoming and outgoing Wi-Fi calls also recorded on Beeline and MegaFon |
 | Any other network | | Offered where the network's ePDG name resolves in DNS. Untested |
 
 Passports and one Classic (Spark NZ) have run a tunnel. The network stack binary (`io-pkt-v6-hc`) is byte-identical on the two, and the crypto module was exercised on a Classic and a Q10 before.
 
 Wi-Fi calling is off by default. The settings app shows a switch for it when a gateway is known for the SIM's network.
 
-**The path of a call.** The daemon looks up the ePDG, loads its settings and starts the services listed in section 2. BB10 opens the LTE IMS bearer first. When Wi-Fi is ready, the rove manager within `ims_rrm` asks for a tunnel to the ePDG. The tunnel appears as `ipsecN`, and `cellular-control` moves the logical IMS interface, called an alias, from the LTE interface to that tunnel. `ims_rrm` then registers with the operator's IMS over Wi-Fi. When Wi-Fi goes away, the alias moves back to a new LTE bearer and `ims_rrm` registers there.
+**The path of a call.** The daemon looks up the ePDG, loads its settings and starts the services listed in section 2. When Wi-Fi is ready, the rove manager within `ims_rrm` asks for a tunnel to the ePDG. The tunnel appears as `ipsecN`, and `cellular-control` binds the logical IMS interface, called an alias, to that tunnel. `ims_rrm` then registers with the operator's IMS over Wi-Fi. When Wi-Fi goes away and LTE is available, the alias moves to an LTE bearer and `ims_rrm` registers there.
 
 ### The gateway and the tunnel
 
@@ -113,17 +115,15 @@ One visible side effect: the DCA source files the daemon writes persist in `/var
 
 ### 3.1 Deciding whether Wi-Fi calling is on (`wifi_calling`, `wifi_epdg_gateway`)
 
-`g_wifi_calling` is set only by `wifi_calling_decide()`, once per daemon start. It is on when both hold:
+`wifi_calling_decide()` sets `g_wifi_calling` during startup. The setting is on when the following conditions hold and logins are currently allowed:
 
 - the switch file `data/wifi-calling` exists (global, not shipped, so off by default);
 - a gateway is known for the SIM's network.
 
 The gateway comes from DNS, as Android does it: `wifi_epdg_gateway_fqdn()` builds `epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` (3GPP TS 23.003), padded to three digits. `wifi_epdg_gateway_refresh()` resolves it for IPv4 on a detached thread and stops waiting after 5 s, because `getaddrinfo` has no timeout and can block for a minute with no reachable DNS; while a timed-out lookup is still running, later calls use the cache instead of stacking threads. The answer is merged into `data/epdg-gw-<mcc>-<mnc>` (one IPv4 per line, at most 4): an answer that shares any address with the cache leaves the cache alone, so a load balancer returning a different subset each time does not rewrite the profile; otherwise the answer replaces it, sorted. An empty answer keeps the cache. Addresses in 127.0.0.0/8 and 0.0.0.0/8 are not counted, in an answer or in the cache: some networks publish the name with a placeholder (CoopVoce's, 222/53, resolves to 127.0.0.1), and counting it would offer the switch where there is no gateway (in the source since 2026-12-12, after test build 2.51-78; host-tested only). When the standard name gives no address, `wifi_epdg_gateway_refresh()` resolves the name `data/epdg-networks` lists for the SIM's MCC+MNC (lines `<MCC+MNC> <name> [pfs] [imei] [ipv4]`, `-` for no name, the words after it in any order: `pfs` for the rekey, 4.1, `imei` for the IMEI in the login, 4.6, and `ipv4` for an IPv4 address inside the tunnel, 4.5) the same way and merges its answer into the same cache; each lookup logs its own `EPDG_GW:` line, so a fallback shows as the standard name `-> none` followed by the listed name. The standard name always goes first: some names of the source are wrong, and the operator's own one is the safer. 117 networks have a name, each checked on 2026-12-19 to resolve while the network's own name did not. Source: the Samsung Galaxy S26 per-operator settings as collected in github.com/4plashy-disprized/pixel-ims-apn-tuner (MIT, commit 05b9c49); its MVNO-specific gateway names are not included. Host-tested only.
 
-It is decided twice in a start, and only the second decides for the run:
-
-1. In `daemon_ready_wait()`, after the SIM and `carrier_mgr` waits, from the cache only (`wifi_calling_decide(false)`). This is for `carrier_publish_fix_before_lte()`, which applies the profile when the phone is not on LTE, so that profile already carries the right ePDG block.
-2. In `daemon_startup_run()`, right after the ready wait, when LTE is up: with a lookup (`wifi_calling_decide(true)`). Logs `[BBE] EPDG_GW: <name> -> <addresses>` (or `-> none (kept <n> cached)`) and, when on, `[BBE] WIFI_CALLING: on`.
+1. In `daemon_ready_wait()`, the daemon reads the cached gateway after the SIM and `carrier_mgr` waits. If Wi-Fi is the default interface and the switch is on, it can look up an uncached gateway while LTE is absent. Failed lookups retry after 60 s of waiting. Once the gateway is known, the Wi-Fi path logs `[BBE] READY_ON_WIFI` and starts IMS.
+2. In `daemon_startup_run()`, the daemon refreshes the gateway after the ready wait if it has yet to complete a lookup. It logs `[BBE] EPDG_GW: <name> -> <addresses>` (or `-> none (kept <n> cached)`) and, when enabled, `[BBE] WIFI_CALLING: on`.
 
 ### 3.2 The DCA objects (`wifi_calling_write_dca()`, `ims_dca_write()`)
 
@@ -147,7 +147,7 @@ The steps of `volte-internals.md` section 3 run as before up to the DCA push. Wi
 |---|---|---|---|
 | 0. Close a live tunnel | `ims_tunnel_close()` | Before anything stops `ims_rrm` (4.13) | `WIFI_TUNNEL: closed, Wi-Fi is off for a moment`, then `WIFI_TUNNEL: Wi-Fi back on` |
 | 1. Load the io-pkt fix module | `wifi_epdg_vpn_natt_fix()` | Once per io-pkt, before any tunnel (4.8) | `NATT_FIX: on, stock crypto with own IVs`, or `already loaded` |
-| 2. Repair, create and raise the aliases | `wifi_alias_repair()`, `wifi_alias_add_fib()` | A broken or missing alias makes `cellular-control` fail the LTE IMS bearer, and the ePDG waits for that bearer (4.3) | `ALIAS_CREATED`, `ALIAS_FIB_ADDED`, `ALIAS_REPAIRED`, `ALIAS_UP` |
+| 2. Repair, create and raise the aliases | `wifi_alias_repair()`, `wifi_alias_add_fib()` | `cellular-control` needs a usable alias for either access (4.3) | `ALIAS_CREATED`, `ALIAS_FIB_ADDED`, `ALIAS_REPAIRED`, `ALIAS_UP` |
 | 3. Stop `ims_rrm`, then start it: `ims_service_start()` | see below | Before the reload: the ePDG settings reach only a rove manager that is already attached | |
 | 3a. `vpn_pps` with the ePDG adapter, then our patched `iked` | `wifi_epdg_vpn_prepare()` | `ims_rrm` has to be stopped for this, since its IPsec sessions live in `vpn_pps` (4.4, 4.6) | `EPDG_ADAPTER: patched copy linked`, `VPN_PPS: restarted with epdg`, `IKED: stopped`, `IKED: started` (or `IKED: second try`) |
 | 3b. Clear stale transport-mode SAs | `ims_ipsec_clear()` | Only while no `ims_rrm` runs (4.12) | `IPSEC_SA: <n> stale entries removed` |
@@ -155,18 +155,18 @@ The steps of `volte-internals.md` section 3 run as before up to the DCA push. Wi
 | 4. Wait 3 s | | For the new rove manager to attach to `cellular-control` | |
 | 5. Reload the carrier config, always, with the radio off | `carrier_publish_reload()` | `cellular-control` configures the ePDG only on a config load. A plain apply would skip the reload if the before-LTE apply already used it (seen on Koodo, 2.51-70). The radio is off meanwhile, as without Wi-Fi calling (`volte-internals.md` 4.5), since 2.51-105: `ims_rrm` already runs here, so it loses its LTE registration for about 10 s and registers again (4 of 4 starts on the Passport) | `CARRIER_RELOAD: radio off meanwhile`, `RADIO_ON: after <n> s`, `CARRIER_RELOADED` |
 | 6. Raise the aliases again | `wifi_alias_raise()` | The reload leaves them down, and `ims_rrm` on a down alias builds its SIP IPsec on a garbage address (4.3) | `ALIAS_UP: <n>` |
-| 7. Wait up to 60 s for a registration | `ims_registration_wait()` | IMS normally registers on LTE first | `CONNECTED` or `NOT_CONNECTED` |
+| 7. Wait up to 60 s for a registration | `ims_registration_wait()` | IMS can register on either access | `CONNECTED` or `NOT_CONNECTED` |
 
 There is no `ims_rrm` restart after the reload, unlike the path with Wi-Fi calling off: a restart detaches the rove manager, and `cellular-control` hands it the ePDG settings again only at the next reload (tested, Vodafone IT, 2.51-7). Every later `ims_rrm` start with Wi-Fi calling on is followed by `ims_registration_configure_epdg()` (3 s, reload, raise), for the same reason: the `INCOMING_RETRY` path, every reconnect attempt and `wifi_calling_restart()`.
 
 The VoLTE-off start and the "already connected" start (IMS registered and incoming ready, no `-r`) run none of these steps.
 
-### 3.4 After the reload: LTE first, then the tunnel
+### 3.4 After the reload: IMS access and the tunnel
 
 What follows is the stock chain with our patches. The log lines are `cellular-control`, rove manager (`rovemgr` buffer), `vpn_pps`, `iked` and `ims_rrm` slog lines, all collected by `volte-debug.sh`.
 
-1. `cellular-control` parses the block (`ims: Access type CELLULAR and ePDG`), configures the ePDG for the rove manager (`RmiConfigureEpdgConnection`; rove manager `CMD_ROVE_EPDG_CONFIGURE_REQ`) and brings up the LTE `ims` PDN through an alias (`Bound: alias0 <~~~> msm0`, `CA{ims} ... +<Bearer Ready>`). `EA{ims}` stays "connect on hold" until `CA{ims}` is connected: the ePDG waits for the LTE IMS bearer (tested, Vodafone IT, 2026-12-06).
-2. `ims_rrm` registers over LTE as usual.
+1. `cellular-control` parses the block (`ims: Access type CELLULAR and ePDG`) and configures the ePDG for the rove manager (`RmiConfigureEpdgConnection`, then `CMD_ROVE_EPDG_CONFIGURE_REQ`). The earlier `WifiAndCellular` setting held `EA{ims}` until `CA{ims}` connected. The `WifiOrCellular` setting in 3.1.0 lets the ePDG connect independently.
+2. Where LTE is available, `cellular-control` can bring up the LTE `ims` PDN through an alias (`Bound: alias0 <~~~> msm0`, `CA{ims} ... +<Bearer Ready>`) and `ims_rrm` can register over LTE.
 3. The rove manager builds the VPN profile (`load_vpn_profile: {"adapter":"epdg",...}`) and, with Wi-Fi up and its gates open, logs in (`Sent vpn_login`).
 4. `vpn_pps` hands the login to the ePDG adapter, which configures `iked` (`set gwip ...`, `set gwreqidtype fqdn`, the proposals) and starts the session.
 5. `iked` sends IKE_SA_INIT with the profile's proposals (`ike group/cipher/hash/prf: ...` per proposal), then IKE_AUTH with the NAI. The ePDG answers with an EAP-AKA challenge. The challenge goes `iked` → adapter (event socket) → `vpn_pps` → SIM, and the SIM's answer comes back the same way (`ike_assignAKAResponse`). `Finished IKE_AUTH exchange`.
@@ -240,7 +240,7 @@ The io-pkt module stays loaded until the next reboot: io-pkt cannot unload modul
 | Field | Value | Why |
 |---|---|---|
 | `IDR` | `aW1z` | The gateway ID `iked` asks for, base64 of `ims`; this `iked` base64-decodes IDs (tested, 2.51-21) |
-| `AccessConfiguration` | `WifiAndCellular` | IMS on either access |
+| `AccessConfiguration` | `WifiOrCellular` | Either access can start independently |
 | `AddressContinuity`, `DisableCellularWhenConnected` | `true` | Keep the IMS address across the handover; drop the LTE bearer once the tunnel serves IMS |
 | `routingDomain`, `gwAuth`, `gwLabel`, `gwPerimeter` | `epdg`, `pki`, `rim_trusted`, `global` | `pki`, `rim_trusted` and `global` are the rove manager's own defaults (traced) |
 | `gwReqIdType` | `fqdn` | The requested IDr as a name, as Android does |
@@ -417,16 +417,12 @@ Every `ims_rrm` start also clears the routes its last run asked for (`IMS_ROUTE_
 |---|---|---|
 | Registered, LTE or Wi-Fi | As in `volte-internals.md` section 7, plus the SA count every 600 s (4.12) | |
 | Unregistered, `ims_rrm` running | No reconnect loop: a restart detaches the rove manager and ends any Wi-Fi attempt. Every 60 s the full alias repair; a repair restarts at once. After 180 s while Wi-Fi (`bcm*`) is the default interface, or 60 s while it is not, and the phone idle: a restart in the startup order. The wait doubles each time, up to 30 min (10 min without Wi-Fi) | `WIFI_CALLING_RESTART: interworking alias repaired`, `WIFI_CALLING_RESTART: IMS not registered` |
-| Unregistered with a tunnel up (an `ipsecN` interface with an address) | No restart while the tunnel is up (since 2.51-88). Once per tunnel, after 45 s, the SIP sockets are logged; the alias is raised on every pass of those 45 s, since `cellular-control` leaves it down each time it binds it. The rules above apply once the tunnel is gone | `SIP_SOCKET: <netstat line>`, `WIFI_TUNNEL_UNREGISTERED: not restarting ims_rrm while the tunnel is up` |
+| Unregistered with a tunnel up (an `ipsecN` interface with an address) | Raise the alias on every pass for the first 45 s, since `cellular-control` leaves it down each time it binds it. Log the SIP sockets once per tunnel after 45 s. The first restart is eligible after 90 s, while the phone is idle. The wait doubles up to 30 min after successive stalls | `SIP_SOCKET: <netstat line>`, `WIFI_TUNNEL_UNREGISTERED` |
 | `ims_rrm` gone (crashed) | Restarted at the next 10 s check, not after the 60 s grace (since 2.51-122) | `RECONNECT_ATTEMPT` |
 | `ims_rrm` not running | The normal reconnect, with `ims_registration_configure_epdg()` after each attempt's start | `RECONNECT_ATTEMPT`, then `CARRIER_RELOADED` |
-| LTE, SIM or data lost | The state-change path of `volte-internals.md` section 7: an LTE loss leaves `ims_rrm` running, and the health check does nothing until LTE, SIM and data are back | `DROPPED: LTE_LOST` |
+| Access, SIM or data lost | Wi-Fi as the default interface can keep the system ready when LTE drops. If both accesses go away, `ims_rrm` stays running and the health check waits for access, SIM and data readiness | `READY_ON_WIFI`, `DROPPED: LTE_LOST`, or `DROPPED: WIFI_LOST` |
 
-`wifi_calling_restart()` is stop, start, 3 s, reload, raise. 180 s is there so an ePDG attempt (IKE, EAP-AKA, REGISTER, well under a minute) is not cut short; without Wi-Fi there is none to protect. The stuck cases seen: a failed LTE bearer bind left the ePDG on hold, a `403` over the tunnel left `ims_rrm` idle, and after Wi-Fi went away `ims_rrm` sent unanswered refreshes on LTE (Koodo, 2.51-71, before 0x1fc032). The 60 s case was added in 2.51-72 and has not been seen firing in a log.
-
-The tunnel row has a history. 2.51-83 restarted `ims_rrm` after 45 s over a working tunnel, for a first REGISTER over Wi-Fi that was sent while the alias had no address and never retried (Vodafone UA). On Spark NZ that restart killed a tunnel that worked and left LTE IMS refused with ESM #54 until a reboot (3.7, 4.13), so 2.51-88 took it out. A stall over a live tunnel is no longer recovered automatically; turning Wi-Fi off and on recovers it (expected, not seen).
-
-A consequence of the last row: with no LTE, the daemon does not supervise a Wi-Fi registration at all (inferred from the code). A Wi-Fi registration does survive the loss of LTE (tested, Koodo, 2.51-69).
+`wifi_calling_restart()` stops and starts IMS, waits 3 s, reloads the carrier profile and raises the aliases. With the radio powered on and LTE absent, the monitor allows one automatic recovery reload until LTE returns. That limit avoids repeatedly interrupting 2G or 3G service. With the radio off, the usual Wi-Fi recovery interval applies.
 
 ### 4.12 The 32-SA limit (`ims_ipsec`)
 
@@ -554,7 +550,8 @@ The first non-Passport tunnel, and the carrier that exposed most of what 2.51-80
 
 ### Other carriers and phones
 
-- No other carrier has run Wi-Fi calling. Any network whose 3GPP ePDG name resolves gets the switch.
+- On T-Mobile Poland, 3.0.0-35-debug brought up ePDG and registered IMS while the cellular IMS bearer was disconnected. Registration survived the move to GSM. On entering airplane mode, Wi-Fi briefly disconnected. The same daemon and IMS process established a new tunnel and registered about three seconds after Wi-Fi returned. An incoming and an outgoing Wi-Fi call connected with LTE present, with GSM only, and in airplane mode.
+- Beeline and MegaFon both carried Wi-Fi calls in field tests. Wi-Fi calling was also reported working on MTS.
 - The CoopVoce Classic runs the Wi-Fi code with a dummy gateway (`192.0.2.1` in `epdg-gw-222-053`), so IMS runs over an alias without an ePDG: that is how patches N and P were confirmed on LTE, and where the handover flag was set and cleared by hand (3.7). It cannot show a tunnel or a handover.
 - The test Passport with a CoopVoce SIM, forced on with the Vodafone IT block, reached IKE_AUTH and was refused, as expected for a SIM of another network; it served to test the alias fixes (2.51-47).
 - The Q10 and the Classic (MSM8960) ran the crypto move and its SA tests without a tunnel; the Classic registered LTE IMS through it (tested, 2026-12-09).
@@ -562,12 +559,10 @@ The first non-Passport tunnel, and the carrier that exposed most of what 2.51-80
 ## 7. Known limits and open problems
 
 **Coverage**
-- **Nothing starts without LTE.** The daemon waits for LTE before deciding (`WAITING_FOR_LTE`), and the stock ePDG waits for the LTE IMS bearer. A phone that boots or installs with no LTE (no coverage, airplane mode with Wi-Fi) never gets Wi-Fi calling. Once registered over Wi-Fi, it survives losing LTE.
-- **No supervision without LTE.** The health check is skipped while LTE is lost, so a failed Wi-Fi registration with no LTE is not restarted (inferred from the code).
+- **Cold boot in airplane mode.** A running phone recovered Wi-Fi calling after switching to airplane mode. Booting directly into airplane mode with Wi-Fi enabled still needs a phone test.
 - **Wi-Fi to LTE gap.** Registration from scratch takes 1 to 6 s since patches T and U, but 22 s unregistered was seen once before them, with an incoming call over 3G meanwhile. The 60 s restart is the backstop.
 - **The first tunnel of a rove-in can be deleted by the gateway** (the race in 3.4, not patched). The second one works since patches K and N; the cost is a few seconds and one refused LTE request.
-- **A registration that stalls over a live tunnel is not restarted** (4.11), on purpose. Turning Wi-Fi off and on should recover it (expected, not seen).
-- **IPv4 inner addresses** are untested: every tunnel so far had an IPv6 inner address. Twice on Vodafone IT, `ims_rrm` tried the LTE bearer's IPv4 P-CSCFs through the IPv6-only alias and could not connect (2.51-32 and 2.51-40; why it chose them was not read).
+- **IPv4 inner addresses** work on Beeline and T-Mobile Poland. Twice on Vodafone IT, `ims_rrm` tried the LTE bearer's IPv4 P-CSCFs through an IPv6-only alias and could not connect (2.51-32 and 2.51-40).
 - **Emergency calls over Wi-Fi** have not been checked.
 - **Outgoing SMS over Wi-Fi** is not in any log; it needs the `sms-over-ims` switch (inferred).
 
@@ -647,3 +642,4 @@ Take the bundle within a minute or two of the event. Read in this order; each st
 | 2026-12-16 | 2.51-101 to 2.51-121 | Vodafone IT: sockets follow the address (2.51-101, -103), one REGISTER per move (2.51-104), radio off with Wi-Fi calling too (2.51-105), Cellular-Network-Info: **first call over Wi-Fi on Vodafone IT** (2.51-106, -107, the latter without the QCI-1 wait), P-CSCF swap restart (2.51-108), for every carrier with the real cell age (2.51-109), tunnel closed before every stop (2.51-110); the IMS signalling switch in the app (2.51-112); the Wi-Fi calling icon (2.51-117); weak-LTE fallback (2.51-120); renewal retry and drop snapshot (2.51-121) |
 | 2026-12-17 | 2.51-122 to 2.51-126 | Radio ON confirmed, netmon lock, crashed `ims_rrm` restarted at once, new UAS port on the renewal retry (2.51-122); the modem's handover flag cleared after each tunnel (2.51-123, run on Spark NZ); modem recorder fixes (2.51-124, -125); the IMEI-free Contact test for Telekom DE (2.51-126). 2.51-126 is the last test build |
 | 2026-12-17 | 3.0.0-1 | Same code as 2.51-126. Public edition of this document: testers not named, private notes left out |
+| 2026-12-21 | 3.1.0 | Wi-Fi calling can start before LTE is available. Tested on T-Mobile Poland through LTE loss, forced GSM and a fresh tunnel in airplane mode. See the [changelog](../CHANGELOG.md). |

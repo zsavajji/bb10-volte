@@ -283,12 +283,13 @@ static void test_network_list(void)
     assert(wifi_epdg_gateway_pfs("", "") == 0);
 
     /* pfs and imei are words after the name, in any order, whole words only. */
-    write_file(path, "20201 - pfs imei\n20202 - imei pfs\n20203 epdg.example.net imei\n20204 - pfsx\n20205 - imei2\n20208 - imei ipv4\n20209 - ipv42\n"
+    write_file(path, "20201 - pfs imei\n20202 - imei pfs\n20203 epdg.example.net imei\n20204 - pfsx\n20205 - imei2\n20208 - imei ipv4\n20209 - ipv42\n20210 - pfs imeisv\n20211 - imeisv2\n"
                      "20206 pfs\n* - pfs imei\n", 0644);
     assert(wifi_epdg_gateway_pfs("202", "01") == 1 && wifi_epdg_gateway_imei("202", "01") == 1);
     assert(wifi_epdg_gateway_ipv4("202", "01") == 0 && wifi_epdg_gateway_ipv4("202", "07") == 0);
     assert(wifi_epdg_gateway_ipv4("202", "08") == 1 && wifi_epdg_gateway_imei("202", "08") == 1);
     assert(wifi_epdg_gateway_ipv4("202", "09") == 0);
+    assert(wifi_epdg_gateway_imei("202", "10") == 2 && wifi_epdg_gateway_imei("202", "11") == 0);
     assert(wifi_epdg_gateway_pfs("202", "02") == 1 && wifi_epdg_gateway_imei("202", "02") == 1);
     assert(wifi_epdg_gateway_pfs("202", "03") == 0 && wifi_epdg_gateway_imei("202", "03") == 1);
     assert(wifi_epdg_gateway_pfs("202", "04") == 0 && wifi_epdg_gateway_imei("202", "04") == 0);
@@ -325,17 +326,19 @@ static void test_shipped_network_list(void)
             continue;
         assert(line[0] != ' ' && line[strlen(line) - 1] != ' ' && !strstr(line, "  ")); /* single spaces */
         char *save = NULL, *key = strtok_r(line, " ", &save), *name = strtok_r(NULL, " ", &save);
-        int pfs = 0, imei = 0, ipv4 = 0;
+        int pfs = 0, imei = 0, imeisv = 0, ipv4 = 0;
         assert(key && name);
         for (char *w = strtok_r(NULL, " ", &save); w; w = strtok_r(NULL, " ", &save))
         {
-            int *flag = strcmp(w, "pfs") == 0 ? &pfs : strcmp(w, "imei") == 0 ? &imei : strcmp(w, "ipv4") == 0 ? &ipv4 : NULL;
+            int *flag = strcmp(w, "pfs") == 0 ? &pfs : strcmp(w, "imei") == 0 ? &imei : strcmp(w, "imeisv") == 0 ? &imeisv
+                       : strcmp(w, "ipv4") == 0 ? &ipv4 : NULL;
             assert(flag && !*flag); /* a known flag, once */
             *flag = 1;
         }
+        assert(!(imei && imeisv));
         size_t n = strlen(key), len = strlen(name);
         assert((n == 5 || n == 6) && strspn(key, "0123456789") == n);
-        assert(strcmp(name, "-") == 0 ? pfs || imei || ipv4
+        assert(strcmp(name, "-") == 0 ? pfs || imei || imeisv || ipv4
                                        : len >= 1 && len <= 63 &&
                                              strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == len);
         for (size_t i = 0; i < nkeys; i++)
@@ -346,7 +349,7 @@ static void test_shipped_network_list(void)
         beeline += strcmp(key, "25099") == 0 && imei && ipv4;
         megafon += strcmp(key, "25002") == 0 && imei && ipv4;
         mts += strcmp(key, "25001") == 0 && pfs;
-        tmobile += strcmp(key, "26002") == 0 && imei;
+        tmobile += strcmp(key, "26002") == 0 && imeisv;
     }
     fclose(f);
     assert(telus == 1 && beeline == 1 && megafon == 1 && mts == 1 && tmobile == 1);

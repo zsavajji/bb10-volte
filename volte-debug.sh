@@ -26,8 +26,9 @@ SLOG_BUFFERS=bb10_volte,ims_rrm,ims_rrm_if,qct_rrm,cellular_control,carrier_mgr,
 # <secret>, whatever they hold. The label line itself is printed as it is (n), and the loop goes on to the next label.
 # (A 3.0.0-14-debug report showed them: the rules below only hide digits.)
 # The IMEI, which iked sends in a DEVICE_IDENTITY notify for networks marked "imei" in data/epdg-networks (type 41101 =
-# a0 8d, then the data 00 09 01 and the 15 digits as 8 BCD bytes): in a dump row whose text is gone, what follows
-# a0 8d, or 00 09 01 at the start of a value's first row, becomes <device id> (anywhere in a row it also hid a gateway's
+# a0 8d, then the data 00 09 01 and the 15 digits as 8 BCD bytes; 00 09 02 and the IMEISV's 16 on "imeisv" networks):
+# in a dump row whose text is gone, what follows a0 8d, or 00 09 01/02 at the start of a value's first row, becomes
+# <device id> (anywhere in a row it also hid a gateway's
 # own notify once). In any other dump row, two neighbouring bytes of the phone's own IMEI (read from
 # deviceproperties, BCD built here) become xx xx, and so does a byte next to one already masked, until nothing changes.
 # Both run before the digit and hex rules can change those bytes. VOLTE_DEVICE_PROPERTIES replaces the PPS path (tests).
@@ -60,7 +61,7 @@ tv"
         -e "$key_sed" \
         -e 's/(\* [0-9a-fA-F]{4}( [0-9a-fA-F]{2}){1,8}( ?( [0-9a-fA-F]{2}){1,8})?) .*/\1/' \
         -e 's/(\* [0-9a-fA-F]{4}(  ?[0-9a-fA-F]{2})*  ?a0  ?8d) .*/\1 <device id>/I' \
-        -e 's/(\* 0000  ?00  ?09  ?01) .*/\1 <device id>/' \
+        -e 's/(\* 0000  ?00  ?09  ?0[12]) .*/\1 <device id>/' \
         -e "$imei_sed" \
         -e :a -e 's/(\* [0-9a-fA-F]{4}(  ?[0-9a-fA-Fx]{2})*  ?3)[0-9]\b/\1x/' -e ta \
         -e '/(Authorization|WWW-Authenticate)[ ]*:[ ]*Digest /I!s/(Authorization|WWW-Authenticate|Proxy-Authenticate|Authentication-Info)[ ]*:.*/\1: <hidden>/Ig' \

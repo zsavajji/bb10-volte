@@ -891,6 +891,49 @@ static void t_iked_imei_unreadable(void)
     }
 }
 
+/* "imeisv": the IMEI's first 14 digits and the SVN of the sv.numbers line that holds the HardwareID. */
+static void setup_imeisv(const char *svn_list)
+{
+    setup_imei("25099 - imeisv\n", "@deviceproperties\nIMEI::123456789012345\n");
+    mkdir(mapped("/pps/system"), 0755);
+    mkdir(mapped("/pps/system/nvram"), 0755);
+    mkdir(mapped("/radio"), 0755);
+    mkdir(mapped("/radio/etc"), 0755);
+    put_text("/pps/system/nvram/deviceinfo", "@deviceinfo\nHardwareIDx::0x1\nHardwareID::0x87002C0A\n");
+    if (svn_list)
+        put_text("/radio/etc/sv.numbers", svn_list);
+    else
+        unlink(mapped("/radio/etc/sv.numbers"));
+}
+
+static void t_iked_imeisv(void)
+{
+    setup_imeisv("0x87002c0b,07\nPassport 0x87002c0a,20\n");
+    CHECK_STR("path", wifi_patches_iked_binary(), "/init/iked");
+    EXPECT_EVENTS("umask 027", "spawn /proc/boot/pathtrust !/init/iked", "umask 022", "chown /init/iked 0:0",
+                  "chmod /init/iked 750", "spawn /proc/boot/pathtrust !/init/iked",
+                  "log [BBE] IKED_IMEI: IMEISV for 25099");
+    size_t len;
+    unsigned char *out = get_file("/init/iked", &len);
+    CHECK_INT("imeisv data", memcmp(out + 0x9c5bc, "\x00\x09\x02\x21\x43\x65\x87\x09\x21\x43\x02", 11), 0);
+    free(out);
+
+    /* No sv.numbers, or no line for this HardwareID, or no number after the comma: the IMEI. */
+    const char *const lists[] = {NULL, "0x87002c0b,07\n", "0x87002c0a\n,20\n", "0x87002c0a,x\n", "0x87002c0a,100\n"};
+    for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++)
+    {
+        setup_imeisv(lists[i]);
+        CHECK_STR("path", wifi_patches_iked_binary(), "/init/iked");
+        EXPECT_EVENTS("log [BBE] IKED_IMEI: no SVN found, IMEI instead of IMEISV", "umask 027",
+                      "spawn /proc/boot/pathtrust !/init/iked", "umask 022", "chown /init/iked 0:0",
+                      "chmod /init/iked 750", "spawn /proc/boot/pathtrust !/init/iked",
+                      "log [BBE] IKED_IMEI: on for 25099");
+        out = get_file("/init/iked", &len);
+        CHECK_INT(lists[i] ? lists[i] : "no sv.numbers", memcmp(out + 0x9c5bc, FAKE_IMEI_DATA, 11), 0);
+        free(out);
+    }
+}
+
 int main(void)
 {
     char base[] = "/tmp/patched-bin-XXXXXX";
@@ -945,6 +988,7 @@ int main(void)
     RUN_S(t_iked_imei);
     RUN_S(t_iked_imei_not_marked);
     RUN_S(t_iked_imei_unreadable);
+    RUN_S(t_iked_imeisv);
 
     char cmd[400];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", base);

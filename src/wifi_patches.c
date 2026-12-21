@@ -8,7 +8,9 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 #include <sys/pathmgr.h>
 #include <sys/stat.h>
@@ -308,31 +310,82 @@ static const patch_t iked_patches[] = {
 #define IKED_COUNT (sizeof(iked_patches) / sizeof(iked_patches[0]))
 #define DEVICE_PROPERTIES "/pps/services/private/deviceproperties"
 
-/* The DEVICE_IDENTITY notify data from the phone's IMEI (the "IMEI::" line of deviceproperties, exactly 15 digits):
-   length 9, identity type 1 (IMEI), then the digits as BCD, low nibble first, the last byte's high nibble 0xf.
-   Returns 0 when there is no such line. */
-static int imei_notify_data(unsigned char data[IKED_IMEI_LEN])
+/* The value after "<name>:" and its PPS type field in a PPS object's text ("name::value" or "name:type:value"), up to
+   the line's end, or NULL. */
+static const char *pps_value(const char *text, const char *name, size_t *len)
 {
-    char text[512];
-    const char *p;
-    int i;
+    size_t n = strlen(name), type;
 
-    if (read_file(DEVICE_PROPERTIES, text, sizeof(text)) <= 0)
+    for (const char *p = text; p; p = strchr(p, '\n'))
+    {
+        p += *p == '\n';
+        if (strncmp(p, name, n) != 0 || p[n] != ':')
+            continue;
+        type = strcspn(p + n + 1, ":\n");
+        if (p[n + 1 + type] != ':')
+            continue;
+        p += n + 2 + type;
+        *len = strcspn(p, "\n");
+        return p;
+    }
+    return NULL;
+}
+
+/* The IMEISV's software version number (SVN), 0-99, or -1. qct_rrm's ru_GetSvnNum (radio 10.3.3, file 0x6dadc) reads
+   it at start from the line of /radio/etc/sv.numbers that holds the HardwareID of /pps/system/nvram/deviceinfo (a case
+   blind match), as the decimal number after the next comma, and writes it to the modem (NV 5153). The Passport's
+   log: "HWID 0x87002c0a found svn 20". */
+static int imeisv_svn(void)
+{
+    static char list[16384];
+    char info[2048], hwid[32];
+    const char *v;
+    size_t len;
+
+    if (read_file("/pps/system/nvram/deviceinfo", info, sizeof(info)) <= 0 || !(v = pps_value(info, "HardwareID", &len)) ||
+        len == 0 || len >= sizeof(hwid) || read_file("/radio/etc/sv.numbers", list, sizeof(list)) <= 0)
+        return -1;
+    memcpy(hwid, v, len);
+    hwid[len] = '\0';
+    for (const char *p = list; *p; p++)
+    {
+        if (strncasecmp(p, hwid, len) != 0)
+            continue;
+        const char *comma = strchr(p + len, ',');
+        if (!comma || memchr(p, '\n', (size_t)(comma - p)) || comma[1] < '0' || comma[1] > '9')
+            return -1;
+        long svn = strtol(comma + 1, NULL, 10);
+        return svn <= 99 ? (int)svn : -1;
+    }
+    return -1;
+}
+
+/* The DEVICE_IDENTITY notify data from the phone's IMEI (the "IMEI::" line of deviceproperties, exactly 15 digits):
+   length 9, identity type 1 (IMEI), then the digits as BCD, low nibble first, the last byte's high nibble 0xf. With
+   sv set and the SVN known, type 2 (IMEISV): the IMEI's first 14 digits and the two of the SVN, no filler. This is
+   what Android's Iwlan sends whenever the SVN is known (Ike3gppDeviceIdentityUtils, AOSP). T-Mobile PL's gateway asks
+   for type 2 ("data=000102" in its IKE_AUTH answer, 3.0.0-32-debug, 2026-12-20) and refused the login with the IMEI.
+   Returns 0 when there is no IMEI, 1 for an IMEI, 2 for an IMEISV. */
+static int imei_notify_data(unsigned char data[IKED_IMEI_LEN], int sv)
+{
+    char text[512], digits[17];
+    const char *p;
+    size_t len;
+    int i, last, svn = sv ? imeisv_svn() : -1;
+
+    if (read_file(DEVICE_PROPERTIES, text, sizeof(text)) <= 0 || !(p = pps_value(text, "IMEI", &len)) || len != 15 ||
+        strspn(p, "0123456789") < 15)
         return 0;
-    p = strncmp(text, "IMEI::", 6) == 0 ? text : strstr(text, "\nIMEI::");
-    if (!p)
-        return 0;
-    p += *p == '\n' ? 7 : 6;
-    for (i = 0; i < 15 && p[i] >= '0' && p[i] <= '9'; i++)
-        ;
-    if (i < 15 || (p[15] != '\0' && p[15] != '\n'))
-        return 0;
+    memcpy(digits, p, 15);
+    if (svn >= 0)
+        snprintf(digits + 14, 3, "%02d", svn);
+    last = svn >= 0 ? digits[15] - '0' : 0xf;
     data[0] = 0x00;
     data[1] = 0x09;
-    data[2] = 0x01;
+    data[2] = svn >= 0 ? 0x02 : 0x01;
     for (i = 0; i < 8; i++)
-        data[3 + i] = (unsigned char)((p[2 * i] - '0') | (i < 7 ? (p[2 * i + 1] - '0') << 4 : 0xf0));
-    return 1;
+        data[3 + i] = (unsigned char)((digits[2 * i] - '0') | (i < 7 ? digits[2 * i + 1] - '0' : last) << 4);
+    return svn >= 0 ? 2 : 1;
 }
 
 const char *wifi_patches_iked_binary(void)
@@ -349,8 +402,11 @@ const char *wifi_patches_iked_binary(void)
     snprintf(path, sizeof(path), "%s/iked", g_init_path);
     wanted = access(verbose, F_OK) == 0 ? 1u << PATCH_IKED_VERBOSE : 0;
     memcpy(table, iked_patches, sizeof(table));
-    if (wifi_epdg_gateway_imei(g_sim.mcc, g_sim.mnc) && !(have = imei_notify_data(data)))
+    int want = wifi_epdg_gateway_imei(g_sim.mcc, g_sim.mnc);
+    if (want && !(have = imei_notify_data(data, want == 2)))
         log_msg("[BBE] IKED_IMEI: no IMEI found");
+    else if (want == 2 && have == 1)
+        log_msg("[BBE] IKED_IMEI: no SVN found, IMEI instead of IMEISV");
     for (size_t i = 0; have && i < IKED_COUNT; i++)
     {
         if (table[i].off == IKED_IMEI_DATA)
@@ -377,6 +433,6 @@ const char *wifi_patches_iked_binary(void)
     if (!ok)
         return IKED_SYSTEM;
     if (imei)
-        log_msg("[BBE] IKED_IMEI: on for %s%s", g_sim.mcc, g_sim.mnc);
+        log_msg("[BBE] IKED_IMEI: %s for %s%s", have == 2 ? "IMEISV" : "on", g_sim.mcc, g_sim.mnc);
     return path;
 }

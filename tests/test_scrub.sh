@@ -118,6 +118,7 @@ Dec 18 20:13:12.704                  iked.22007946          iked_logger      0  
 # 00 09 01 (its data) goes; elsewhere neighbouring BCD bytes of the phone's IMEI become xx (a row with neither marker)
 Dec 18 20:13:12.705                  iked.22007946          iked_logger      0  [Debug] * 0020 00 0d a0 8d 00 09 01 21  43 65 87 09 21 43 f5 00 ......!Ce...!C..
 Dec 18 20:13:12.706                  iked.22007946          iked_logger      0  [Debug] * 0000 00 09 01 21 43 65 87 09  21 43 f5                ...!Ce....!C.
+Dec 18 20:13:12.706                  iked.22007946          iked_logger      0  [Debug] * 0000 00 09 02 21 43 65 87 09  21 43 02                ...!Ce....!C.
 Dec 18 20:13:12.707                  iked.22007946          iked_logger      0  [Debug] * 0040 5a 5b 5c 5d 5e 5f 87 09  21 43 5a 5b          Z[.]^_..!CZ[
 # Key material under its label goes whole; a row that merely holds 00 09 01 in the middle, and a value that is no key, stay
 Dec 18 20:13:12.708                  iked.22007946          iked_logger      0  [Packet] * 0020 29 00 00 08 01 00 00 24  00 00 00 09 01 02 0a 0b ).....$ ........
@@ -312,6 +313,7 @@ kept 'AT_IDENTITY <digits> 40 6e'
 kept 'Notify data 30 32 00 0c'
 kept '[Debug] * 0020 00 0d a0 8d <device id>'
 kept '[Debug] * 0000 00 09 01 <device id>'
+kept '[Debug] * 0000 00 09 02 <device id>'
 kept '[Debug] * 0040 5a 5b 5c 5d 5e 5f xx xx  xx xx 5a 5b'
 kept '[Packet] * 0020 29 00 00 08 01 00 00 24  00 00 00 09 01 02 0a 0b'
 gone 'A3 86 3A 58'

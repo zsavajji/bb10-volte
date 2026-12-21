@@ -249,7 +249,7 @@ int wifi_epdg_gateway_pfs(const char *mcc, const char *mnc)
 
 int wifi_epdg_gateway_imei(const char *mcc, const char *mnc)
 {
-    return network_flag(mcc, mnc, "imei");
+    return network_flag(mcc, mnc, "imeisv") ? 2 : network_flag(mcc, mnc, "imei");
 }
 
 int wifi_epdg_gateway_ipv4(const char *mcc, const char *mnc)

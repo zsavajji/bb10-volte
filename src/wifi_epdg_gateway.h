@@ -31,7 +31,8 @@ int wifi_epdg_gateway_refresh(const char *mcc, const char *mnc);
    name). */
 int wifi_epdg_gateway_pfs(const char *mcc, const char *mnc);
 
-/* 1 when data/epdg-networks marks this network for the IMEI in the Wi-Fi calling login (the word "imei"). */
+/* 1 when data/epdg-networks marks this network for the IMEI in the Wi-Fi calling login (the word "imei"), 2 for the
+   IMEISV (the word "imeisv"), else 0. */
 int wifi_epdg_gateway_imei(const char *mcc, const char *mnc);
 
 /* 1 when the list marks it "ipv4": the login asks the gateway for an IPv4 inner address and P-CSCF, not IPv6. */

@@ -113,10 +113,12 @@ static int start_vpn_pps(const char *adapters)
     return started;
 }
 
-/* The network settings that live in the running programs: the IMEI in iked's copy, IPv4 in the adapter's. */
+/* The network settings that live in the running programs: the IMEI or IMEISV in iked's copy, IPv4 in the adapter's.
+   IMEISV is bit 2, so the values written by earlier builds keep their meaning. */
 static int login_settings(void)
 {
-    return wifi_epdg_gateway_imei(g_sim.mcc, g_sim.mnc) | wifi_epdg_gateway_ipv4(g_sim.mcc, g_sim.mnc) << 1;
+    int imei = wifi_epdg_gateway_imei(g_sim.mcc, g_sim.mnc);
+    return (imei != 0) | wifi_epdg_gateway_ipv4(g_sim.mcc, g_sim.mnc) << 1 | (imei == 2) << 2;
 }
 
 /* vpn_pps loads its adapters once, at start, so adding epdg means restarting it, once: the pid file

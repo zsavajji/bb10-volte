@@ -274,7 +274,7 @@ int carrier_publish_refresh_list(int force)
     return g_refresh_ret;
 }
 void carrier_publish_link_list(void) { ev("carrier_publish_link_list"); }
-void daemon_ready_wait(void) { ev("daemon_ready_wait"); }
+int daemon_ready_wait(void) { ev("daemon_ready_wait"); return 0; }
 bool wifi_calling_decide(bool lookup)
 {
     ev("wifi_calling_decide %d", lookup);

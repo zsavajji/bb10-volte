@@ -194,15 +194,19 @@ int daemon_monitor_run_until_stopped(int with_berry)
 }
 void carrier_publish_fix_before_lte(void) { ev("carrier_publish_fix_before_lte"); }
 static char g_decided_for[16]; /* the SIM network wifi_calling_decide() saw */
+int g_wifi_calling;
+static int g_cached_gateway, g_dns_gateway;
+bool wifi_calling_paused(void) { return false; }
 bool wifi_calling_decide(bool lookup)
 {
     ev("wifi_calling_decide %d", lookup);
     snprintf(g_decided_for, sizeof(g_decided_for), "%s/%s", g_sim.mcc, g_sim.mnc);
-    return false;
+    g_wifi_calling = lookup ? g_dns_gateway : g_cached_gateway;
+    return g_wifi_calling;
 }
 
 /* Fake PPS objects, one text per path (NULL: unreadable). */
-static const char *g_radio, *g_uicc, *g_data, *g_phone, *g_ims, *g_ir92;
+static const char *g_radio, *g_uicc, *g_data, *g_phone, *g_ims, *g_ir92, *g_net;
 
 int read_file(const char *path, char *buf, size_t max_len)
 {
@@ -219,6 +223,8 @@ int read_file(const char *path, char *buf, size_t max_len)
         text = g_ims;
     else if (strcmp(path, IR92_PATH) == 0)
         text = g_ir92;
+    else if (strcmp(path, NET_STATUS_PATH) == 0)
+        text = g_net;
     else
     {
         fprintf(stderr, "FAIL: read_file(%s)\n", path);
@@ -282,6 +288,7 @@ int ppsparse(char **pbuf, const char *objnames[], const char *attrnames[], pps_a
 #define DATA_OFF_TXT "@status_persistent\ndata_service_mode::OFF\n"
 #define PHONE_IDLE "@status\nphone_state::idle\n"
 #define PHONE_ACTIVE "@status\nphone_state::active\n"
+#define NET_WIFI "@status_public\ndefault_interface::bcm0\n"
 
 static void world(void)
 {
@@ -292,6 +299,10 @@ static void world(void)
     g_ims = "@status_public\nallowVoLteProvisioning::1\n";
     g_ir92 = "@ir92\nUsePreconditions:b:true\nSMS_Format::3GPP\n";
     g_flag = NULL;
+    g_net = NULL;
+    g_wifi_calling = 0;
+    g_cached_gateway = 0;
+    g_dns_gateway = 0;
 }
 
 #define LOST_LTE "log [BBE] DROPPED: LTE_LOST", "verbose Connection dropped: LTE network lost"
@@ -435,6 +446,29 @@ static void t_is_state_ready(void)
     CHECK_INT("non-zero", radio_state_ready(&big), 1);
     radio_state_t neg = {-1, 1, 1};
     CHECK_INT("negative", radio_state_ready(&neg), 1);
+}
+
+static void t_wifi_only_state(void)
+{
+    g_radio = RADIO_3G;
+    g_net = NET_WIFI;
+    radio_state_t state = radio_state_read();
+    CHECK_INT("Wi-Fi calling off", radio_state_ready(&state), 0);
+
+    g_wifi_calling = 1;
+    state = radio_state_read();
+    CHECK_INT("Wi-Fi calling on", radio_state_ready(&state), 1);
+    CHECK_INT("LTE is still absent", state.lte_ok, 0);
+
+    g_data = DATA_OFF_TXT;
+    state = radio_state_read();
+    CHECK_INT("data is required", radio_state_ready(&state), 0);
+
+    g_data = DATA_ON;
+    g_net = NULL;
+    state = radio_state_read();
+    CHECK_INT("Wi-Fi lost", radio_state_ready(&state), 0);
+    EXPECT_NONE();
 }
 
 /* ====================================================================================== */
@@ -792,6 +826,26 @@ static void t_wait_ready_at_once(void)
     EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
 }
 
+static void t_wait_wifi_without_gateway_cache(void)
+{
+    g_radio = RADIO_3G;
+    g_net = NET_WIFI;
+    g_flag = "/test/data/wifi-calling";
+    g_dns_gateway = 1;
+    CHECK_INT("gateway refreshed from Wi-Fi", daemon_ready_wait(), 1);
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0",
+                  "wifi_calling_decide 1", "log [BBE] READY_ON_WIFI");
+}
+
+static void t_wait_wifi_from_gateway_cache(void)
+{
+    g_radio = "@status_public\npower_status::OFF\n";
+    g_net = NET_WIFI;
+    g_cached_gateway = 1;
+    CHECK_INT("gateway still to be refreshed", daemon_ready_wait(), 0);
+    EXPECT_EVENTS("daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0", "log [BBE] READY_ON_WIFI");
+}
+
 static void t_wait_failures_logged_on_change(void)
 {
     set_failure(g_script[0]);
@@ -993,6 +1047,7 @@ int main(void)
     RUN(t_get_state);
     RUN(t_ims_without_data);
     RUN(t_is_state_ready);
+    RUN(t_wifi_only_state);
     RUN(t_transition_lost);
     RUN(t_transition_restored);
     RUN(t_transition_silent);
@@ -1004,6 +1059,8 @@ int main(void)
     RUN(t_ready_waits_for_lte);
     RUN(t_ready_waits_for_lte_once);
     RUN(t_wait_ready_at_once);
+    RUN(t_wait_wifi_without_gateway_cache);
+    RUN(t_wait_wifi_from_gateway_cache);
     RUN(t_wait_failures_logged_on_change);
     RUN(t_wait_busy_until);
     RUN(t_wait_busy_timeout);

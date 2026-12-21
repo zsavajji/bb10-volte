@@ -269,12 +269,12 @@ int ims_ipsec_sa_count(void) { return g_sa_count; }
 
 radio_state_t radio_state_read(void)
 {
-    radio_state_t s = {1, 1, 1};
+    radio_state_t s = g_radio_state;
     if (g_state_lost_at && g_now >= g_state_lost_at)
         s.data_ok = 0;
     return s;
 }
-int radio_state_ready(const radio_state_t *st) { return st->lte_ok && st->sim_ok && st->data_ok; }
+int radio_state_ready(const radio_state_t *st) { return (st->lte_ok || st->wifi_ok) && st->sim_ok && st->data_ok; }
 
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
 {
@@ -975,6 +975,50 @@ static void t_health_wifi_alias(void)
 #define WIFI_STUCK_RESTART                                                                                         \
     "log [BBE] WIFI_CALLING_RESTART: IMS not registered", "ims_service_stop", "ims_service_start", "sleep 3",             \
         "carrier_publish_reload", "wifi_alias_raise"
+
+static void t_health_wifi_only_reload_is_bounded(void)
+{
+    int was_ready = 0;
+    g_radio_state = (radio_state_t){0, 1, 1, 1};
+    g_wifi_calling = 1;
+    g_pps_lte = 0;
+
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now = T0 + 180;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", "log [BBE] WIFI_ONLY_RECOVERY: one IMS reload while LTE is absent",
+                  WIFI_STUCK_RESTART);
+
+    g_now += 1800;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+
+    g_radio_state.wifi_ok = 0;
+    g_pps_wifi_off = 1;
+    g_now += 1800;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+
+    g_radio_state.wifi_ok = 1;
+    g_pps_wifi_off = 0;
+    g_now += 60;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    g_now += 180;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair");
+
+    /* A Wi-Fi reconnect does not grant another reload. LTE service renews the budget. */
+    g_radio_state.lte_ok = 1;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_radio_state.lte_ok = 0;
+    g_now += 360;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", "log [BBE] WIFI_ONLY_RECOVERY: one IMS reload while LTE is absent",
+                  WIFI_STUCK_RESTART);
+}
 
 static void t_health_wifi_stuck(void)
 {
@@ -1691,6 +1735,7 @@ int main(void)
     RUN(t_health_rrm_crashed);
     RUN(t_health_reconnect_success);
     RUN(t_health_wifi_alias);
+    RUN(t_health_wifi_only_reload_is_bounded);
     RUN(t_health_wifi_stuck);
     RUN(t_health_wifi_stuck_without_wifi);
     RUN(t_health_wifi_stuck_over_tunnel);

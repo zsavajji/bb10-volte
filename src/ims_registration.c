@@ -43,6 +43,7 @@
 #define IPSEC_SA_HIGH 24
 
 static int g_radio_reset_spent = 0;
+static int g_wifi_reload_spent = 0;
 
 static void (*g_idle_hook)(void);
 
@@ -136,6 +137,24 @@ void ims_registration_configure_epdg(void)
     wifi_alias_raise();
 }
 
+/* On 2G/3G a reload can interrupt CS service. Give IMS one recovery reload until LTE returns
+   while the radio is on. The running rove manager can still retry its VPN login. */
+static int take_recovery_reload(const radio_state_t *state)
+{
+    if (!g_wifi_calling || state->lte_ok)
+        return 1;
+    if (!state->wifi_ok || !pps_attr_contains("/pps/services/phone/public/status", "phone_state", "idle"))
+        return 0;
+    if (pps_attr_contains(PPS_RADIO_PATH, "power_status", "OFF"))
+        return 1;
+    if (g_wifi_reload_spent)
+        return 0;
+
+    g_wifi_reload_spent = 1;
+    log_msg("[BBE] WIFI_ONLY_RECOVERY: one IMS reload while LTE is absent");
+    return 1;
+}
+
 int ims_registration_reconnect(void)
 {
     int attempt = 1;
@@ -167,6 +186,9 @@ int ims_registration_reconnect(void)
             log_msg("[BBE] CONNECTED");
             return 1;
         }
+
+        if (!take_recovery_reload(&check_st))
+            return 0;
 
         LOG_VERBOSE("Attempting IMS reconnect (Attempt %d/%d)...", attempt, MAX_RETRY_ATTEMPTS);
         log_msg("[BBE] RECONNECT_ATTEMPT:%d", attempt);
@@ -235,6 +257,9 @@ static void log_sip_sockets(void)
 
 static void wifi_calling_restart(const char *why)
 {
+    radio_state_t state = radio_state_read();
+    if (!take_recovery_reload(&state))
+        return;
     log_msg("[BBE] WIFI_CALLING_RESTART: %s", why);
     ims_service_stop();
     if (g_restart_requested)
@@ -250,7 +275,7 @@ static int ims_healthy(void)
     return find_pid_by_name("ims_rrm", 0) > 0 && ims_status_registered();
 }
 
-/* LTE, SIM and data can all stay up while IMS dies or loses registration. */
+/* The access, SIM and data can all stay ready while IMS dies or loses registration. */
 void ims_registration_check_health(int *was_ready)
 {
     static time_t last_check = 0;
@@ -266,6 +291,9 @@ void ims_registration_check_health(int *was_ready)
     static int sa_restarts = 0;
 
     ims_routes_log_pdn_prefixes();
+
+    if (g_radio_state.lte_ok)
+        g_wifi_reload_spent = 0;
 
     /* IMS is left stopped on purpose, so there is no failure to count or retry. */
     if (dial_state_voice_off())

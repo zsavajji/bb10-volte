@@ -72,8 +72,7 @@ static int start_and_register(void)
     /* ponytail: 3 s for the new rove manager to attach to cellular-control; wait for its attach if the configure is missed. */
     if (g_wifi_calling)
     {
-        /* A broken or missing alias makes cellular-control fail to connect the LTE IMS bearer,
-           and the ePDG waits for that bearer. */
+        /* cellular-control binds the IMS bearer and the ePDG tunnel to an interworking alias. */
         wifi_epdg_vpn_natt_fix();
         wifi_alias_repair();
         wifi_alias_add_fib();
@@ -145,11 +144,11 @@ int daemon_startup_run(int force_refresh)
 
     carrier_publish_link_list();
 
-    daemon_ready_wait();
+    int gateways_refreshed = daemon_ready_wait();
     LOG_VERBOSE("Ready check passed successfully");
 
-    /* LTE is up, so the ePDG gateways can be looked up: this decides Wi-Fi calling for the whole run. */
-    wifi_calling_decide(true);
+    if (!gateways_refreshed)
+        wifi_calling_decide(true);
 
     carrier_publish_refresh_list(0);
 

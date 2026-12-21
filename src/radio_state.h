@@ -18,11 +18,13 @@ typedef struct
     int lte_ok;
     int sim_ok;
     int data_ok; /* Mobile Data on, or the ims-without-data knob on */
+    int wifi_ok;
 } radio_state_t;
 
 extern radio_state_t g_radio_state;
 
 radio_state_t radio_state_read(void);
+int radio_state_wifi_default(void);
 int radio_state_ready(const radio_state_t *st);
 void radio_state_log_transition(radio_state_t old_st, radio_state_t new_st);
 

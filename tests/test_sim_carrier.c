@@ -19,6 +19,7 @@ void bbe_exit_fail(const char *err_msg, int code);
 
 static const char *g_status = "";
 char g_data_path[512] = "/nonexistent";
+int g_wifi_calling;
 static int g_logged;
 
 void log_msg(const char *fmt, ...)
@@ -61,6 +62,7 @@ bool wifi_calling_decide(bool lookup)
     (void)lookup;
     return false;
 }
+bool wifi_calling_paused(void) { return false; }
 
 static const char *g_slog_last = "";
 

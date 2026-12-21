@@ -16,6 +16,7 @@
 #include "data_dns.h"
 #include "data_reattach.h"
 #include "radio_state.h"
+#include "wifi_calling.h"
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "ims_voice_flag.h"
@@ -42,6 +43,7 @@ enum
     FD_UICC,
     FD_DATA,
     FD_PHONE,
+    FD_NET,
     FD_COUNT
 };
 
@@ -54,9 +56,10 @@ static void *detailed_pps_monitor_thread(void *arg)
     (void)arg;
     struct pollfd pfds[FD_COUNT];
     const char *paths[FD_COUNT] = {PPS_RADIO_PATH, PPS_UICC_PATH, PPS_DATA_PATH,
-                                   "/pps/services/phone/public/status"};
+                                   "/pps/services/phone/public/status", NET_STATUS_PATH};
+    int fd_count = g_wifi_calling ? FD_COUNT : FD_NET;
 
-    for (int i = 0; i < FD_COUNT; i++)
+    for (int i = 0; i < fd_count; i++)
     {
         pfds[i].fd = open(paths[i], O_RDONLY | O_NONBLOCK);
         pfds[i].events = POLLIN | POLLPRI;
@@ -73,8 +76,8 @@ static void *detailed_pps_monitor_thread(void *arg)
     if (!was_ready)
         clock_gettime(CLOCK_MONOTONIC, &g_stats.drop_time);
 
-    LOG_VERBOSE("Detailed PPS monitor started. Initial state -> LTE:%d, SIM:%d, Data:%d",
-                g_radio_state.lte_ok, g_radio_state.sim_ok, g_radio_state.data_ok);
+    LOG_VERBOSE("Detailed PPS monitor started. Initial state -> LTE:%d, SIM:%d, Data:%d, Wi-Fi:%d",
+                g_radio_state.lte_ok, g_radio_state.sim_ok, g_radio_state.data_ok, g_radio_state.wifi_ok);
 
     g_force_ims_voice = switch_on(SWITCH_FORCE_IMS_VOICE, 0);
 
@@ -88,7 +91,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         }
 
         /* Right after a reboot an object may not be published yet: keep trying, a retry costs one open(). */
-        for (int i = 0; i < FD_COUNT; i++)
+        for (int i = 0; i < fd_count; i++)
         {
             if (pfds[i].fd >= 0)
                 continue;
@@ -137,7 +140,7 @@ static void *detailed_pps_monitor_thread(void *arg)
            timeout also bounds how long stop_lte_monitor() waits. */
         int timeout_ms = (!was_ready && radio_state_ready(&g_radio_state) && !dial_state_voice_off())
                              ? 1000 : 5000;
-        int poll_res = poll(pfds, FD_COUNT, timeout_ms);
+        int poll_res = poll(pfds, fd_count, timeout_ms);
 
         if (poll_res < 0)
         {
@@ -155,7 +158,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         if (poll_res == 0)
             continue;
 
-        for (int i = 0; i < FD_COUNT; i++)
+        for (int i = 0; i < fd_count; i++)
         {
             if (pfds[i].fd < 0)
                 continue;
@@ -185,6 +188,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         }
 
         if (new_state.lte_ok != g_radio_state.lte_ok ||
+            new_state.wifi_ok != g_radio_state.wifi_ok ||
             new_state.sim_ok != g_radio_state.sim_ok ||
             new_state.data_ok != g_radio_state.data_ok)
         {
@@ -226,7 +230,7 @@ static void *detailed_pps_monitor_thread(void *arg)
 
     ims_voice_flag_sync(0);
 
-    for (int i = 0; i < FD_COUNT; i++)
+    for (int i = 0; i < fd_count; i++)
     {
         if (pfds[i].fd >= 0)
             close(pfds[i].fd);

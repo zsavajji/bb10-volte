@@ -4,6 +4,7 @@
 #include "sim_identity.h"
 #include "carrier_publish.h"
 #include "wifi_calling.h"
+#include "switches.h"
 #include "daemon_monitor.h"
 #include "app_requests.h"
 #include "platform_log.h"
@@ -29,15 +30,48 @@ static void answer_app(void)
 
 /* for_app: a resident daemon also answers the settings app. A setting such as the IMS signalling flag can be what
    keeps LTE away, and then the app must still be able to turn it off. */
-static void wait_for_lte(int for_app)
+#define ACCESS_POLL_SEC 3
+#define WIFI_GATEWAY_RETRY_SEC 60
+
+static int wifi_start_ready(int *lookup_delay)
+{
+    if (!radio_state_wifi_default())
+    {
+        *lookup_delay = 0;
+        return 0;
+    }
+
+    /* A fresh installation can reach DNS over Wi-Fi before it has a gateway cached. */
+    if (!g_wifi_calling && *lookup_delay == 0 && switch_on(SWITCH_WIFI_CALLING, 0) && !wifi_calling_paused())
+    {
+        *lookup_delay = WIFI_GATEWAY_RETRY_SEC;
+        wifi_calling_decide(true);
+    }
+    return g_wifi_calling;
+}
+
+static void wait_for_access(int for_app, int *lookup_delay)
 {
     int printed_log = 0;
     while (!pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte"))
     {
+        if (for_app && wifi_start_ready(lookup_delay))
+        {
+            log_msg("[BBE] READY_ON_WIFI");
+            return;
+        }
         if (!printed_log)
         {
-            LOG_VERBOSE("LTE network not available. Waiting for LTE connection...");
-            log_msg("[BBE] WAITING_FOR_LTE");
+            if (for_app && switch_on(SWITCH_WIFI_CALLING, 0) && !wifi_calling_paused())
+            {
+                LOG_VERBOSE("Waiting for LTE or a Wi-Fi connection with an ePDG gateway...");
+                log_msg("[BBE] WAITING_FOR_ACCESS");
+            }
+            else
+            {
+                LOG_VERBOSE("LTE network not available. Waiting for LTE connection...");
+                log_msg("[BBE] WAITING_FOR_LTE");
+            }
             printed_log = 1;
         }
         if (for_app)
@@ -51,7 +85,9 @@ static void wait_for_lte(int for_app)
             daemon_monitor_run_until_stopped(1); /* starts the daemon over; returns only when that fails */
             g_restart_requested = 0;
         }
-        sleep(3);
+        sleep(ACCESS_POLL_SEC);
+        if (for_app && *lookup_delay > 0)
+            *lookup_delay -= ACCESS_POLL_SEC;
     }
 
     if (printed_log)
@@ -85,7 +121,7 @@ void daemon_ready_check(void)
     if (failure)
         bbe_exit_fail(failure, 1);
 
-    wait_for_lte(0);
+    wait_for_access(0, NULL);
 }
 
 #define CARRIER_MGR_SETTLE_SEC 5
@@ -134,7 +170,7 @@ static void wait_carrier_mgr_idle(void)
 }
 
 /* Started at boot with nobody to retry: the SIM or data may not be up yet. */
-void daemon_ready_wait(void)
+int daemon_ready_wait(void)
 {
     const char *failure;
     const char *logged = NULL;
@@ -156,6 +192,10 @@ void daemon_ready_wait(void)
 
     wait_carrier_mgr_idle();
     wifi_calling_decide(false);
-    carrier_publish_fix_before_lte();
-    wait_for_lte(1);
+    int lookup_delay = 0;
+    /* If Wi-Fi can start IMS, publish the profile after the rove manager attaches. */
+    if (pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte") || !wifi_start_ready(&lookup_delay))
+        carrier_publish_fix_before_lte();
+    wait_for_access(1, &lookup_delay);
+    return lookup_delay > 0 && g_wifi_calling;
 }

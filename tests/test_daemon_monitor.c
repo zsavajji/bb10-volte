@@ -25,7 +25,7 @@
 /* ---- The world the fakes answer from ---- */
 typedef struct
 {
-    int lte_ok, sim_ok, data_ok;
+    int lte_ok, sim_ok, data_ok, wifi_ok;
 } st3;
 static struct
 {
@@ -36,8 +36,8 @@ static struct
     int force_flag; /* <data>/force-ims-voice exists */
     int settings_restart; /* the next app_requests_poll() requests a restart */
 } w;
-static int g_open_fails[4]; /* the first N opens of each path fail */
-static int g_open_n[4];
+static int g_open_fails[5]; /* the first N opens of each path fail */
+static int g_open_n[5];
 
 /* Declared by daemon_monitor.h, which comes after the fakes */
 extern volatile int g_lte_monitor_running;
@@ -46,8 +46,8 @@ extern volatile sig_atomic_t g_stop_requested;
 /* ---- The libc calls daemon_monitor.c makes ---- */
 static int path_index(const char *p)
 {
-    const char *all[4] = {P_RADIO, P_UICC, P_DATA, P_PHONE};
-    for (int i = 0; i < 4; i++)
+    const char *all[5] = {P_RADIO, P_UICC, P_DATA, P_PHONE, "/pps/services/networking/status_public"};
+    for (int i = 0; i < 5; i++)
         if (strcmp(p, all[i]) == 0)
             return i;
     return -1;
@@ -145,12 +145,13 @@ static int fake_join(pthread_t t, void **r)
 struct step
 {
     int ret, err;
-    short rev[4];
+    short rev[5];
     void (*apply)(void);
 };
 static const struct step *g_steps;
 static int g_nsteps, g_poll_i;
 static void end_loop(void);
+extern int g_wifi_calling;
 static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
 {
     char line[120];
@@ -162,7 +163,7 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
             ev("poll_events_unexpected %d", (int)i);
     }
     ev("%s", line);
-    if (n != 4)
+    if (n != (g_wifi_calling ? 5 : 4))
         ev("poll_nfds_unexpected %d", (int)n);
     if (g_poll_i >= g_nsteps)
     {
@@ -171,7 +172,7 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
         return 0;
     }
     const struct step *s = &g_steps[g_poll_i++];
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < (int)n; i++)
         p[i].revents = s->rev[i];
     if (s->apply)
         s->apply();
@@ -234,6 +235,7 @@ radio_state_t g_radio_state;
 char g_data_path[512] = "/data";
 char g_init_path[512] = "/init";
 int g_verbose;
+int g_wifi_calling;
 void init_slog2_logging(const char *n) { (void)n; }
 
 /* lifecycle_start_worker(): a real thread, waited for, so the scenario never races it */
@@ -266,10 +268,10 @@ int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *))
 
 radio_state_t radio_state_read(void)
 {
-    radio_state_t s = {w.state.lte_ok, w.state.sim_ok, w.state.data_ok};
+    radio_state_t s = {w.state.lte_ok, w.state.sim_ok, w.state.data_ok, w.state.wifi_ok};
     return s;
 }
-int radio_state_ready(const radio_state_t *st) { return st->lte_ok && st->sim_ok && st->data_ok; }
+int radio_state_ready(const radio_state_t *st) { return (st->lte_ok || st->wifi_ok) && st->sim_ok && st->data_ok; }
 int ims_status_registered(void) { return w.ims_connected; }
 int sim_identity_changed(void) { return w.sim_changed; }
 int carrier_publish_list_present(void) { return w.db_present; }
@@ -1155,8 +1157,25 @@ static void t_restart_from_monitor_through_run_until_stopped(void)
     EXPECT_EVENTS("pthread_join running=0", "daemon_indicator_stop", RESTART_LINES, "log [BBE] RESTART_FAILED: 2");
 }
 
+static void wifi_lost(void) { w.state.wifi_ok = 0; }
+static void t_wifi_pps_loss_on_3g(void)
+{
+    begin();
+    g_wifi_calling = 1;
+    w.state = (st3){0, 1, 1, 1};
+    STEPS({.ret = 1, .rev = {0, 0, 0, 0, POLLIN}, .apply = wifi_lost}, STOP);
+    run_monitor();
+    EXPECT_EVENTS(OPENS, "open /pps/services/networking/status_public", PASS(1),
+                  "poll timeout=5000 fds=10,11,12,13,14", "read 14",
+                  "radio_state_log_transition 011 -> 011", "ims_stats_on_drop",
+                  PASS(0), "poll timeout=5000 fds=10,11,12,13,14",
+                  EXIT4, "close 14");
+    CHECK_INT("wifi state updated", g_radio_state.wifi_ok, 0);
+}
+
 int main(void)
 {
+    RUN(t_wifi_pps_loss_on_3g);
     RUN(t_open_fails_radio_then_reopens);
     RUN(t_open_fails_uicc_then_reopens);
     RUN(t_open_fails_data_stays_closed);

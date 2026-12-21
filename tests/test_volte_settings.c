@@ -158,6 +158,21 @@ static void test_last_call(void)
     assert(call.uri[0] == '\0');
     assert(call.id == 0);
 
+    /* T-Mobile PL at one bar of LTE: the network found no voice bearer. Not about the address. */
+    const char *no_bearer =
+        "createOutDialog(): R-URI: tel:+48123\n"
+        "SIP/2.0 503 Service Unavailable\n"
+        "Reason: SIP;cause=503;text=\"PO: ASR: INSUFFICIENT_BEARER_RESOURCES\"\n"
+        "onDialogEnded(): call-id x, reason 5, code 503\n";
+    dial_sip_log_last_call(no_bearer, &call);
+    assert(strcmp(call.result, "503 (no voice bearer)") == 0);
+    assert(call.code == 503 && call.no_bearer && !dial_call_refused(&call));
+    char next[512];
+    snprintf(next, sizeof(next), "%s%s", no_bearer, "createOutDialog(): R-URI: tel:+48123\n"
+                                                   "onDialogEnded(): call-id y, reason 5, code 503\n");
+    dial_sip_log_last_call(next, &call);
+    assert(!call.no_bearer && dial_call_refused(&call));
+
     dial_sip_log_last_call("createOutDialog(): R-URI: tel:+10000000000\n", &call);
     assert(strcmp(call.result, "in progress") == 0);
     assert(call.in_progress);

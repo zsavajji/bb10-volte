@@ -24,13 +24,15 @@ typedef struct
     int code;          /* final SIP code from onDialogEnded, 0 if none */
     int connected;     /* the dialog reached state 2 (answered) */
     int in_progress;
+    int no_bearer;     /* the network named INSUFFICIENT_BEARER_RESOURCES: radio coverage, not the address */
     unsigned long id;
 } dial_call_t;
 
 void dial_sip_log_last_call(const char *slog, dial_call_t *call);
 
 /* 1 when the network refused the call's address: never connected and code 503. 403/404/484 are left out,
-   since a misdialled number gets those too; our own 580, 486 and 487 are not refusals. */
+   since a misdialled number gets those too; our own 580, 486 and 487 are not refusals, nor a 503 for want of
+   a voice bearer (weak LTE). */
 int dial_call_refused(const dial_call_t *call);
 
 /* The dial format a call used, from its R-URI: DIAL_TEL for "tel:", DIAL_SIP_IMSI when the domain equals

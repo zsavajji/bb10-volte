@@ -142,6 +142,7 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
             call->connected = 0;
             call->in_progress = 1;
             call->code = 0;
+            call->no_bearer = 0;
             call->uri[0] = '\0';
             uri_domain(line, call->uri, sizeof(call->uri));
 
@@ -154,6 +155,10 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
         else if (strstr(line, "Service Unavailable (1:223)"))
         {
             detail_1223 = 1;
+        }
+        else if (strstr(line, "INSUFFICIENT_BEARER_RESOURCES"))
+        {
+            call->no_bearer = 1;
         }
         /* State 2 is the answered call. State 4 is the end, which a refused call reaches straight from 0. */
         else if (strstr(line, "onDialogStateChange") && strstr(line, "=> 2"))
@@ -178,6 +183,8 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
         snprintf(call->result, sizeof(call->result), "connected");
     else if (call->code == 503 && detail_1223)
         snprintf(call->result, sizeof(call->result), "503 (1:223)");
+    else if (call->code == 503 && call->no_bearer)
+        snprintf(call->result, sizeof(call->result), "503 (no voice bearer)");
     else if (call->code)
         snprintf(call->result, sizeof(call->result), "failed (%d)", call->code);
     else
@@ -188,7 +195,7 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
 
 int dial_call_refused(const dial_call_t *call)
 {
-    return !call->connected && call->code == 503;
+    return !call->connected && call->code == 503 && !call->no_bearer;
 }
 
 bool dial_call_format(const dial_call_t *call, const char *imsi_domain, dial_format_t *format)

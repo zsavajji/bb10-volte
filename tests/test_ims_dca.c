@@ -222,6 +222,24 @@ static void t_no_sip_instance_other_carrier(void)
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
 }
 
+/* Only for the carrier with the file, in every source of the cellular object. */
+static void t_default_fgi(void)
+{
+    fs_put("/data/default-fgi-70", "");
+    ims_dca_write();
+    EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
+                  "log [BBE] LTE_FEATURE_BITS: modem default for carrier 70", E_TAIL);
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300,
+                G_CELL_NOSMS "fdd_fgi_feature_support:json:{\"default\":true}\n");
+}
+
+static void t_default_fgi_other_carrier(void)
+{
+    fs_put("/data/default-fgi-71", "");
+    ims_dca_write();
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
+}
+
 static void t_sms_over_ims(void)
 {
     fs_put("/data/sms-over-ims", "");
@@ -420,7 +438,7 @@ static void t_decide_paused(void)
     CHECK_INT("events", g_nev, 0);
     CHECK_INT("with the lookup", wifi_calling_decide(true), 0);
     CHECK_INT("g_wifi_calling", g_wifi_calling, 0);
-    EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: paused (the gateway did not answer)");
+    EXPECT_EVENTS("epdg_lookup 262 01", "log [BBE] WIFI_CALLING: paused (no login to the gateway worked)");
     g_nev = 0;
 
     /* Without the switch or a gateway it is plain off: no pause line. */
@@ -701,6 +719,8 @@ int main(void)
     RUN(t_sip_udp);
     RUN(t_no_sip_instance);
     RUN(t_no_sip_instance_other_carrier);
+    RUN(t_default_fgi);
+    RUN(t_default_fgi_other_carrier);
     RUN(t_sms_over_ims);
     RUN(t_wifi_on);
     RUN(t_wifi_on_epdg_object_exists);

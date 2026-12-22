@@ -192,6 +192,14 @@ int daemon_monitor_run_until_stopped(int with_berry)
     ev("daemon_monitor_run_until_stopped %d", with_berry);
     return 0;
 }
+static int g_ims_pid, g_ims_stops;
+int find_pid_by_name(const char *name, int self) { return strcmp(name, "ims_rrm") == 0 && self == 0 ? g_ims_pid : -1; }
+void ims_service_stop(void)
+{
+    ev("ims_service_stop");
+    g_ims_stops++;
+    g_ims_pid = 0;
+}
 void carrier_publish_fix_before_lte(void) { ev("carrier_publish_fix_before_lte"); }
 static char g_decided_for[16]; /* the SIM network wifi_calling_decide() saw */
 int g_wifi_calling;
@@ -939,6 +947,65 @@ static void t_wait_lte_answers_app(void)
                   "verbose LTE network detected. Proceeding...", "log [BBE] LTE_CONNECTED");
 }
 
+/* Registered, as ims_status_parse() reads it. */
+#define IMS_REGISTERED "@status_public\nstatus::connected\ndefault_ran::LTE\ndeviceConfig:json:[\"VoLTE\"]\n"
+
+static void data_on_after(int n)
+{
+    if (n == 3)
+        g_data = DATA_ON;
+}
+
+static void t_wait_data_off_stops_ims(void)
+{
+    /* An ims_rrm registered from before the start: stopped once, as the monitor does when data goes off. */
+    g_data = DATA_OFF_TXT;
+    g_ims = IMS_REGISTERED;
+    g_ims_pid = 77;
+    g_on_sleep = data_on_after;
+    daemon_ready_wait();
+    EXPECT_EVENTS("log [BBE] NOT_READY: DATA_OFF", "log [BBE] DATA_OFF: stopping IMS, calls use 3G or 2G",
+                  "ims_service_stop", "app_requests_init", "app_requests_poll_busy", ES3, "app_requests_poll_busy", ES3,
+                  "app_requests_poll_busy", ES3, "daemon_monitor_exit_if_stopped", "sleep 5", "wifi_calling_decide 0",
+                  "carrier_publish_fix_before_lte");
+}
+
+static void t_wait_data_off_leaves_ims(void)
+{
+    /* Not registered (the boot's own ims_rrm), or a status left by one that is gone: nothing to stop. */
+    g_data = DATA_OFF_TXT;
+    g_ims_pid = 77;
+    g_on_sleep = data_on_after;
+    daemon_ready_wait();
+    CHECK_INT("stops", g_ims_stops, 0);
+    g_data = DATA_OFF_TXT;
+    g_ims = IMS_REGISTERED;
+    g_ims_pid = 0;
+    g_nsleep = 0;
+    daemon_ready_wait();
+    CHECK_INT("stops", g_ims_stops, 0);
+
+    /* During a call the call comes first. */
+    g_phone = PHONE_ACTIVE;
+    g_data = DATA_OFF_TXT;
+    g_ims_pid = 77;
+    CHECK_STR("call first", ready_failure(), "CALL_ACTIVE");
+}
+
+static void t_wait_data_off_switch_restarts(void)
+{
+    /* A switch flipped in the app while data is off takes effect at once. */
+    g_data = DATA_OFF_TXT;
+    g_restart_on_poll = 2;
+    g_on_sleep = data_on_after;
+    daemon_ready_wait();
+    EXPECT_EVENTS("log [BBE] NOT_READY: DATA_OFF", "app_requests_init", "app_requests_poll_busy", ES3,
+                  "app_requests_poll_busy", "daemon_monitor_exit_if_stopped", "daemon_monitor_run_until_stopped 1",
+                  "sleep 3", "app_requests_poll_busy", ES3, "daemon_monitor_exit_if_stopped", "sleep 5",
+                  "wifi_calling_decide 0", "carrier_publish_fix_before_lte");
+    CHECK_INT("flag", g_restart_requested, 0);
+}
+
 #define UICC_OTHER "@status_private\ngid1::eeff\nimsi_hplmn:json:{\"mcc\":\"310\",\"mnc\":\"260\"}\nuicc_state:json:{\"state\":\"READY\"}\n"
 
 static void sim_swapped_then_lte(int n)
@@ -1067,6 +1134,9 @@ int main(void)
     RUN(t_wait_busy_ends_at_limit);
     RUN(t_wait_whole_order);
     RUN(t_wait_lte_answers_app);
+    RUN(t_wait_data_off_stops_ims);
+    RUN(t_wait_data_off_leaves_ims);
+    RUN(t_wait_data_off_switch_restarts);
     RUN(t_wait_lte_sim_swapped);
     RUN(t_ready_check_sim_swapped);
     RUN(t_wait_data_knob);

@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.1.1
+
+### Calls
+
+- Fix incoming calls on Vietnamobile that ended after about 10 seconds. The phone sent its ringing replies on a new connection, which the network refused.
+- Set up the voice channel even when a Wi-Fi calling login delays its notice. On some networks, such as Viettel and Vietnamobile, calls over LTE failed after about 8 seconds with Wi-Fi calling on.
+
+### Wi-Fi calling
+
+- Support Wi-Fi calling on Vietnamobile.
+- Keep the tunnel when the carrier settings reload at startup. If the gateway answered quickly, Wi-Fi calling could stop working until a restart.
+- Pause a gateway that refuses every login, as already done for one that never answers.
+- Stop IMS when mobile data is turned off while the addon is starting, and apply setting changes during that wait.
+
 ## 3.1.0
 
 ### Wi-Fi calling

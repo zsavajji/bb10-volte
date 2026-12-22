@@ -136,6 +136,7 @@ The addon can carry calls and SMS over Wi-Fi, so they work where LTE coverage is
 | T-Mobile (Poland) | Passport | Calls in and out over Wi-Fi while on LTE, on GSM only, and in airplane mode. |
 | Beeline (Russia) | Passport | Calls in and out over Wi-Fi. |
 | MegaFon and MTS (Russia) | Passport, Z30 | Wi-Fi calling reported working. |
+| Vietnamobile (Vietnam) | Classic | Outgoing call over Wi-Fi. No incoming call tested yet. |
 | Other networks | | The switch is offered when the gateway name resolves. Availability varies by carrier. |
 
 ### Turning it on and off

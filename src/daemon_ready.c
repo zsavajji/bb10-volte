@@ -3,6 +3,8 @@
 #include "platform_pps.h"
 #include "sim_identity.h"
 #include "carrier_publish.h"
+#include "ims_service.h"
+#include "ims_status.h"
 #include "wifi_calling.h"
 #include "switches.h"
 #include "daemon_monitor.h"
@@ -26,6 +28,15 @@ static void answer_app(void)
         settings_ready = 1;
     }
     app_requests_poll_busy();
+}
+
+/* A setting, a new SIM or SIGHUP asked for the startup path from the top. */
+static void restart_if_requested(void)
+{
+    if (!g_restart_requested)
+        return;
+    daemon_monitor_run_until_stopped(1); /* starts the daemon over; returns only when that fails */
+    g_restart_requested = 0;
 }
 
 /* for_app: a resident daemon also answers the settings app. A setting such as the IMS signalling flag can be what
@@ -80,11 +91,8 @@ static void wait_for_access(int for_app, int *lookup_delay)
         if (for_app && sim_identity_changed())
             g_restart_requested = 1;
         daemon_monitor_exit_if_stopped();
-        if (for_app && g_restart_requested)
-        {
-            daemon_monitor_run_until_stopped(1); /* starts the daemon over; returns only when that fails */
-            g_restart_requested = 0;
-        }
+        if (for_app)
+            restart_if_requested();
         sleep(ACCESS_POLL_SEC);
         if (for_app && *lookup_delay > 0)
             *lookup_delay -= ACCESS_POLL_SEC;
@@ -185,8 +193,18 @@ int daemon_ready_wait(void)
         /* Mobile data can stay off for hours. The SIM and carrier are known, so the
            settings app can be answered. */
         if (strcmp(failure, "DATA_OFF") == 0)
+        {
+            /* An ims_rrm from before this start would keep taking the calls with no monitor to look after it
+               (Vietnamobile: every call failed for a day). The monitor stops it too when data goes off. */
+            if (ims_status_registered() && find_pid_by_name("ims_rrm", 0) > 0)
+            {
+                log_msg("[BBE] DATA_OFF: stopping IMS, calls use 3G or 2G");
+                ims_service_stop();
+            }
             answer_app();
+        }
         daemon_monitor_exit_if_stopped();
+        restart_if_requested();
         sleep(3);
     }
 

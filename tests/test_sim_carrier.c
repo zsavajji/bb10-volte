@@ -63,6 +63,13 @@ bool wifi_calling_decide(bool lookup)
     return false;
 }
 bool wifi_calling_paused(void) { return false; }
+int ims_status_registered(void) { return 0; }
+void ims_service_stop(void) {}
+int find_pid_by_name(const char *name, int strict)
+{
+    (void)name, (void)strict;
+    return 0;
+}
 
 static const char *g_slog_last = "";
 

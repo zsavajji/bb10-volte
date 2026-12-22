@@ -87,6 +87,7 @@ static void tick(int sec)
 #define NO_ANSWER(n) "log [BBE] EPDG_LOGIN: no answer from the gateway (" #n " in a row)"
 #define REFUSAL(notify, n) "log [BBE] EPDG_LOGIN: refused, notify " #notify " (" #n " in a row)"
 #define PAUSED "pause", "log [BBE] WIFI_CALLING: paused, the gateway did not answer 3 logins; back after a reboot or when the switch is set again", "restart"
+#define PAUSED_REFUSED "pause", "log [BBE] WIFI_CALLING: paused, the gateway refused 3 logins; back after a reboot or when the switch is set again", "restart"
 #define CYCLE "log [BBE] EPDG_ADDRESS: 2 logins refused with notify 36, radio off and on for a fresh address", "radio off", "radio on"
 
 /* The first poll after the start only marks the newest line. */
@@ -236,6 +237,8 @@ static void t_refusal_breaks_timeouts(void)
 
 static void t_stale_address(void)
 {
+    /* Koodo: the gateway has given a tunnel before, so its refusals never pause Wi-Fi calling. */
+    g_answered = 1;
     prime();
     REFUSED(36);
     tick(30);
@@ -290,7 +293,59 @@ static void t_stale_address_other_notify(void)
     REFUSED(24);
     REFUSED(24);
     tick(30);
-    EXPECT_EVENTS(REFUSAL(24, 1), REFUSAL(24, 2), REFUSAL(24, 3));
+    EXPECT_EVENTS(REFUSAL(24, 1), REFUSAL(24, 2), REFUSAL(24, 3), PAUSED_REFUSED);
+}
+
+static void t_refusing_gateway_paused(void)
+{
+    /* Vietnamobile: notify 36 every time. Both radio cycles first, then the pause; during a call it waits. */
+    prime();
+    for (int i = 0; i < 2; i++)
+    {
+        REFUSED(36);
+        REFUSED(36);
+        tick(300);
+        EXPECT_EVENTS(REFUSAL(36, 1), REFUSAL(36, 2), CYCLE);
+    }
+    REFUSED(36);
+    REFUSED(36);
+    tick(300);
+    EXPECT_EVENTS(REFUSAL(36, 1), REFUSAL(36, 2));
+    g_idle = 0;
+    REFUSED(36);
+    tick(30);
+    EXPECT_EVENTS(REFUSAL(36, 3));
+    g_idle = 1;
+    tick(30);
+    EXPECT_EVENTS(PAUSED_REFUSED);
+    tick(30); /* the count starts over */
+    EXPECT_NO_EVENTS();
+}
+
+static void t_refusing_gateway_waits_for_cycles(void)
+{
+    /* Many refusals within the 300 s between cycles: no pause while a cycle is still to come. */
+    prime();
+    REFUSED(36);
+    REFUSED(36);
+    tick(30);
+    EXPECT_EVENTS(REFUSAL(36, 1), REFUSAL(36, 2), CYCLE);
+    REFUSED(36);
+    REFUSED(36);
+    REFUSED(36);
+    REFUSED(36);
+    tick(30);
+    EXPECT_EVENTS(REFUSAL(36, 1), REFUSAL(36, 2), REFUSAL(36, 3), REFUSAL(36, 4));
+}
+
+static void t_refusing_gateway_answered_before(void)
+{
+    g_answered = 1;
+    prime();
+    for (int i = 0; i < 4; i++)
+        REFUSED(24);
+    tick(30);
+    EXPECT_EVENTS(REFUSAL(24, 1), REFUSAL(24, 2), REFUSAL(24, 3), REFUSAL(24, 4));
 }
 
 static void t_stale_address_radio_off(void)
@@ -389,6 +444,7 @@ static void t_poll_limits(void)
 static void t_lines_wrapped_out(void)
 {
     /* More results than tail -n 6 shows between two polls: the mark is gone, so the 6 shown count. */
+    g_answered = 1;
     prime();
     for (int i = 0; i < 7; i++)
         REFUSED(24);
@@ -408,6 +464,9 @@ int main(void)
     RUN(t_stale_address);
     RUN(t_stale_address_other_notify);
     RUN(t_stale_address_radio_off);
+    RUN(t_refusing_gateway_paused);
+    RUN(t_refusing_gateway_waits_for_cycles);
+    RUN(t_refusing_gateway_answered_before);
     RUN(t_nothing_during_call);
     RUN(t_tunnel_resets_streaks);
     RUN(t_poll_limits);

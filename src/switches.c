@@ -24,6 +24,7 @@ static const struct
     [SWITCH_SIP_UDP] = {"sip-udp", false},
     [SWITCH_CRYPTO_IV] = {"crypto-iv", false},
     [SWITCH_NO_SIP_INSTANCE] = {"no-sip-instance", true},
+    [SWITCH_DEFAULT_FGI] = {"default-fgi", true},
 };
 
 const char *switch_name(switch_id_t id)

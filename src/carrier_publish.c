@@ -200,6 +200,21 @@ static int radio_off_for_reload(void)
     return 1;
 }
 
+/* What the override shows for the first of the two loads. With Wi-Fi calling that is a copy without the ePDG: a fast
+   gateway had the tunnel up between the loads, and the second load then took it down and set the ePDG up again within
+   a second. vpn_pps still held the closing profile and refused the new one (error 80), nobody asked again, and every
+   login failed with "Profile not found" until a restart (Vietnamobile, 2026-12-22). */
+static const char *first_load_xml(const char *carrier_xml, char *copy, size_t size)
+{
+    if (!g_wifi_calling)
+        return carrier_xml;
+    snprintf(copy, size, "%s/carrier-reload.xml", g_data_path);
+    if (carrier_list_save_stock(carrier_xml, copy) == 0 && carrier_profile_set_epdg(copy, 0, 0, NULL, 0) >= 0)
+        return copy;
+    log_msg("[BBE] CARRIER_RELOAD: no copy without the ePDG");
+    return carrier_xml;
+}
+
 /*
  * cellular-control reads the carrier config before root is available, and does not watch the file
  * afterwards. Changing the override makes it read again; clearing it then loads the linked profile,
@@ -207,16 +222,17 @@ static int radio_off_for_reload(void)
  */
 static void reload_carrier_config(const char *carrier_xml, int carrier_id)
 {
-    char config[96];
+    char config[96], copy[600];
 
     if (g_config_reloaded)
         return;
     g_config_reloaded = 1;
 
     snprintf(config, sizeof(config), "/etc/carrier/config/%d.xml", carrier_id);
+    const char *first = first_load_xml(carrier_xml, copy, sizeof(copy));
     int radio_off = radio_off_for_reload();
-    publish_override_xml(carrier_xml);
-    int loaded = wait_config_loaded(carrier_xml);
+    publish_override_xml(first);
+    int loaded = wait_config_loaded(first);
     clear_override_xml();
     loaded = wait_config_loaded(config) && loaded;
     if (radio_off)

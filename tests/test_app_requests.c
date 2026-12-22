@@ -1629,11 +1629,11 @@ static void knob_wifi_ends_pause(void)
     fs_put("/data/wifi-calling", "on\n");
     fs_put("/var/tmp/bb10-volte/epdg-silent", "");
     boot();
-    CHECK_ST("message", "Wi-Fi calling is paused: the gateway does not answer");
+    CHECK_ST("message", "Wi-Fi calling is paused: no login to the gateway worked");
     do_request("knob=bogus:1");
     CHECK_ST("message", "Unknown setting");
     do_request("");
-    CHECK_ST("message", "Wi-Fi calling is paused: the gateway does not answer");
+    CHECK_ST("message", "Wi-Fi calling is paused: no login to the gateway worked");
     do_request("knob=wifi-calling:0");
     CHECK(fs_get("/var/tmp/bb10-volte/epdg-silent") == NULL);
     CHECK_ST("message", "Saved; restarting VoLTE...");

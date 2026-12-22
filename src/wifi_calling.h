@@ -15,7 +15,7 @@ bool wifi_calling_offered(void);
    is first applied without LTE, once with a lookup when the network is up. */
 bool wifi_calling_decide(bool lookup);
 
-/* Paused after a gateway that never answered: until a reboot (the marker lives in RUN_PATH) or until the app
+/* Paused after a gateway that never answered or refused every login: until a reboot (the marker lives in RUN_PATH) or until the app
    sets the switch again (wifi_calling_resume()). */
 bool wifi_calling_paused(void);
 void wifi_calling_pause(void);

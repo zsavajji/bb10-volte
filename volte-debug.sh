@@ -203,6 +203,9 @@ for name in provider natt ims-start dca-enable route; do
     save "/var/tmp/bb10-volte/$name.log" "$name.log"
 done
 
+# The LTE feature bits given to the modem (data/default-fgi-<id>).
+save /pps/services/carrier_config/radio_common/cellular_protocol_configuration pps-radio-common.txt
+
 save_fields /pps/services/ims/status_public \
     'SMS_Format|WiFiCalling_enabled|allowVoLteProvisioning|default_ran|default_sys|deviceConfig|profiles|rcse_local_caps|reason|roaming|status|version' \
     pps-ims-status_public.txt

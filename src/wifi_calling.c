@@ -32,7 +32,7 @@ bool wifi_calling_decide(bool lookup)
     if (lookup && g_wifi_calling)
         log_msg("[BBE] WIFI_CALLING: on");
     else if (lookup && wanted)
-        log_msg("[BBE] WIFI_CALLING: paused (the gateway did not answer)");
+        log_msg("[BBE] WIFI_CALLING: paused (no login to the gateway worked)");
     return g_wifi_calling;
 }
 

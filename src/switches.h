@@ -22,6 +22,7 @@ typedef enum
     SWITCH_SIP_UDP,
     SWITCH_CRYPTO_IV,
     SWITCH_NO_SIP_INSTANCE,
+    SWITCH_DEFAULT_FGI,
     SWITCH_COUNT
 } switch_id_t;
 

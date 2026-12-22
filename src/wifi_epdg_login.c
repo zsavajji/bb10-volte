@@ -14,7 +14,7 @@
 
 #define LOGIN_POLL_SEC 30
 #define LOGIN_LINES 6           /* read per poll; a login takes up to 30 s, so few come between two polls */
-#define SILENT_LOGINS 3         /* in a row with no answer */
+#define FAILED_LOGINS 3         /* in a row with no answer, or refused with the same notify */
 #define STALE_NOTIFY 36         /* INTERNAL_ADDRESS_FAILURE */
 #define STALE_REFUSALS 2
 #define RADIO_CYCLES 2          /* until a tunnel comes up */
@@ -127,13 +127,17 @@ void wifi_epdg_login_check(int tunnel_up)
     /* While a login runs, cellular-control holds bearer notifications for 600 ms and misses the "ready" of a new
        voice bearer, so a VoLTE call on LTE fails with 580 after 8 s; a gateway that never answers keeps the phone
        there for 30 s per login. One that has answered this phone before is left on: its silence is the Wi-Fi's. */
-    if (timeouts >= SILENT_LOGINS && !wifi_calling_answered())
+    /* A gateway that refuses them all does the same (Vietnamobile); with notify 36 the radio cycles below go first. */
+    int refused_for_good = refused >= FAILED_LOGINS && (refused_notify != STALE_NOTIFY || cycles_left == 0);
+    if ((timeouts >= FAILED_LOGINS || refused_for_good) && !wifi_calling_answered())
     {
         wifi_calling_pause();
-        log_msg("[BBE] WIFI_CALLING: paused, the gateway did not answer %d logins; back after a reboot or when the "
-                "switch is set again", timeouts);
+        log_msg("[BBE] WIFI_CALLING: paused, the gateway %s %d logins; back after a reboot or when the "
+                "switch is set again", refused_for_good ? "refused" : "did not answer",
+                refused_for_good ? refused : timeouts);
         lifecycle_request_restart();
         timeouts = 0;
+        refused = 0;
         return;
     }
 

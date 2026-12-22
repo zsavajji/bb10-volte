@@ -46,6 +46,9 @@ static int g_override_writes;
 static int g_home_writes;
 static int g_radio_on, g_idle = 1, g_radio_stuck;
 static char g_radio_trace[128]; /* radio commands and override writes, in order */
+static char g_loads[1300];      /* every config cellular-control loaded, in order */
+static char g_no_epdg[600];     /* the file whose ePDG was taken out */
+static int g_copy_fails, g_strip_fails;
 
 static ssize_t fake_readlink(char *buf, size_t size)
 {
@@ -110,7 +113,10 @@ int append_file(const char *path, const char *content)
         if (strcmp(content, "cdsc_xml::\n") == 0)
             g_override[0] = '\0';
         if (g_responsive)
+        {
             snprintf(g_signature, sizeof(g_signature), "%s", g_override[0] ? g_override : STOCK_PATH);
+            strcat(strcat(g_loads, g_signature), " ");
+        }
     }
     else
     {
@@ -184,11 +190,16 @@ int carrier_profile_set_data_gate(const char *path, int without_data)
 
 int carrier_profile_set_epdg(const char *path, int on, int pfs, const char *const ips[], int n_ips)
 {
-    (void)path;
-    (void)on;
     (void)pfs;
     (void)ips;
     (void)n_ips;
+    if (strstr(path, "carrier-reload.xml"))
+    {
+        assert(!on);
+        if (g_strip_fails)
+            return -1;
+        snprintf(g_no_epdg, sizeof(g_no_epdg), "%s", path);
+    }
     return 0;
 }
 
@@ -209,8 +220,11 @@ int wifi_epdg_gateway_pfs(const char *mcc, const char *mnc)
 
 int carrier_list_save_stock(const char *src, const char *dst)
 {
-    (void)src;
-    (void)dst;
+    if (strstr(dst, "carrier-reload.xml"))
+    {
+        assert(strcmp(src, XML) == 0);
+        return g_copy_fails ? -1 : 0;
+    }
     return 0;
 }
 
@@ -230,7 +244,7 @@ static void start_daemon(const char *home, int responsive)
     g_responsive = responsive;
     g_override_writes = g_home_writes = g_sleeps = 0;
     g_config_reloaded = 0;
-    g_radio_trace[0] = '\0';
+    g_radio_trace[0] = g_loads[0] = g_no_epdg[0] = '\0';
 }
 
 static const char k_home_stock[] =
@@ -299,7 +313,25 @@ int main(void)
     g_wifi_calling = 1;
     assert(carrier_publish_apply() == 1);
     assert(strcmp(g_radio_trace, "OFF--ON") == 0);
+
+    /* With Wi-Fi calling the first load has no ePDG, so no tunnel can come up before the second one, which has it.
+       If the copy cannot be made, the profile itself is loaded, as without Wi-Fi calling. */
+    assert(strcmp(g_no_epdg, "/data/carrier-reload.xml") == 0);
+    assert(strcmp(g_loads, "/data/carrier-reload.xml " STOCK_PATH " ") == 0);
+    assert(strcmp(g_link, XML) == 0 && strcmp(g_last_log, "[BBE] CARRIER_RELOADED") == 0);
+    for (int i = 0; i < 2; i++)
+    {
+        g_copy_fails = i == 0;
+        g_strip_fails = i == 1;
+        start_daemon(k_home_stock, 1);
+        assert(carrier_publish_apply() == 1);
+        assert(strcmp(g_loads, XML " " STOCK_PATH " ") == 0);
+    }
+    g_copy_fails = g_strip_fails = 0;
     g_wifi_calling = 0;
+    start_daemon(k_home_stock, 1);
+    assert(carrier_publish_apply() == 1);
+    assert(strcmp(g_loads, XML " " STOCK_PATH " ") == 0);
     start_daemon(k_home_stock, 1);
     g_radio_on = 0;
     assert(carrier_publish_apply() == 1);

@@ -33,7 +33,7 @@ Unmarked statements describe what this repo's code does. Offsets in stock binari
 
 **Goal.** Let the phone reach the operator's IMS voice and SMS services over Wi-Fi through its ePDG (Evolved Packet Data Gateway). This is Wi-Fi calling (VoWiFi). BB10 has every piece for it, but BlackBerry never turned it on for these carriers, and most pieces were broken.
 
-**Status for 3.1.1**
+**Status for 3.1.2**
 
 | Carrier | Phone | Result |
 |---|---|---|
@@ -44,6 +44,7 @@ Unmarked statements describe what this repo's code does. Offsets in stock binari
 | T-Mobile Poland (260/02) | Passport | Registered before LTE came up. Calls in and out over Wi-Fi while on LTE and on GSM. After entering airplane mode, a fresh tunnel and IMS registration came up with the radio off, and calls worked in both directions. Tested on 3.0.0-35-debug |
 | Beeline, MegaFon and MTS (Russia) | Passport, Z30 | Wi-Fi calling reported working. Incoming and outgoing Wi-Fi calls also recorded on Beeline and MegaFon |
 | Vietnamobile (452/05, carrier 31994) | a tester's Classic | Needs the IPv4-only login (`45205 - ipv4`). Registered over Wi-Fi, also after Wi-Fi went off and came back, and an outgoing call over Wi-Fi connected with audio packets both ways. Tested on 3.1.1-4-debug. No incoming call over Wi-Fi in a log |
+| Telekom Germany (262/01, carrier 235) and Orange Poland (260/03, carrier 149) | testers' phones | Wi-Fi calling reported working on 3.1.2 test builds. In logs so far: tunnels on both, and outgoing calls that rang on Telekom |
 | Any other network | | Offered where the network's ePDG name resolves in DNS. Untested |
 
 Passports and one Classic (Spark NZ) have run a tunnel. The network stack binary (`io-pkt-v6-hc`) is byte-identical on the two, and the crypto module was exercised on a Classic and a Q10 before.
@@ -646,3 +647,4 @@ Take the bundle within a minute or two of the event. Read in this order; each st
 | 2026-12-17 | 3.0.0-1 | Same code as 2.51-126. Public edition of this document: testers not named, private notes left out |
 | 2026-12-21 | 3.1.0 | Wi-Fi calling can start before LTE is available. Tested on T-Mobile Poland through LTE loss, forced GSM and a fresh tunnel in airplane mode. See the [changelog](../CHANGELOG.md). |
 | 2026-12-22 | 3.1.1 | Vietnamobile: IPv4-only login, **first call over Wi-Fi**. The ePDG is set up once per carrier reload, a gateway that refuses every login is paused, and a held voice bearer notice no longer ends a call (emulated) |
+| 2026-12-24 | 3.1.2 | The gateway name comes from the SIM's own network, and IMS signs out when the tunnel is gone and the phone is on 2G (both emulated; the two cases are untested on a phone). Wi-Fi calls reported working with these patches on Telekom Germany and Orange Poland |

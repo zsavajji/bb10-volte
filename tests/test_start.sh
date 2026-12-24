@@ -89,7 +89,7 @@ printf '#!/bin/sh\necho "$@" > %s/on-args\n' "$R" > "$R/bin/on"
 mkdir -p "$R/addon/data"
 echo "echo \"\$1\" >> $R/capture; echo recording" > "$R/addon/data/modem-capture.sh"
 echo "echo \"\$1\" >> $R/ike; echo recording IKE" > "$R/addon/data/ike-capture.sh"
-touch "$R/addon/data/volte_esm.qcfg" "$R/addon/data/iked-verbose"
+touch "$R/addon/data/volte_esm.qcfg" "$R/addon/data/iked-verbose" "$R/addon/data/default-fgi-all"
 reset
 rm "$INIT/ims_manager.new"
 echo 'Package-Version: new-debug' > "$R/addon/MANIFEST"
@@ -98,6 +98,7 @@ check "started and logged" '[ "$(cat "$R/capture")" = start ] && grep -q "MODEM_
 check "IKE capture started and logged" '[ "$(cat "$R/ike")" = start ] && grep -q "IKE_CAPTURE: recording IKE$" "$R/installer.log"'
 check "the daemon starts too" 'grep -q "$INIT/ims_manager -a enable$" "$R/on-args"'
 check "the iked-verbose switch stays" '[ -e "$R/addon/data/iked-verbose" ]'
+check "the LTE feature bits switch stays" '[ -e "$R/addon/data/default-fgi-all" ]'
 # 3.0.0-17-debug to -20-debug: the capture never returned and the daemon was never started.
 echo "[ -e \"$R/on-args\" ] && echo daemon first" > "$R/addon/data/ike-capture.sh"
 rm -f "$R/on-args"
@@ -113,6 +114,7 @@ check "a normal package stops the IKE capture" '[ "$(tail -n 1 "$R/ike")" = stop
 check "and removes it" '[ ! -e "$R/addon/data/ike-capture.sh" ]'
 check "the daemon still starts" 'grep -q "$INIT/ims_manager -a enable$" "$R/on-args"'
 check "a normal package removes the iked-verbose switch" '[ ! -e "$R/addon/data/iked-verbose" ]'
+check "but keeps the LTE feature bits switch, which every package ships" '[ -e "$R/addon/data/default-fgi-all" ]'
 touch "$R/addon/data/iked-verbose"
 "$SH" "$INIT/start.sh"
 check "even with no capture script left" '[ ! -e "$R/addon/data/iked-verbose" ]'

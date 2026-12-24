@@ -167,6 +167,15 @@ static void test_last_call(void)
     dial_sip_log_last_call(no_bearer, &call);
     assert(strcmp(call.result, "503 (no voice bearer)") == 0);
     assert(call.code == 503 && call.no_bearer && !dial_call_refused(&call));
+
+    /* The same network's other wording. */
+    dial_sip_log_last_call("createOutDialog(): R-URI: tel:+48123\n"
+                           "SIP/2.0 503 Service Unavailable\n"
+                           "Reason: SIP;cause=503;text=\"PO: RAR: INDICATION_OF_FAILED_RESOURCES_ALLOCATION\"\n"
+                           "onDialogEnded(): call-id x, reason 5, code 503\n", &call);
+    assert(strcmp(call.result, "503 (no voice bearer)") == 0);
+    assert(call.no_bearer && !dial_call_refused(&call));
+
     char next[512];
     snprintf(next, sizeof(next), "%s%s", no_bearer, "createOutDialog(): R-URI: tel:+48123\n"
                                                    "onDialogEnded(): call-id y, reason 5, code 503\n");

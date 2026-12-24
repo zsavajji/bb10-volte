@@ -240,6 +240,15 @@ static void t_default_fgi_other_carrier(void)
     CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
 }
 
+/* The -debug package's file: every carrier, a SIM not in the carrier list too. */
+static void t_default_fgi_all(void)
+{
+    fs_put("/data/default-fgi-all", "");
+    ims_dca_write();
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300,
+                G_CELL_NOSMS "fdd_fgi_feature_support:json:{\"default\":true}\n");
+}
+
 static void t_sms_over_ims(void)
 {
     fs_put("/data/sms-over-ims", "");
@@ -721,6 +730,7 @@ int main(void)
     RUN(t_no_sip_instance_other_carrier);
     RUN(t_default_fgi);
     RUN(t_default_fgi_other_carrier);
+    RUN(t_default_fgi_all);
     RUN(t_sms_over_ims);
     RUN(t_wifi_on);
     RUN(t_wifi_on_epdg_object_exists);

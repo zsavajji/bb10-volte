@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.1.2
+
+**Restart the phone once after installing this version.** The new LTE voice settings only take effect after a restart.
+
+### Calls
+
+- Fix LTE calls that failed with SIP 503 on T-Mobile Poland, Orange Poland and Telekom Germany. BlackBerry's settings for these carriers told the network that the phone can't use an LTE voice channel. The addon now uses the modem's own defaults, on every carrier. On Telekom Germany, outgoing calls ring, but an answered call and incoming calls still need testing.
+- On carriers where BlackBerry's settings don't cover this, removing the addon probably leaves the modem's defaults in place.
+
+### Wi-Fi calling
+
+- Wi-Fi calling was reported working on Telekom Germany and Orange Poland.
+- Always log in at the gateway of the SIM's own carrier. A phone camped on another carrier's network used that carrier's gateway, which refused the SIM. This case has not been tested on a phone yet.
+- Sign out of IMS when Wi-Fi drops and only 2G is available, so calls go over 2G instead of hanging. This case has not been tested on a phone yet either.
+- Stop turning the radio off and on when only emergency calls are available.
+
+### Battery
+
+- Check the phone's state less often while the screen is off and Wi-Fi calling is disabled.
+
 ## 3.1.1
 
 ### Calls

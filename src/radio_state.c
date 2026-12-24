@@ -1,11 +1,13 @@
 #include "radio_state.h"
 #include "platform_pps.h"
+#include "platform_file.h"
 #include "sim_identity.h"
 #include "switches.h"
 #include "platform_log.h"
 #include "wifi_calling.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/pps.h>
@@ -26,6 +28,22 @@ radio_state_t radio_state_read(void)
     state.data_ok = switch_on(SWITCH_IMS_WITHOUT_DATA, 0) || pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON");
     state.wifi_ok = g_wifi_calling && radio_state_wifi_default();
     return state;
+}
+
+unsigned long radio_state_network_service(void)
+{
+    const char *key = "network_service:n:";
+    char buf[2048];
+    if (read_file(PPS_RADIO_PATH, buf, sizeof(buf)) < 0)
+        return 0;
+    const char *pos = strstr(buf, key);
+    return pos ? strtoul(pos + strlen(key), NULL, 10) : 0;
+}
+
+int radio_state_emergency_only(void)
+{
+    unsigned long service = radio_state_network_service();
+    return (service & NET_SERVICE_EMERGENCY) && !(service & (NET_SERVICE_LTE | NET_SERVICE_DATA_LTE));
 }
 
 int radio_state_ready(const radio_state_t *st)

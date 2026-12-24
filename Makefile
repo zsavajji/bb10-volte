@@ -23,7 +23,7 @@ SRCS_BIN  := daemon_main.c daemon_startup.c daemon_ready.c ims_stats.c radio_sta
              carrier_list.c carrier_list_rows.c carrier_list_apns.c carrier_list_fetch.c \
              platform_paths.c platform_lifecycle.c platform_log.c platform_file.c platform_proc.c daemon_indicator.c ims_status.c \
              app_requests.c dial_state.c app_status.c app_dial.c app_debug_report.c app_parse.c dial_sip_log.c dial_format.c platform_zip.c data_dns.c data_reattach.c \
-             platform_pps.c sim_identity.c switches.c modem_log.c daemon_handover_flag.c daemon_ims_unload.c
+             platform_pps.c sim_identity.c switches.c modem_log.c daemon_handover_flag.c daemon_ims_unload.c daemon_idle.c
 SRCS_BIN  := $(addprefix $(SRC_DIR)/, $(SRCS_BIN))
 SRCS_SO   := $(SRC_DIR)/devnp-volte-swcrypto.c
 
@@ -65,7 +65,7 @@ TESTS := carrier_config carrier carrier_reload radio_reset stop_sender routes al
          ims_patch sim_carrier volte_settings dial_format mobile_dns data_reattach ims_dca wifi_epdg_vpn \
          app_requests dial_selection daemon_startup daemon_monitor ims_health system_ready patched_binaries \
          ims_status daemon_stats carrier_list_refresh switches wifi_epdg_gateway ims_ipsec ims_snapshot ims_tunnel modem_log \
-         handover_flag ims_unload wifi_epdg_login
+         handover_flag ims_unload wifi_epdg_login daemon_idle
 TEST_BINS := $(addprefix build/test_, $(TESTS))
 
 SRC_carrier_config    := carrier_ims_config.c carrier_lookup.c

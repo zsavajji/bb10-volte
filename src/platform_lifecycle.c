@@ -1,5 +1,6 @@
 #include "platform_lifecycle.h"
 
+#include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>
 #include <pthread.h>
@@ -20,10 +21,30 @@ void lifecycle_request_restart(void)
     kill(getpid(), SIGHUP); /* wakes the main thread's sleep() */
 }
 
+static int g_wake_pipe[2] = {-1, -1};
+
+int lifecycle_wake_fd(void)
+{
+    return g_wake_pipe[0];
+}
+
+/* The byte is never read, so every worker sees it, whenever it looks. */
+void lifecycle_wake_workers(void)
+{
+    if (g_wake_pipe[1] >= 0 && write(g_wake_pipe[1], "", 1) < 0)
+        return; /* the workers then end at their timeout */
+}
+
 /* Workers block SIGTERM, SIGINT and SIGHUP, so a stop or restart signal always reaches
  * the main thread and interrupts its sleep at once. */
 int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *))
 {
+    if (g_wake_pipe[0] < 0 && pipe(g_wake_pipe) == 0)
+    {
+        fcntl(g_wake_pipe[0], F_SETFD, FD_CLOEXEC);
+        fcntl(g_wake_pipe[1], F_SETFD, FD_CLOEXEC);
+    }
+
     sigset_t stop, old;
     sigemptyset(&stop);
     sigaddset(&stop, SIGTERM);

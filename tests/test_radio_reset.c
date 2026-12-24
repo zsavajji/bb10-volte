@@ -91,6 +91,7 @@ int find_pid_by_name(const char *name, int strict) { (void)name; (void)strict; r
 int ims_ipsec_sa_count(void) { return 0; }
 int radio_state_ready(const radio_state_t *st) { (void)st; return 1; }
 radio_state_t radio_state_read(void) { return g_radio_state; }
+int radio_state_emergency_only(void) { return 0; }
 /* The app's "VoLTE off" arrives through the busy poll after g_off_after polls (-1: never). */
 static int g_voice_off, g_off_after = -1, g_busy_polls, g_starts;
 /* "Restart IMS" or a carrier list download from the app, same way (-1: never). */

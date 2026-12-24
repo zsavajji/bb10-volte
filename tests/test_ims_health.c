@@ -274,6 +274,8 @@ radio_state_t radio_state_read(void)
         s.data_ok = 0;
     return s;
 }
+static int g_emergency_only;
+int radio_state_emergency_only(void) { return g_emergency_only; }
 int radio_state_ready(const radio_state_t *st) { return (st->lte_ok || st->wifi_ok) && st->sim_ok && st->data_ok; }
 
 int pps_attr_contains(const char *pps_path, const char *attr_name, const char *expected_val)
@@ -1133,6 +1135,38 @@ static void t_health_wifi_stuck_without_wifi(void)
     EXPECT_EVENTS(PDN, WIFI_STUCK_RESTART);
 }
 
+static void t_health_wifi_emergency_only(void)
+{
+    /* Camped on another carrier for emergency calls: no restart, then a full 60 s once our network is back. */
+    int was_ready = 0;
+    g_radio_state = (radio_state_t){1, 1, 1};
+    g_wifi_calling = 1;
+    g_pps_phone_idle = 1;
+    g_pps_wifi_off = 1;
+    g_emergency_only = 1;
+
+    for (int i = 0; i <= 10; i++)
+    {
+        g_now = T0 + i * 60;
+        ims_registration_check_health(&was_ready);
+        EXPECT_EVENTS(PDN, "wifi_alias_repair");
+    }
+    g_emergency_only = 0;
+    g_now = T0 + 659;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN);
+    g_now = T0 + 660;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", WIFI_STUCK_RESTART);
+
+    /* With Wi-Fi an ePDG login may be stuck whatever the LTE: still restarted. */
+    g_pps_wifi_off = 0;
+    g_emergency_only = 1;
+    g_now = T0 + 660 + 360;
+    ims_registration_check_health(&was_ready);
+    EXPECT_EVENTS(PDN, "wifi_alias_repair", WIFI_STUCK_RESTART);
+}
+
 #define TUNNEL_STALL "log [BBE] WIFI_TUNNEL_UNREGISTERED: tunnel up, IMS not registered"
 #define TUNNEL_RESTART                                                                                              \
     "log [BBE] WIFI_CALLING_RESTART: IMS not registered over the tunnel", "ims_service_stop", "ims_service_start",     \
@@ -1738,6 +1772,7 @@ int main(void)
     RUN(t_health_wifi_only_reload_is_bounded);
     RUN(t_health_wifi_stuck);
     RUN(t_health_wifi_stuck_without_wifi);
+    RUN(t_health_wifi_emergency_only);
     RUN(t_health_wifi_stuck_over_tunnel);
     RUN(t_health_wifi_tunnel_wait_capped);
     RUN(t_health_wifi_healthy_skips_alias);

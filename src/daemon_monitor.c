@@ -1,9 +1,11 @@
 #include "daemon_monitor.h"
 #include "platform_paths.h"
+#include "daemon_idle.h"
 #include "daemon_indicator.h"
 #include "daemon_handover_flag.h"
 #include "daemon_ims_unload.h"
 #include "ims_status.h"
+#include "platform_clock.h"
 #include "platform_lifecycle.h"
 #include "carrier_publish.h"
 #include "ims_stats.h"
@@ -49,12 +51,23 @@ enum
 
 #define CARRIER_DB_RETRY_SEC 300 /* between automatic downloads while the carrier list is missing */
 
+#define QUIET_SEC 60 /* without any event before the passes slow down: routes, DNS and retries follow a change */
+
 static pthread_t g_lte_thread;
+
+/* Whether the periodic checks can wait DAEMON_IDLE_MS. Not with Wi-Fi calling: a tunnel comes and goes without a PPS
+   change here. Not in a call: ims_watchdog_check() has to catch a stuck hangup. Not while ims_rrm is dead: the health
+   check needs two passes to start it again. */
+static int can_idle(time_t quiet_since)
+{
+    return monotonic_sec() - quiet_since >= QUIET_SEC && !g_wifi_calling && !dial_call_active() &&
+           (!radio_state_ready(&g_radio_state) || dial_state_voice_off() || find_pid_by_name("ims_rrm", 0) > 0);
+}
 
 static void *detailed_pps_monitor_thread(void *arg)
 {
     (void)arg;
-    struct pollfd pfds[FD_COUNT];
+    struct pollfd pfds[FD_COUNT + DAEMON_IDLE_FDS];
     const char *paths[FD_COUNT] = {PPS_RADIO_PATH, PPS_UICC_PATH, PPS_DATA_PATH,
                                    "/pps/services/phone/public/status", NET_STATUS_PATH};
     int fd_count = g_wifi_calling ? FD_COUNT : FD_NET;
@@ -68,6 +81,7 @@ static void *detailed_pps_monitor_thread(void *arg)
             log_msg("[BBE] PPS_OPEN_FAILED: %s", paths[i]);
     }
     int poll_failed = 0;
+    time_t quiet_since = monotonic_sec();
 
     g_radio_state = radio_state_read();
     int was_ready = radio_state_ready(&g_radio_state) && ims_status_registered();
@@ -80,6 +94,8 @@ static void *detailed_pps_monitor_thread(void *arg)
                 g_radio_state.lte_ok, g_radio_state.sim_ok, g_radio_state.data_ok, g_radio_state.wifi_ok);
 
     g_force_ims_voice = switch_on(SWITCH_FORCE_IMS_VOICE, 0);
+
+    int last_ready = was_ready;
 
     while (g_lte_monitor_running)
     {
@@ -137,18 +153,28 @@ static void *detailed_pps_monitor_thread(void *arg)
 
         /* PPS changes wake this at once; the timeout only drives the periodic checks.
            Poll each second only while waiting for IMS, so STATS_OK times recovery. The
-           timeout also bounds how long stop_lte_monitor() waits. */
+           timeout also bounds how long stop_lte_monitor() waits, except for the long one, which it ends. */
         int timeout_ms = (!was_ready && radio_state_ready(&g_radio_state) && !dial_state_voice_off())
                              ? 1000 : 5000;
-        int poll_res = poll(pfds, fd_count, timeout_ms);
+        if (was_ready != last_ready)
+        {
+            last_ready = was_ready;
+            quiet_since = monotonic_sec();
+        }
+        int idle_fds = can_idle(quiet_since) ? daemon_idle_open(&pfds[fd_count]) : 0;
+        if (idle_fds)
+            timeout_ms = DAEMON_IDLE_MS;
+        int poll_res = poll(pfds, fd_count + idle_fds, timeout_ms);
+        int poll_errno = errno;
+        daemon_idle_close(&pfds[fd_count], idle_fds);
 
         if (poll_res < 0)
         {
             /* The thread keeps running: the periodic checks matter more than the PPS wake-ups. */
-            if (errno != EINTR)
+            if (poll_errno != EINTR)
             {
                 if (!poll_failed)
-                    log_msg("[BBE] POLL_FAILED: %s", strerror(errno));
+                    log_msg("[BBE] POLL_FAILED: %s", strerror(poll_errno));
                 poll_failed = 1;
                 sleep(1);
             }
@@ -157,6 +183,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         poll_failed = 0;
         if (poll_res == 0)
             continue;
+        quiet_since = monotonic_sec();
 
         for (int i = 0; i < fd_count; i++)
         {
@@ -253,6 +280,7 @@ static void stop_lte_monitor(void)
     if (g_lte_monitor_running)
     {
         g_lte_monitor_running = 0;
+        lifecycle_wake_workers();
         pthread_join(g_lte_thread, NULL);
     }
 }

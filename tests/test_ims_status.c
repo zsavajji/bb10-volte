@@ -101,6 +101,9 @@ static int fake_close(int fd)
 #undef close
 
 /* ---- Neighbours the sources reference ---- */
+int daemon_idle_open(struct pollfd *fds) { (void)fds; return 0; }
+void daemon_idle_close(struct pollfd *fds, int count) { (void)fds, (void)count; }
+void lifecycle_wake_workers(void) {}
 void ims_snapshot_registered(int registered) { (void)registered; }
 char g_init_path[512] = "/init";
 char g_data_path[512] = "/data";

@@ -13,5 +13,7 @@ extern volatile sig_atomic_t g_reset_stats_requested;
 
 void lifecycle_request_restart(void);
 int lifecycle_start_worker(pthread_t *thread, void *(*fn)(void *));
+int lifecycle_wake_fd(void);        /* readable once lifecycle_wake_workers() was called, -1 without a pipe */
+void lifecycle_wake_workers(void);  /* for good: only before exit or execv */
 
 #endif /* PLATFORM_LIFECYCLE_H */

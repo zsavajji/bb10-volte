@@ -386,9 +386,8 @@ void ims_registration_check_health(int *was_ready)
            seen after Wi-Fi went away, when ims_rrm on LTE kept sending refresh REGISTERs from the Wi-Fi
            registration that nobody answered, and calls failed until the restart. So a third of the wait then:
            60 s, 120 s, ... up to 10 min. */
-        int wait = pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm")
-                       ? wifi_wait
-                       : wifi_wait / (WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC);
+        int on_wifi = pps_attr_contains(NET_STATUS_PATH, "default_interface", "bcm");
+        int wait = on_wifi ? wifi_wait : wifi_wait / (WIFI_STUCK_SEC / IMS_DOWN_GRACE_SEC);
         /* With the tunnel up: logged once per tunnel after 45 s, with the SIP sockets to show who holds a port, then
            restarted after WIFI_TUNNEL_RESTART_SEC, twice as long each time (IMS stayed unregistered for 15 min with
            the tunnel up). Stopping ims_rrm with the tunnel up once left the modem's handover flag set (Spark,
@@ -416,6 +415,14 @@ void ims_registration_check_health(int *was_ready)
                 tunnel_since = 0;
                 tunnel_wait = tunnel_wait * 2 > WIFI_STUCK_MAX_SEC ? WIFI_STUCK_MAX_SEC : tunnel_wait * 2;
             }
+            return;
+        }
+        /* With emergency calls only there is nothing to register on, and each restart turns the radio off, which starts
+           the wait over: an Orange PL phone camped on another carrier did it every 100 s. A full wait once service
+           is back. */
+        if (!on_wifi && radio_state_emergency_only())
+        {
+            wifi_down_since = now;
             return;
         }
         /* A reload drops mobile data for a few seconds, so not during a call. */

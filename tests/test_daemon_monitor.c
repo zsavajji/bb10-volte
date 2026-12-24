@@ -34,6 +34,8 @@ static struct
     time_t now;
     int health_ready; /* ims_registration_check_health() sets *was_ready to this when >= 0 */
     int force_flag; /* <data>/force-ims-voice exists */
+    int uptime; /* added to the monotonic clock */
+    int screen_off, in_call;
     int settings_restart; /* the next app_requests_poll() requests a restart */
 } w;
 static int g_open_fails[5]; /* the first N opens of each path fail */
@@ -91,7 +93,7 @@ static int fake_clock(clockid_t id, struct timespec *ts)
 {
     if (id != CLOCK_MONOTONIC)
         ev("clock_unexpected");
-    ts->tv_sec = 777;
+    ts->tv_sec = 777 + w.uptime;
     ts->tv_nsec = 5;
     return 0;
 }
@@ -163,7 +165,7 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
             ev("poll_events_unexpected %d", (int)i);
     }
     ev("%s", line);
-    if (n != (g_wifi_calling ? 5 : 4))
+    if (n != (g_wifi_calling ? 5 : 4) + (timeout == 30000 ? 3 : 0))
         ev("poll_nfds_unexpected %d", (int)n);
     if (g_poll_i >= g_nsteps)
     {
@@ -173,7 +175,7 @@ static int fake_poll(struct pollfd *p, nfds_t n, int timeout)
     }
     const struct step *s = &g_steps[g_poll_i++];
     for (int i = 0; i < (int)n; i++)
-        p[i].revents = s->rev[i];
+        p[i].revents = i < 5 ? s->rev[i] : 0;
     if (s->apply)
         s->apply();
     errno = s->err;
@@ -292,6 +294,16 @@ int find_pid_by_name(const char *name, int strict)
     ev("find_unexpected %s %d", name, strict);
     return 0;
 }
+int dial_call_active(void) { return w.in_call; }
+int daemon_idle_open(struct pollfd *fds)
+{
+    if (!w.screen_off)
+        return 0;
+    for (int i = 0; i < 3; i++)
+        fds[i] = (struct pollfd){.fd = 20 + i, .events = POLLIN | POLLPRI};
+    return 3;
+}
+void daemon_idle_close(struct pollfd *fds, int count) { (void)fds, (void)count; }
 int dial_state_voice_off(void) { return w.voice_off; }
 void radio_state_log_transition(radio_state_t o, radio_state_t n)
 {
@@ -619,6 +631,67 @@ static void t_poll_timeout_choice(void)
     run_monitor();
     EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "ims_voice_flag_sync 1", t[g_case].pass,
                   "ims_watchdog_check", "data_dns_check", "data_reattach_check", t[g_case].poll, EXIT4);
+}
+#define POLL_IDLE "poll timeout=30000 fds=10,11,12,13,20,21,22"
+static void a_59s(void) { w.uptime += 59; }
+static void a_1s(void) { w.uptime += 1; }
+static void a_60s(void) { w.uptime += 60; }
+/* The screen off and nothing happening for 60 s: long waits, until any event. */
+static void t_idle_after_a_quiet_minute(void)
+{
+    begin();
+    w.screen_off = 1;
+    STEPS(TMO(a_59s), TMO(a_1s), TMO(NULL), EVT(0, 0, 0, 0, NULL), TMO(a_60s), STOP);
+    run_monitor();
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), PASS(1), POLL(5000), PASS(1), POLL_IDLE, PASS(1), POLL_IDLE,
+                  PASS(1), POLL(5000), PASS(1), POLL_IDLE, EXIT4);
+}
+static void t_idle_ends_when_registration_changes(void)
+{
+    begin();
+    w.screen_off = 1;
+    w.ims_connected = 0;
+    w.health_ready = 1; /* registered by the first pass */
+    STEPS(TMO(a_60s), STOP);
+    w.uptime = 0;
+    run_monitor();
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), PASS(1), POLL_IDLE, EXIT4);
+}
+/* Each of these keeps the short timeout, however long it is quiet. */
+static void t_never_idle(void)
+{
+    begin();
+    w.screen_off = 1;
+    if (g_case == 0)
+        w.screen_off = 0;
+    else if (g_case == 1)
+        w.in_call = 1;
+    else if (g_case == 2)
+        w.rrm_pid = 0;
+    STEPS(TMO(a_60s), STOP);
+    run_monitor();
+    EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), PASS(1), POLL(5000), EXIT4);
+}
+/* A network that refuses IMS for good was polled every second. */
+static void t_idle_while_ims_stays_refused(void)
+{
+    begin();
+    w.screen_off = 1;
+    w.ims_connected = 0;
+    STEPS(TMO(a_60s), STOP);
+    run_monitor();
+    EXPECT_EVENTS(OPENS, PASS(0), POLL(1000), PASS(0), POLL_IDLE, EXIT4);
+}
+static void t_never_idle_with_wifi_calling(void)
+{
+    begin();
+    w.screen_off = 1;
+    g_wifi_calling = 1;
+    STEPS(TMO(a_60s), TMO(NULL), STOP);
+    run_monitor();
+    for (int i = 0; i < g_nev; i++)
+        if (strstr(g_ev[i], "poll timeout=30000"))
+            CHECK_INT("long wait with Wi-Fi calling on", 1, 0);
 }
 static void t_poll_timeout_follows_health_check(void)
 {
@@ -1195,6 +1268,12 @@ int main(void)
     RUN(t_poll_timeout_goes_straight_to_next_pass);
     for (g_case = 0; g_case < 7; g_case++)
         RUN(t_poll_timeout_choice);
+    RUN(t_idle_after_a_quiet_minute);
+    RUN(t_idle_ends_when_registration_changes);
+    RUN(t_idle_while_ims_stays_refused);
+    for (g_case = 0; g_case < 3; g_case++)
+        RUN(t_never_idle);
+    RUN(t_never_idle_with_wifi_calling);
     RUN(t_poll_timeout_follows_health_check);
     RUN(t_poll_timeout_back_to_1000_when_health_clears);
     RUN(t_events_read_and_phone_notified);

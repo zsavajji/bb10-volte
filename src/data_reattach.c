@@ -136,16 +136,6 @@ reattach_action_t data_reattach_decide(const reattach_in_t *in, reattach_state_t
     return REATTACH_CYCLE_RADIO;
 }
 
-static unsigned long network_service(void)
-{
-    const char *key = "network_service:n:";
-    char buf[2048];
-    if (read_file(PPS_RADIO_PATH, buf, sizeof(buf)) < 0)
-        return 0;
-    const char *pos = strstr(buf, key);
-    return pos ? strtoul(pos + strlen(key), NULL, 10) : 0;
-}
-
 /* The internet APN's interface has an IP. */
 static int inet_up(void)
 {
@@ -158,7 +148,7 @@ static void read_down_inputs(reattach_in_t *in)
 {
     in->radio_on = pps_attr_contains(PPS_RADIO_PATH, "power_status", "ON");
     in->lte = pps_attr_contains(PPS_RADIO_PATH, "network_technology", "lte");
-    in->service = network_service();
+    in->service = radio_state_network_service();
     in->data_on = pps_attr_contains(PPS_DATA_PATH, "data_service_mode", "ON");
     in->phone_idle = pps_attr_contains(PHONE_STATUS_PATH, "phone_state", "idle") &&
                      !pps_attr_contains(PHONE_STATUS_PATH, "phone_active", "true");

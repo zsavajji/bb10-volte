@@ -456,6 +456,26 @@ static void t_is_state_ready(void)
     CHECK_INT("negative", radio_state_ready(&neg), 1);
 }
 
+/* network_service values from testers' phones. */
+static void t_emergency_only(void)
+{
+    static const struct { unsigned long service; int want; } c[] = {
+        {0x1000001, 1}, {0x1, 1},                        /* another carrier's LTE, or an attach refused */
+        {0x3200400, 0}, {0x20040a, 0}, {0x1200400, 0},   /* registered on LTE */
+        {0x1000401, 0},                                  /* TBayTel: IMS registered, no LTE data bit */
+        {0, 0},
+    };
+    char text[80];
+    g_radio = text;
+    for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++)
+    {
+        snprintf(text, sizeof(text), "@status_public\n[n]network_service:n:%lu\npower_status::ON\n", c[i].service);
+        check_int_at(__FILE__, __LINE__, text, radio_state_emergency_only(), c[i].want);
+    }
+    g_radio = NULL;
+    CHECK_INT("unreadable", radio_state_emergency_only(), 0);
+}
+
 static void t_wifi_only_state(void)
 {
     g_radio = RADIO_3G;
@@ -1114,6 +1134,7 @@ int main(void)
     RUN(t_get_state);
     RUN(t_ims_without_data);
     RUN(t_is_state_ready);
+    RUN(t_emergency_only);
     RUN(t_wifi_only_state);
     RUN(t_transition_lost);
     RUN(t_transition_restored);

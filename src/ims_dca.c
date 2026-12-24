@@ -118,11 +118,13 @@ void ims_dca_write(void)
     if (sms_over_ims)
         log_msg("[BBE] SMS_OVER_IMS: on");
 
-    /* data/default-fgi-<id>: BlackBerry's config for some carriers replaces the LTE feature bits the phone reports to the
+    /* data/default-fgi-<id>, or -all: BlackBerry's config for some carriers replaces the LTE feature bits the phone reports to the
        tower, with the ones for voice bearers (3 and 7, TS 36.331 annex B) off. With the key present but no R8, R9 or
        R10 in it, qct_rrm writes its own default for this phone model to the modem. dca takes our sources after the
        carrier's ("generic", see /etc/config.dca), so ours wins; without it the carrier's values come back. */
-    int default_fgi = switch_on(SWITCH_DEFAULT_FGI, carrier_id);
+    char all_carriers[600];
+    snprintf(all_carriers, sizeof(all_carriers), "%s/default-fgi-all", g_data_path); /* shipped */
+    int default_fgi = switch_on(SWITCH_DEFAULT_FGI, carrier_id) || access(all_carriers, F_OK) == 0;
     if (default_fgi)
         log_msg("[BBE] LTE_FEATURE_BITS: modem default for carrier %d", carrier_id);
 

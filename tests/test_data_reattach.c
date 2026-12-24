@@ -87,12 +87,10 @@ int data_inet_iface(char *name, size_t name_n, char *text, size_t text_n)
     return 1;
 }
 
-int read_file(const char *path, char *buf, size_t max_len)
+unsigned long radio_state_network_service(void)
 {
     g_reads++;
-    assert(strcmp(path, PPS_RADIO_PATH) == 0);
-    return snprintf(buf, max_len, "@status_public\n[n]network_service:n:%lu\npower_status::%s\n",
-                    g_service, g_radio ? "ON" : "OFF");
+    return g_service;
 }
 
 /* Only radio_power_set() appends, to the radio control object. */

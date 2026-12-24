@@ -1,4 +1,5 @@
 #include "daemon_indicator.h"
+#include "daemon_idle.h"
 #include "ims_snapshot.h"
 #include "ims_status.h"
 #include "platform_paths.h"
@@ -147,7 +148,7 @@ static void *berry_monitor_thread(void *arg)
 
     while (g_daemon_indicator_running)
     {
-        /* Non-blocking: poll()'s timeout must bound how long daemon_indicator_stop() waits. */
+        /* Non-blocking: poll() must bound how long daemon_indicator_stop() waits. */
         int pps_fd = open(PPS_IMS "?delta", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (pps_fd < 0)
         {
@@ -161,9 +162,9 @@ static void *berry_monitor_thread(void *arg)
         }
 
         warned = 0;
-        struct pollfd pfd;
-        pfd.fd = pps_fd;
-        pfd.events = POLLIN;
+        struct pollfd pfds[1 + DAEMON_IDLE_FDS];
+        pfds[0].fd = pps_fd;
+        pfds[0].events = POLLIN;
 
         while (g_daemon_indicator_running)
         {
@@ -196,16 +197,20 @@ static void *berry_monitor_thread(void *arg)
                 ims_snapshot_registered(desired);
             }
 
-            int poll_ret = poll(&pfd, 1, 5000);
+            /* The timeout is for an icon that something else changed. */
+            int idle_fds = daemon_idle_open(&pfds[1]);
+            int poll_ret = poll(pfds, 1 + idle_fds, idle_fds ? DAEMON_IDLE_MS : 5000);
+            int poll_errno = errno;
+            daemon_idle_close(&pfds[1], idle_fds);
             if (poll_ret < 0)
             {
-                if (errno == EINTR)
+                if (poll_errno == EINTR)
                     continue;
                 log_msg("[BBE] PPS poll error, reconnecting fd...");
                 break;
             }
 
-            if (pfd.revents & (POLLHUP | POLLERR | POLLNVAL))
+            if (pfds[0].revents & (POLLHUP | POLLERR | POLLNVAL))
             {
                 log_msg("[BBE] PPS connection hung up or invalidated, reconnecting fd...");
                 break;
@@ -259,6 +264,7 @@ void daemon_indicator_stop(void)
     if (g_daemon_indicator_running)
     {
         g_daemon_indicator_running = 0;
+        lifecycle_wake_workers();
         pthread_join(g_berry_thread, NULL);
     }
 }

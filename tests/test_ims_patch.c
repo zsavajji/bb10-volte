@@ -118,6 +118,7 @@ static void check_buffer(void)
     assert(ims_patch_buffer(buf, SIZE) == 1);
     assert(memcmp(buf + 0x2086ae, "\x0d\xe0", 2) == 0);
     assert(memcmp(buf + 0xd9ffa, "\x00\xbf", 2) == 0);
+    assert(memcmp(buf + 0x7a6e8, "\xaf\xf3\x00\x80", 4) == 0); /* USSD: refused over IMS, sent over cellular */
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
     assert(memcmp(buf + 0x24c700, "\x01\x21", 2) == 0);
     assert(memcmp(buf + 0x1b2956, "\x01\x20\x84\xf8\xc0\x05\x2e\xe0", 8) == 0);

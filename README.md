@@ -67,7 +67,7 @@ The result is saved in Documents as `volte-install-result.txt`. The same page ha
 
 ### Updating
 
-Install the new zip the same way, with the addon still running. An update normally needs no reboot (3.1.2 does, once, for LTE calls on some carriers) and keeps the carrier list and your settings; VoLTE is unavailable briefly while it registers again. If `/var/log/installer.log` shows `[BBE] UPDATE_FAILED`, reboot and install again. What the installer does is described in [How the VoLTE side works](docs/volte-internals.md#installing).
+Install the new zip the same way, with the addon still running. An update normally needs no reboot (3.1.2 and 3.1.3 do, once, for LTE calls on some carriers) and keeps the carrier list and your settings; VoLTE is unavailable briefly while it registers again. If `/var/log/installer.log` shows `[BBE] UPDATE_FAILED`, reboot and install again. What the installer does is described in [How the VoLTE side works](docs/volte-internals.md#installing).
 
 ### Checking that it works
 

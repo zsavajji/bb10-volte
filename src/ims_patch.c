@@ -687,6 +687,10 @@ static const patch_t patches[] = {
      {0x79, 0x8c, 0x0f, 0x00}, PATCH_ALWAYS},
     {0x1f9f2e, 4, {0x16, 0xf0, 0xed, 0xf9},
      {0xfe, 0xf6, 0xb3, 0xfe}, PATCH_ALWAYS},
+    /* USSD codes (*100#) go over cellular. Over IMS the stock code dials an empty address, which no network answers.
+       Every carrier type now refuses, as type 2 already did, and qct_rrm then sends the code itself. Type 3 (T-Mobile
+       US) branches off earlier and keeps its own list of codes. */
+    {0x7a6e8, 4, {0x7d, 0xf4, 0xf2, 0xab}, {0xaf, 0xf3, 0x00, 0x80}, PATCH_ALWAYS},
     /* Retired test (2.51-102): Register.ClearNonceOnNewCallId on. The old nonce was not why the P-CSCF hung up. */
     {0x1f9ec2, 2, {0x00, 0x21}, {0x01, 0x21}, PATCH_RETIRED},
     /* Retired test (2.51-97 to 2.51-100): initMyStack on an address change. It also started a second sign-in. */

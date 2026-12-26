@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.3
+
+### Calls and reliability
+
+- Set the routes to the carrier's call servers after every IMS restart. In rare cases the addon could miss the request, and incoming calls or the other side hanging up might then not reach the phone.
+- Apply the LTE voice settings of 3.1.2 on phone models it skipped, such as some Passports. The modem has no default settings for them, so the addon now supplies BlackBerry's own values for the same hardware. This fixes LTE calls that failed with SIP 503 on Free Mobile France with a Passport: outgoing calls work, incoming calls still need testing. The other models have not been tested. **Restart the phone after installing.**
+- Keep the dial format and VoLTE on when Free Mobile France refuses a call because it could not set up a voice channel. The addon took this for a refused number format and ended up turning VoLTE off.
+
+### USSD codes
+
+- Send USSD codes such as `*100#` over the cellular network while VoLTE is connected. They got no answer and timed out after about 30 seconds. The phone may switch to 2G or 3G for a few seconds. Tested on Telekom Germany.
+
 ## 3.1.2
 
 **Restart the phone once after installing this version.** The new LTE voice settings only take effect after a restart.

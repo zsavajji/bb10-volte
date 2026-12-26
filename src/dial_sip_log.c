@@ -157,7 +157,8 @@ void dial_sip_log_last_call(const char *slog, dial_call_t *call)
             detail_1223 = 1;
         }
         else if (strstr(line, "INSUFFICIENT_BEARER_RESOURCES") ||
-                 strstr(line, "INDICATION_OF_FAILED_RESOURCES_ALLOCATION"))
+                 strstr(line, "INDICATION_OF_FAILED_RESOURCES_ALLOCATION") ||
+                 strstr(line, "ASR: BEARER_RELEASED"))
         {
             call->no_bearer = 1;
         }

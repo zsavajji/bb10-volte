@@ -2,11 +2,9 @@
 
 Review of `feat/wifi-calling` on 2026-12-16, in priority order.
 
-## 1. Reset the route-log offset when IMS restarts
+## 1. Reset the route-log offset when IMS restarts (fixed in 3.1.3)
 
-[IMS startup](src/ims_service.c) truncates `ims-start.log`. The [route reader](src/ims_routes.c) retains its previous byte offset and detects truncation only when the new log is shorter than that offset. A fresh route request can therefore be skipped if the log grows back to its previous size before the next read.
-
-A host test replaced the log with a different route request of exactly the same length. The first request triggered two route commands. The second triggered zero. Reset the reader offset when startup truncates the log and add the same-length case to [the route tests](tests/test_routes.c).
+[IMS startup](src/ims_service.c) truncates `ims-start.log`, but the [route reader](src/ims_routes.c) kept its byte offset and noticed the truncation only when the new log was shorter. A new route request was skipped when the log was as long as before, or longer, by the next read. `ims_routes_clear()`, which runs before every IMS start, now resets the offset. [The route tests](tests/test_routes.c) cover both cases.
 
 ## 2. Check the installer exit status before reporting success
 

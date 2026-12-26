@@ -176,6 +176,14 @@ static void test_last_call(void)
     assert(strcmp(call.result, "503 (no voice bearer)") == 0);
     assert(call.no_bearer && !dial_call_refused(&call));
 
+    /* Free Mobile France, 0.2 s after its 183. */
+    dial_sip_log_last_call("createOutDialog(): R-URI: tel:+33123\n"
+                           "SIP/2.0 503 Service Unavailable\n"
+                           "Reason: SIP;cause=503;text=\"PO: ASR: BEARER_RELEASED\"\n"
+                           "onDialogEnded(): call-id x, reason 5, code 503\n", &call);
+    assert(strcmp(call.result, "503 (no voice bearer)") == 0);
+    assert(call.no_bearer && !dial_call_refused(&call));
+
     char next[512];
     snprintf(next, sizeof(next), "%s%s", no_bearer, "createOutDialog(): R-URI: tel:+48123\n"
                                                    "onDialogEnded(): call-id y, reason 5, code 503\n");

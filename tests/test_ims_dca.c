@@ -249,6 +249,39 @@ static void t_default_fgi_all(void)
                 G_CELL_NOSMS "fdd_fgi_feature_support:json:{\"default\":true}\n");
 }
 
+/* A phone model qct_rrm has no default for gets explicit values, and only that one. */
+#define DEVICEINFO "/pps/system/nvram/deviceinfo"
+static void t_fgi_model_without_default(void)
+{
+    fs_put("/data/default-fgi-all", "");
+    fs_put("/data/sms-over-ims", "");
+    fs_put(DEVICEINFO, "@deviceinfo\nHardwareIDx::0x1\nHardwareID::0x8F002C0A\nPIN::x\n");
+    ims_dca_write();
+    EXPECT_EVENTS(E_HEAD, "verbose DIAL_MODE: tel", "unlink " P_WFC, "write " P_IMS " 0644",
+                  "log [BBE] SMS_OVER_IMS: on",
+                  "log [BBE] LTE_FEATURE_BITS: stock values for this phone model for carrier 70", E_TAIL);
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300,
+                G_CELL_SMS "fdd_fgi_feature_support:json:"
+                           "{\"R8\":[186,254,207,127],\"R9\":[0,0,0,192],\"R10\":[0,0,4,0]}\n");
+}
+
+static void t_fgi_model_with_default(void)
+{
+    fs_put("/data/default-fgi-all", "");
+    fs_put(DEVICEINFO, "@deviceinfo\nHardwareID::0x87002c0a\n");
+    ims_dca_write();
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300,
+                G_CELL_NOSMS "fdd_fgi_feature_support:json:{\"default\":true}\n");
+}
+
+/* Without the switch the key stays out on that model too. */
+static void t_fgi_model_switch_off(void)
+{
+    fs_put(DEVICEINFO, "@deviceinfo\nHardwareID::0x8f002c0a\n");
+    ims_dca_write();
+    CHECK_FILES(G_IR92_DEFAULT, G_IMS_LTE G_CS_ON G_DIAL_TEL G_UDP_1300, G_CELL_NOSMS);
+}
+
 static void t_sms_over_ims(void)
 {
     fs_put("/data/sms-over-ims", "");
@@ -731,6 +764,9 @@ int main(void)
     RUN(t_default_fgi);
     RUN(t_default_fgi_other_carrier);
     RUN(t_default_fgi_all);
+    RUN(t_fgi_model_without_default);
+    RUN(t_fgi_model_with_default);
+    RUN(t_fgi_model_switch_off);
     RUN(t_sms_over_ims);
     RUN(t_wifi_on);
     RUN(t_wifi_on_epdg_object_exists);

@@ -11,9 +11,49 @@
 #include "platform_file.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <stdbool.h>
+
+/* LTE feature bits for the phone models qct_rrm has no default for: with {"default":true} it logs "getFddFgiDefault:
+   unsupported hwid" and writes nothing. Stock values for the same hardware, from carrier 1 (AT&T), with the voice bits
+   3 and 7 on. qct_rrm (radio 10.3.3, file 0x6221a) writes values given like this without looking at the model. Not
+   here, as no stock values with those bits are known: 0x87002a07, 0x8c002a07 and some 0x0400.... to 0x0600.... ones. */
+static const struct
+{
+    unsigned long hwid;
+    const char *bits;
+} fgi_by_hwid[] = {
+    {0x04002e0a, "{\"R8\":[186,252,207,127],\"R9\":[0,0,0,192]}"},
+    {0x05002e0a, "{\"R8\":[186,254,207,127],\"R9\":[0,0,0,192]}"},
+    {0x86002c0a, "{\"R8\":[222,248,15,126],\"R9\":[0,0,0,16],\"R10\":[0,0,4,0]}"},
+    {0x8f00240a, "{\"R8\":[216,248,15,126],\"R9\":[0,0,0,16]}"},
+    {0x8f002c0a, "{\"R8\":[186,254,207,127],\"R9\":[0,0,0,192],\"R10\":[0,0,4,0]}"},
+    {0x9600240a, "{\"R8\":[186,254,207,127],\"R9\":[0,0,0,192]}"},
+    {0x9700240a, "{\"R8\":[154,252,15,127],\"R9\":[0,0,0,192]}"},
+    {0x9c00240a, "{\"R8\":[186,254,207,127],\"R9\":[0,0,0,192]}"},
+    {0x9d00080a, "{\"R8\":[186,254,79,127],\"R9\":[0,0,0,192],\"R10\":[0,0,4,0]}"},
+    {0x9e00080a, "{\"R8\":[218,248,15,126],\"R9\":[0,0,0,16]}"},
+    {0xa700240a, "{\"R8\":[218,248,15,126],\"R9\":[0,0,0,16]}"},
+    {0xb400240a, "{\"R8\":[222,248,15,126],\"R9\":[0,0,0,16],\"R10\":[0,0,4,0]}"},
+};
+
+/* The fdd_fgi_feature_support value for this phone. */
+static const char *fgi_value(void)
+{
+    char info[2048];
+    const char *p = NULL;
+
+    if (read_file("/pps/system/nvram/deviceinfo", info, sizeof(info)) > 0)
+        p = strstr(info, "\nHardwareID:");
+    p = p ? strchr(p + strlen("\nHardwareID:"), ':') : NULL; /* the PPS type, if any, stands before this one */
+    unsigned long hwid = p ? strtoul(p + 1, NULL, 16) : 0;
+    for (size_t i = 0; hwid && i < sizeof(fgi_by_hwid) / sizeof(fgi_by_hwid[0]); i++)
+        if (fgi_by_hwid[i].hwid == hwid)
+            return fgi_by_hwid[i].bits;
+    return "{\"default\":true}";
+}
 
 void ims_dca_write(void)
 {
@@ -120,24 +160,26 @@ void ims_dca_write(void)
 
     /* data/default-fgi-<id>, or -all: BlackBerry's config for some carriers replaces the LTE feature bits the phone reports to the
        tower, with the ones for voice bearers (3 and 7, TS 36.331 annex B) off. With the key present but no R8, R9 or
-       R10 in it, qct_rrm writes its own default for this phone model to the modem. dca takes our sources after the
+       R10 in it, qct_rrm writes its own default for this phone model to the modem; fgi_value() covers models without one. dca takes our sources after the
        carrier's ("generic", see /etc/config.dca), so ours wins; without it the carrier's values come back. */
     char all_carriers[600];
     snprintf(all_carriers, sizeof(all_carriers), "%s/default-fgi-all", g_data_path); /* shipped */
     int default_fgi = switch_on(SWITCH_DEFAULT_FGI, carrier_id) || access(all_carriers, F_OK) == 0;
-    if (default_fgi)
-        log_msg("[BBE] LTE_FEATURE_BITS: modem default for carrier %d", carrier_id);
+    const char *fgi = default_fgi ? fgi_value() : NULL;
+    if (fgi)
+        log_msg("[BBE] LTE_FEATURE_BITS: %s for carrier %d",
+                strstr(fgi, "default") ? "modem default" : "stock values for this phone model", carrier_id);
 
     const char *sources[] = {"ims", "ims_defaults", "omadm", "test"};
-    char cellular_cfg[320];
+    char cellular_cfg[384];
     snprintf(cellular_cfg, sizeof(cellular_cfg),
              "@cellular_protocol_configuration\n"
              "voice_domain_preference_EUTRAN:n:3\n"
              "ue_usage_setting::voice_centric\n"
              "wcdma_to_lte_ps_ho_support:b:false\n"
-             "sms_over_ip_indication:b:%s\n%s",
+             "sms_over_ip_indication:b:%s\n%s%s%s",
              sms_over_ims ? "true" : "false",
-             default_fgi ? "fdd_fgi_feature_support:json:{\"default\":true}\n" : "");
+             fgi ? "fdd_fgi_feature_support:json:" : "", fgi ? fgi : "", fgi ? "\n" : "");
 
     char path[512];
     for (size_t i = 0; i < sizeof(sources) / sizeof(sources[0]); i++)

@@ -54,6 +54,7 @@ static int run_route(const char *verb, const char *host, const char *gateway, co
 /* ims_rrm cannot add its P-CSCF routes without root. Without them, replies to connections from the P-CSCF
    leave on the default route, so the phone never receives a BYE sent over TCP. */
 static char g_route_gateway[64] = "";
+static long g_log_offset = 0; /* how far add_requested_routes() has read ims-start.log */
 static char g_route_ifname[16] = ""; /* the interface that held the gateway address when the routes were added */
 
 static int address_is_local(const char *address)
@@ -335,6 +336,9 @@ void ims_routes_clear(void)
     char line[256];
 
     g_route_gateway[0] = '\0';
+    /* The next ims_rrm starts the log over. Its length does not tell: it can pass the old offset before the next read.
+       Reading an old log again does no harm, as lines whose gateway is gone are skipped. */
+    g_log_offset = 0;
     peer_route_load();
     peer_route_drop();
     snprintf(path, sizeof(path), "%s/ims-start.log", RUN_PATH);
@@ -369,7 +373,6 @@ void ims_routes_delete_stale(void)
 
 static void add_requested_routes(void)
 {
-    static long offset = 0;
     char path[512];
     char line[256];
 
@@ -389,7 +392,6 @@ static void add_requested_routes(void)
         {
             log_msg("[BBE] IMS_ROUTE_MOVED: %s to %s", g_route_ifname, owner);
             ims_routes_clear();
-            offset = 0;
         }
     }
 
@@ -398,11 +400,10 @@ static void add_requested_routes(void)
     if (!f)
         return;
 
-    /* ims_service_start() truncates the log. */
     fseek(f, 0, SEEK_END);
-    if (ftell(f) < offset)
-        offset = 0;
-    fseek(f, offset, SEEK_SET);
+    if (ftell(f) < g_log_offset)
+        g_log_offset = 0;
+    fseek(f, g_log_offset, SEEK_SET);
 
     while (fgets(line, sizeof(line), f))
     {
@@ -424,7 +425,7 @@ static void add_requested_routes(void)
         address_owner(gateway, g_route_ifname, sizeof(g_route_ifname));
     }
 
-    offset = ftell(f);
+    g_log_offset = ftell(f);
     fclose(f);
 }
 

@@ -269,6 +269,22 @@ int main(void)
     assert(strcmp(g_calls[0], "route delete -host 10.0.0.1") == 0);
     assert(strcmp(g_calls[1], "route delete -host 10.0.0.3") == 0);
 
+    /* The next ims_rrm writes a new log and asks again. By the next pass that log may be as long as the old one was,
+       or longer: its requests are read from the start all the same. */
+    static const char *const logs[] = {"", "ims_rrm wrote more this time\n"};
+    for (int i = 0; i < 2; i++)
+    {
+        f = fopen(RUN_PATH "/ims-start.log", "w");
+        fprintf(f, "add host 10.0.0.%d: gateway 127.0.0.1: Permission denied\n"
+                   "add host 10.0.0.1: gateway 198.51.100.1: Permission denied\n%s", 5 + i, logs[i]);
+        fclose(f);
+        g_ncalls = 0;
+        ims_routes_add_missing();
+        assert(g_ncalls == 2);
+        assert(strcmp(g_calls[1], i ? "route add -host 10.0.0.6 127.0.0.1" : "route add -host 10.0.0.5 127.0.0.1") == 0);
+        ims_routes_clear();
+    }
+
     /* After a clear there is no gateway to watch, so a monitor pass deletes nothing. */
     g_ncalls = 0;
     ims_routes_delete_stale();

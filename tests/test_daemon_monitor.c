@@ -35,7 +35,7 @@ static struct
     int health_ready; /* ims_registration_check_health() sets *was_ready to this when >= 0 */
     int force_flag; /* <data>/force-ims-voice exists */
     int uptime; /* added to the monotonic clock */
-    int screen_off, in_call;
+    int screen_off, in_call, sms_pending;
     int settings_restart; /* the next app_requests_poll() requests a restart */
 } w;
 static int g_open_fails[5]; /* the first N opens of each path fail */
@@ -339,6 +339,8 @@ void ims_registration_check_health(int *was_ready)
         *was_ready = w.health_ready;
 }
 void ims_watchdog_check(void) { ev("ims_watchdog_check"); }
+void ims_watchdog_check_sms(void) { ev("ims_watchdog_check_sms"); }
+int ims_watchdog_sms_pending(void) { return w.sms_pending; }
 void daemon_handover_flag_check(void) {}
 void daemon_ims_unload_check(void) {}
 int ims_routes_tunnel_up(void) { return 0; }
@@ -406,7 +408,7 @@ static void a_now_1600_downloaded(void) { w.now = 1600, w.refresh_ret = 1; }
 /* One pass without a state change: the checks in their order */
 #define PASS(wr)                                                                                     \
     "ims_routes_add_missing", "app_requests_poll", "ims_voice_flag_sync 1", "ims_registration_check_health was_ready=" #wr, \
-    "ims_watchdog_check", "data_dns_check", "data_reattach_check"
+    "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check"
 #define POLL(t) "poll timeout=" #t " fds=10,11,12,13"
 #define REOPENS                                                                                      \
     "open " P_RADIO, "log [BBE] PPS_OPENED: " P_RADIO, "open " P_UICC, "log [BBE] PPS_OPENED: " P_UICC, \
@@ -577,7 +579,7 @@ static void t_pass_order(void)
     EXPECT_EVENTS(OPENS, OPEN_FAILED_LOG,
                   "ims_stats_reset", "ims_stats_export_to_file", "open " P_PHONE, "log [BBE] PPS_OPENED: " P_PHONE,
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
-                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
     CHECK_INT("reset request consumed", g_reset_stats_requested, 0);
 }
@@ -630,7 +632,7 @@ static void t_poll_timeout_choice(void)
     STEPS(STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "ims_voice_flag_sync 1", t[g_case].pass,
-                  "ims_watchdog_check", "data_dns_check", "data_reattach_check", t[g_case].poll, EXIT4);
+                  "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", t[g_case].poll, EXIT4);
 }
 #define POLL_IDLE "poll timeout=30000 fds=10,11,12,13,20,21,22"
 static void a_59s(void) { w.uptime += 59; }
@@ -668,6 +670,8 @@ static void t_never_idle(void)
         w.in_call = 1;
     else if (g_case == 2)
         w.rrm_pid = 0;
+    else if (g_case == 3)
+        w.sms_pending = 1;
     STEPS(TMO(a_60s), STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000), PASS(1), POLL(5000), EXIT4);
@@ -955,12 +959,12 @@ static void t_db_retry_timeline(void)
     EXPECT_EVENTS(OPENS,
                   /* 1000: first try */
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
-                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", POLL(5000),
                   /* 1299: 299 s later, not yet */
                   PASS(1), POLL(5000),
                   /* 1300: 300 s later, again */
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
-                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", POLL(5000),
                   /* 1600: 300 s later, downloaded: restart, nothing else this pass */
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0",
                   "log [BBE] CARRIER_DB_RETRY: downloaded, restarting", "kill self HUP",
@@ -976,7 +980,7 @@ static void t_db_retry_negative_result_is_not_a_download(void)
     STEPS(STOP);
     run_monitor();
     EXPECT_EVENTS(OPENS, "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
-                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000), EXIT4);
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", POLL(5000), EXIT4);
     CHECK_INT("no restart", g_restart_requested, 0);
 }
 static void t_db_retry_download_on_first_try(void)
@@ -996,7 +1000,7 @@ static void t_db_not_retried_when_present(void)
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000),
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
-                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
 }
 static void t_db_not_retried_when_data_off(void)
@@ -1008,7 +1012,7 @@ static void t_db_not_retried_when_data_off(void)
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(1), POLL(5000),
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
-                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(5000),
+                  "ims_registration_check_health was_ready=1", "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", POLL(5000),
                   EXIT4);
 }
 /* Mobile data off but Wi-Fi up (a reinstall deletes the list): the download goes over Wi-Fi. */
@@ -1032,7 +1036,7 @@ static void t_db_not_retried_when_state_not_ready(void)
     run_monitor();
     EXPECT_EVENTS(OPENS, PASS(0), POLL(5000), "read 10", "radio_state_log_transition 011 -> 111",
                   "ims_routes_add_missing", "app_requests_poll", "carrier_publish_refresh_list 0", "ims_voice_flag_sync 1",
-                  "ims_registration_check_health was_ready=0", "ims_watchdog_check", "data_dns_check", "data_reattach_check", POLL(1000),
+                  "ims_registration_check_health was_ready=0", "ims_watchdog_check", "ims_watchdog_check_sms", "data_dns_check", "data_reattach_check", POLL(1000),
                   EXIT4);
 }
 
@@ -1271,7 +1275,7 @@ int main(void)
     RUN(t_idle_after_a_quiet_minute);
     RUN(t_idle_ends_when_registration_changes);
     RUN(t_idle_while_ims_stays_refused);
-    for (g_case = 0; g_case < 3; g_case++)
+    for (g_case = 0; g_case < 4; g_case++)
         RUN(t_never_idle);
     RUN(t_never_idle_with_wifi_calling);
     RUN(t_poll_timeout_follows_health_check);

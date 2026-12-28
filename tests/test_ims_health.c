@@ -294,6 +294,7 @@ int pps_attr_contains(const char *pps_path, const char *attr_name, const char *e
     _exit(1);
 }
 
+int dial_call_active(void) { return 0; } /* for ims_watchdog_check_sms(): tests/test_ims_watchdog.c */
 int read_file(const char *path, char *buf, size_t max_len)
 {
     if (strcmp(path, PPS_ICON) != 0 || !g_icon_text)

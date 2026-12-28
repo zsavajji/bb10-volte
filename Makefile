@@ -65,7 +65,7 @@ TESTS := carrier_config carrier carrier_reload radio_reset stop_sender routes al
          ims_patch sim_carrier volte_settings dial_format mobile_dns data_reattach ims_dca wifi_epdg_vpn \
          app_requests dial_selection daemon_startup daemon_monitor ims_health system_ready patched_binaries \
          ims_status daemon_stats carrier_list_refresh switches wifi_epdg_gateway ims_ipsec ims_snapshot ims_tunnel modem_log \
-         handover_flag ims_unload wifi_epdg_login daemon_idle
+         handover_flag ims_unload wifi_epdg_login daemon_idle ims_watchdog
 TEST_BINS := $(addprefix build/test_, $(TESTS))
 
 SRC_carrier_config    := carrier_ims_config.c carrier_lookup.c

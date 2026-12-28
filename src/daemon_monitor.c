@@ -56,11 +56,11 @@ enum
 static pthread_t g_lte_thread;
 
 /* Whether the periodic checks can wait DAEMON_IDLE_MS. Not with Wi-Fi calling: a tunnel comes and goes without a PPS
-   change here. Not in a call: ims_watchdog_check() has to catch a stuck hangup. Not while ims_rrm is dead: the health
-   check needs two passes to start it again. */
+   change here. Not in a call or while a text is being sent: ims_watchdog.c has to catch a stuck one in time. Not while
+   ims_rrm is dead: the health check needs two passes to start it again. */
 static int can_idle(time_t quiet_since)
 {
-    return monotonic_sec() - quiet_since >= QUIET_SEC && !g_wifi_calling && !dial_call_active() &&
+    return monotonic_sec() - quiet_since >= QUIET_SEC && !g_wifi_calling && !dial_call_active() && !ims_watchdog_sms_pending() &&
            (!radio_state_ready(&g_radio_state) || dial_state_voice_off() || find_pid_by_name("ims_rrm", 0) > 0);
 }
 
@@ -148,6 +148,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         wifi_epdg_login_check(ims_routes_tunnel_up());
         daemon_handover_flag_check();
         ims_watchdog_check();
+        ims_watchdog_check_sms();
         data_dns_check();
         data_reattach_check();
 

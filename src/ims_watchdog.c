@@ -1,5 +1,8 @@
 #include "ims_watchdog.h"
+#include "dial_state.h"
+#include "ims_status.h"
 #include "platform_clock.h"
+#include "platform_file.h"
 #include "platform_log.h"
 #include "platform_proc.h"
 
@@ -18,6 +21,11 @@
 #endif
 
 #define IMS_RRM_STUCK_SEC 5
+
+#ifndef PPS_SMS
+#define PPS_SMS "/pps/services/cellular/sms/status"
+#endif
+#define SMS_STUCK_SEC 35 /* after SIP's own 32 s, before the 45 s at which qct_rrm forgets the message */
 
 typedef struct
 {
@@ -89,4 +97,47 @@ void ims_watchdog_check(void)
         kill(pid, SIGKILL);
         stuck_pid = 0;
     }
+}
+
+/* A text sent over IMS that never gets its answer blocks every later one until a reboot (Bouygues, 2026-12-28). Either
+   the network acknowledges the SIP message and never sends the RP-ACK: qct_rrm forgets the text after 45 s without
+   telling the phone. Or the connection changes under the SIP message: qct_rrm waits for its result with no timer at all.
+   While it still remembers the text, losing ims_rrm makes it report a failed send, which frees the queue. So kill
+   ims_rrm in time; the health check starts it again. Every message changes an attribute of the object (messageId, the
+   counters), so a long run of texts never looks like one stuck text. Once per message: a second kill cannot help. */
+static char g_sms_pending[1024]; /* the object as it was when the current message was first seen; "" when idle */
+
+int ims_watchdog_sms_pending(void)
+{
+    return g_sms_pending[0] != '\0';
+}
+
+void ims_watchdog_check_sms(void)
+{
+    static time_t since = 0;
+    static int done = 0;
+    char now_text[sizeof(g_sms_pending)] = "";
+
+    if (read_file(PPS_SMS, now_text, sizeof(now_text)) <= 0 || !strstr(now_text, "smsServiceBusy:b:true"))
+    {
+        g_sms_pending[0] = '\0';
+        return;
+    }
+    time_t now = monotonic_sec();
+    if (strcmp(now_text, g_sms_pending) != 0)
+    {
+        strcpy(g_sms_pending, now_text);
+        since = now;
+        done = 0;
+        return;
+    }
+    if (done || now - since < SMS_STUCK_SEC || dial_call_active() || !ims_status_registered())
+        return;
+
+    pid_t pid = find_pid_by_name("ims_rrm", 0);
+    if (pid <= 0)
+        return;
+    log_msg("[BBE] SMS_STUCK: no answer for %lds, restarting ims_rrm (pid %d)", (long)(now - since), (int)pid);
+    kill(pid, SIGKILL);
+    done = 1;
 }

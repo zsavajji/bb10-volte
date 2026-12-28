@@ -199,7 +199,7 @@ static void apply_knob(char *spec)
         return;
     }
     /* Checked before anything changes: these knobs restart IMS, and rtcp-bw also decides how ims_rrm is patched. */
-    if (id != SWITCH_FORCE_IMS_VOICE && id != SWITCH_DATA_REATTACH && dial_call_active())
+    if (id != SWITCH_FORCE_IMS_VOICE && id != SWITCH_DATA_REATTACH && id != SWITCH_GPS_RELEASE && dial_call_active())
     {
         app_status_write("error", "A call is in progress; try again");
         return;
@@ -220,9 +220,9 @@ static void apply_knob(char *spec)
         return;
     }
 
-    if (id == SWITCH_DATA_REATTACH)
+    if (id == SWITCH_DATA_REATTACH || id == SWITCH_GPS_RELEASE)
     {
-        /* data_reattach_check() reads the flag file every pass; IMS is not involved. */
+        /* data_reattach_check() and radio_gps_check() read the flag file every pass; IMS is not involved. */
         app_status_write("idle", "Saved");
         return;
     }

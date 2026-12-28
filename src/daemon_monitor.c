@@ -17,6 +17,7 @@
 #include "wifi_epdg_login.h"
 #include "data_dns.h"
 #include "data_reattach.h"
+#include "radio_gps.h"
 #include "radio_state.h"
 #include "wifi_calling.h"
 #include "platform_pps.h"
@@ -151,6 +152,7 @@ static void *detailed_pps_monitor_thread(void *arg)
         ims_watchdog_check_sms();
         data_dns_check();
         data_reattach_check();
+        radio_gps_check();
 
         /* PPS changes wake this at once; the timeout only drives the periodic checks.
            Poll each second only while waiting for IMS, so STATS_OK times recovery. The

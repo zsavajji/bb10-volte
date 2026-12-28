@@ -191,6 +191,7 @@ Two documents explain how the addon works inside and why each part is built the 
 
 - [How the VoLTE side works](docs/volte-internals.md): startup, carrier provisioning, the IMS configuration and the `ims_rrm` patches, recovery, the settings app, the code map, building and debugging.
 - [How Wi-Fi calling works](docs/wifi-calling-internals.md): the stock ePDG chain, what was broken and how it was fixed, the handover between LTE and Wi-Fi, results per carrier and how to read a debug report.
+- [GPS left on after a modem reset](docs/stuck-gps.md): the battery drain it causes, how the addon ends it, and how to reproduce it.
 - [Changelog](CHANGELOG.md)
 
 ## 🧪 Building and testing

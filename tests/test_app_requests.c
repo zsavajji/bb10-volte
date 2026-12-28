@@ -71,7 +71,7 @@ static void init_writes_status(void)
               "auto_state=testing\n"
               "auto_note=\n"
               "knobs=force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-              "sms-over-ims:0,ims-signalling:0\n"
+              "sms-over-ims:0,ims-signalling:0,gps-release:0\n"
               "dns=custom\n"
               "dns_servers=1.1.1.1,9.9.9.9\n"
               "dns_active=100.64.0.1\n"
@@ -136,7 +136,7 @@ static void init_status_other_state(void)
               "auto_state=testing\n"
               "auto_note=\n"
               "knobs=force-ims-voice:0,rtcp-bw:1,no-cs:0,data-reattach:0,ims-without-data:0,"
-              "sms-over-ims:0,wifi-calling:1,ims-signalling:0\n"
+              "sms-over-ims:0,wifi-calling:1,ims-signalling:0,gps-release:0\n"
               "dns=carrier\n"
               "dns_servers=\n"
               "dns_active=\n"
@@ -161,7 +161,7 @@ static void init_unknown_carrier_knobs(void)
     fs_put("/data/rtcp-bw--1", "on\n");
     boot();
     CHECK_ST("carrier", "-1");
-    CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0");
+    CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0,gps-release:0");
     CHECK(!g_ims_patch_rtcp_bw);
 }
 
@@ -172,7 +172,7 @@ static void init_unknown_carrier_wifi_with_gateway(void)
     g_fake_carrier = -1;
     g_fake_epdg_gw = 1;
     boot();
-    CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0,wifi-calling:0");
+    CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0,wifi-calling:0,gps-release:0");
 }
 
 static void init_carrier_zero_knobs(void)
@@ -181,7 +181,7 @@ static void init_carrier_zero_knobs(void)
     g_fake_carrier = 0;
     boot();
     CHECK_ST("carrier", "0");
-    CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0");
+    CHECK_ST("knobs", "force-ims-voice:0,data-reattach:0,ims-without-data:0,sms-over-ims:0,gps-release:0");
 }
 
 static void knobs_line_all_on(void)
@@ -203,7 +203,7 @@ static void knobs_line_all_on(void)
                 "status[idle] <>\n");
     CHECK_ST("knobs",
              "force-ims-voice:1,rtcp-bw:1,no-cs:1,data-reattach:1,ims-without-data:1,"
-             "sms-over-ims:1,wifi-calling:1,ims-signalling:1");
+             "sms-over-ims:1,wifi-calling:1,ims-signalling:1,gps-release:0");
     CHECK(g_ims_patch_rtcp_bw == 1);
 }
 
@@ -217,7 +217,7 @@ static void knobs_line_other_carrier_files(void)
     boot();
     CHECK_ST("knobs",
              "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-             "sms-over-ims:0,wifi-calling:0,ims-signalling:0");
+             "sms-over-ims:0,wifi-calling:0,ims-signalling:0,gps-release:0");
 }
 
 static void knobs_line_no_gateway_hides_wifi(void)
@@ -226,7 +226,7 @@ static void knobs_line_no_gateway_hides_wifi(void)
     fs_put("/data/wifi-calling", "on\n");
     boot();
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-                      "sms-over-ims:0,ims-signalling:0");
+                      "sms-over-ims:0,ims-signalling:0,gps-release:0");
 }
 
 static void init_unlinks_old_request(void)
@@ -1190,6 +1190,16 @@ static const knob_row_t g_knob_rows[] = {
      "write_file(/data/data-reattach,on\\n)\n"
      "log [BBE] KNOB: data-reattach on\n"
      "status[idle] <Saved>\n"},
+    {"gps-release", 0, "/data/gps-release", 0, NULL, 0,
+     "write_file(/data/gps-release,on\\n)\n"
+     "log [BBE] KNOB: gps-release on\n"
+     "status[idle] <Saved>\n",
+     "unlink(/data/gps-release)\n"
+     "log [BBE] KNOB: gps-release off\n"
+     "status[idle] <Saved>\n",
+     "write_file(/data/gps-release,on\\n)\n"
+     "log [BBE] KNOB: gps-release on\n"
+     "status[idle] <Saved>\n"},
     {"ims-without-data", 0, "/data/ims-without-data", 1, NULL, 0,
      "write_file(/data/ims-without-data,on\\n)\n"
      "log [BBE] KNOB: ims-without-data on\n"
@@ -1614,10 +1624,10 @@ static void knob_wifi_available_with_gateway(void)
     g_fake_epdg_gw = 1;
     boot();
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-                      "sms-over-ims:0,wifi-calling:0,ims-signalling:0");
+                      "sms-over-ims:0,wifi-calling:0,ims-signalling:0,gps-release:0");
     do_request("knob=wifi-calling:1");
     CHECK_ST("knobs", "force-ims-voice:0,rtcp-bw:0,no-cs:0,data-reattach:0,ims-without-data:0,"
-                      "sms-over-ims:0,wifi-calling:1,ims-signalling:0");
+                      "sms-over-ims:0,wifi-calling:1,ims-signalling:0,gps-release:0");
 }
 
 static void knob_wifi_ends_pause(void)

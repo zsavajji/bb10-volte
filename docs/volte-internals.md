@@ -435,6 +435,8 @@ The carrier reload, the data re-attach and the radio reset now share `radio_powe
 - On sends ON every 3 s until `power_status` reads ON (`RADIO_ON: after <n> s`), for 30 s at most (`RADIO_ON_FAILED`, the marker stays), then removes the marker.
 - At its start the daemon turns the radio on when the marker is there (`RADIO_ON: left off by an earlier run, turning it on`).
 
+**Stuck GPS (`radio_gps`).** After a modem reset, `qct_rrm` replays its last GPS request (`GPS modem reset recovery: replaying last gps request`), also one that was cancelled before. `location_manager` no longer knows about it: every fix is thrown away (`received position when provider was in IDLE state -- rejecting!`), no app shows up as the user, and nobody sends the stop. On a Classic this ran for 26 hours and took the screen-off drain from 2.5 to 4.2 % an hour. One minute after a reset (`/pps/services/radioctrl/modem0/ssr/ssr_status` published), outside a call, the daemon sends its own GNSS request to `/pps/services/geolocation/control` and cancels it 5 s later (`GPS_RELEASE`). `qct_rrm` takes the running session over for that request and stops it 60 s after the cancel. It does this after every reset, because no status object shows the session reliably: `provider_stats` said `tracking` the first time and `idle` in a reproduction. Only with the `gps-release` switch, off by default; the settings app has a toggle for it. Opening and closing a GPS app does the same by hand. Evidence, test and how to reproduce it: [GPS left on after a modem reset](stuck-gps.md).
+
 **Data re-attach (`data_reattach`).** The network can detach mobile data (EMM cause 10, "implicitly detached"), and this modem stack then never attaches again. The internet interface stays down while LTE, voice and the data switch all read normal, and only a radio power cycle brought data back, in 7 s (seen on a Classic). The signal is the internet interface without an IP while `network_service` still has the LTE data bit, `0x200000`. `data_reattach_decide` is a pure function over a snapshot of the inputs, which is what the host test drives. It asks for a radio cycle only when all of this holds:
 
 - the `data-reattach` switch is on (shipped on)
@@ -518,6 +520,7 @@ The log is read with `slog2info -b ims_rrm`, capped at 768 KB, and only on a req
 | `force-ims-voice` | All, on by default | Live. When turned off, the next radio status update replaces the overridden bit (section 6) |
 | `data-reattach` | All | At once (section 7) |
 | `ims-without-data` | All | Daemon restart (section 7) |
+| `gps-release` | All | At once (section 7) |
 | `rtcp-bw` | Carrier | IMS restart: decides how `ims_rrm` is patched (section 5) |
 | `no-cs` | Carrier | DCA push, then IMS restart (section 5) |
 | `sms-over-ims` | All | DCA push, then IMS restart (section 5) |
@@ -575,6 +578,7 @@ Each `.c`/`.h` pair has one purpose, and its name starts with its area. Areas ar
 | `dial_state` | Stored dial state (`g_dial`): its files, the SIP log scan, the getters | Phone, Mac tests | `test_app_requests`, `test_dial_selection` |
 | `data_dns` | Mobile DNS override, internet interface lookup | Phone, Mac tests | `test_mobile_dns` |
 | `data_reattach` | Radio cycle after a data detach | Phone, Mac tests | `test_data_reattach` |
+| `radio_gps` | Stops a GPS session left running after a modem reset | Phone, Mac tests | `test_radio_gps` |
 | `ims_status` | IMS registration status decoder | Phone, Mac tests | `test_ims_status`, `test_system_ready` |
 | `ims_stats` | Connection statistics | Phone, Mac tests | `test_daemon_stats` |
 | `ims_voice_flag` | Forced IMS voice bit | Phone, Mac tests | `test_ims_status` |

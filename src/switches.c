@@ -25,6 +25,7 @@ static const struct
     [SWITCH_CRYPTO_IV] = {"crypto-iv", false},
     [SWITCH_NO_SIP_INSTANCE] = {"no-sip-instance", true},
     [SWITCH_DEFAULT_FGI] = {"default-fgi", true},
+    [SWITCH_GPS_RELEASE] = {"gps-release", false},
 };
 
 const char *switch_name(switch_id_t id)

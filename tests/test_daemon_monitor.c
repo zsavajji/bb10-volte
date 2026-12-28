@@ -343,6 +343,7 @@ void ims_watchdog_check(void) { ev("ims_watchdog_check"); }
 void ims_watchdog_check_sms(void) { ev("ims_watchdog_check_sms"); }
 int ims_watchdog_sms_pending(void) { return w.sms_pending; }
 void daemon_handover_flag_check(void) {}
+void radio_gps_check(void) {}
 void daemon_ims_unload_check(void) {}
 int ims_routes_tunnel_up(void) { return 0; }
 void wifi_epdg_login_check(int tunnel_up) { (void)tunnel_up; }

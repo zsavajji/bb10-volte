@@ -62,7 +62,7 @@ check 'no printf in the script' '! grep -q "printf" "$SCRIPT"'
 
 run() { "$SH" -s "$@" < "$R/cleanup.sh" > "$R/out.txt" 2>&1; }
 
-sed "s#/var/#$R/var/#g; s#/accounts/#$R/accounts/#g; s#/pps/#$R/pps/#g; s#/proc/boot/pathtrust#$R/bin/pathtrust#g; s#/usr/bin/python3.2#$R/bin/python3.2#g" \
+sed "s#/var/#$R/var/#g; s#/accounts/#$R/accounts/#g; s#/pps/#$R/pps/#g; s#/radio/bin/#$R/radio/bin/#g; s#/proc/boot/pathtrust#$R/bin/pathtrust#g; s#/usr/bin/python3.2#$R/bin/python3.2#g" \
     "$SCRIPT" > "$R/cleanup.sh"
 
 mkdir "$R/bin"
@@ -117,12 +117,20 @@ check 'failed backup fails' '[ "$code" != 0 ]'
 check 'failed backup changes nothing' '[ "$before" = "$(snapshot)" ]'
 check 'failed backup leaves the daemon' 'kill -0 "$(cat "$R/daemon.pid")" 2>/dev/null'
 
+# The radio link of 3.1.3-6 to 3.1.3-9 points into the add-on.
+mkdir -p "$R/radio/bin"
+echo patched > "$R/radio/bin/qct_rrm"
+echo patched > "$R/var/addons/volte/init/qct_rrm_sms_debug"
+run; code=$?
+check 'check reports the radio link and keeps it' '[ "$code" = 0 ] && grep -q "would remove its link over the radio" "$R/out.txt" && [ -e "$R/radio/bin/qct_rrm" ]'
+
 # Apply.
 run apply; code=$?
 copy=$(ls -d "$R"/accounts/1000/shared/documents/volte-cleanup-backup-*)
 check 'apply exits 0' '[ "$code" = 0 ]'
 check 'daemon stopped' '! kill -0 "$(cat "$R/daemon.pid")" 2>/dev/null'
 check 'addon removed' '[ ! -e "$R/var/addons/volte" ]'
+check 'radio link removed' '[ ! -e "$R/radio/bin/qct_rrm" ]'
 check 'renamed copy of the addon removed' '[ ! -e "$R/var/addons/renamed" ]'
 check 'rootdata leftover removed' '[ ! -e "$R/var/rootdata/volte" ]'
 check 'runtime logs removed' '[ ! -e "$R/var/tmp/bb10-volte" ] && [ ! -e "$R/var/run/bb10_volte_stats.txt" ]'

@@ -155,6 +155,18 @@ else
     echo "stopped:" $pids
 fi
 
+# 3.1.3-6 to 3.1.3-9 linked a patched radio process over the system one. Drop the link before the file it points to.
+for dir in /var/addons/*; do
+    [ -f "$dir/init/qct_rrm_sms_debug" ] || continue
+    [ "$(cksum < /radio/bin/qct_rrm)" = "$(cksum < "$dir/init/qct_rrm_sms_debug")" ] || continue
+    if [ "$MODE" != apply ]; then
+        echo "$dir: would remove its link over the radio process"
+    elif ! rm -f /radio/bin/qct_rrm; then
+        echo "$dir: could not remove its link over the radio process. Addon files were kept."
+        exit 1
+    fi
+done
+
 echo "--- bb10-volte-vn"
 if [ "$MODE" != apply ]; then
     found=$(pids_matching "$VN_SCRIPTS|$VN_SERVICE")

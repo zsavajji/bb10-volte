@@ -80,6 +80,16 @@ if [ -f "$BIN.new" ]; then
     fi
 fi
 
+# 3.1.3-6 to 3.1.3-9 ran a patched copy of the radio process, linked over the system one, and restarted the radio at
+# every boot for it. The daemon frees a stuck text by itself now. A running copy goes on until the next reboot.
+sms_radio=$SCRIPT_DIR/qct_rrm_sms_debug
+if [ -f "$sms_radio" ]; then
+    [ "$(cksum < /radio/bin/qct_rrm)" != "$(cksum < "$sms_radio")" ] || rm -f /radio/bin/qct_rrm
+    rm -rf "$sms_radio" "$sms_radio".*
+    echo "$(date '+%Y-%m-%d %H:%M:%S') [BBE] SMS_RADIO_PATCH: removed, stock radio from the next reboot" >> "$LOG"
+fi
+rm -f "$SCRIPT_DIR/../data/sms-timeout.sh" "$SCRIPT_DIR/../data/sms-timeout.patch" "$SCRIPT_DIR/../data/sms-timeout.version"
+
 debug_capture modem-capture.sh MODEM_CAPTURE "$SCRIPT_DIR/../data/volte_esm.qcfg"
 # The installer never deletes a data file, so the -debug package's switch for iked's toolkit log would outlive it. Not
 # tied to the capture scripts: an earlier normal install may have removed those already.

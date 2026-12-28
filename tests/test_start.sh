@@ -18,7 +18,7 @@ check() {
 }
 
 mkdir -p "$INIT" "$R/bin"
-sed "s#/var/log/#$R/#; s#/proc/boot/pathtrust#$R/bin/pathtrust#" "$SCRIPT" > "$INIT/start.sh"
+sed "s#/var/log/#$R/#; s#/proc/boot/pathtrust#$R/bin/pathtrust#; s#/radio/bin/#$R/radio/bin/#g" "$SCRIPT" > "$INIT/start.sh"
 echo 'Package-Version: new' > "$R/addon/MANIFEST"
 
 # A stub that ignores SIGTERM stands in for a daemon that won't stop.
@@ -118,6 +118,25 @@ check "but keeps the LTE feature bits switch, which every package ships" '[ -e "
 touch "$R/addon/data/iked-verbose"
 "$SH" "$INIT/start.sh"
 check "even with no capture script left" '[ ! -e "$R/addon/data/iked-verbose" ]'
+
+echo "--- the patched radio of 3.1.3-6 to 3.1.3-9 goes"
+mkdir -p "$R/radio/bin"
+sms_leftovers() {
+    for f in init/qct_rrm_sms_debug init/qct_rrm_sms_debug.owned init/qct_rrm_sms_debug.pid data/sms-timeout.sh \
+        data/sms-timeout.patch data/sms-timeout.version; do
+        echo patched > "$R/addon/$f"
+    done
+}
+no_sms_leftovers() { [ -z "$(ls "$R/addon/init" "$R/addon/data" | grep -e qct_rrm -e sms-timeout)" ]; }
+sms_leftovers
+echo stock > "$R/radio/bin/qct_rrm"
+"$SH" "$INIT/start.sh"
+check "after a reboot: files gone, system file kept" 'no_sms_leftovers && [ "$(cat "$R/radio/bin/qct_rrm")" = stock ]'
+sms_leftovers
+echo patched > "$R/radio/bin/qct_rrm"
+"$SH" "$INIT/start.sh"
+check "still linked: the link goes too" 'no_sms_leftovers && [ ! -e "$R/radio/bin/qct_rrm" ]'
+check "logged" 'grep -q "SMS_RADIO_PATCH: removed" "$R/installer.log"'
 
 echo "--- low-log, only in a -slim package"
 echo on > "$R/addon/data/low-log"

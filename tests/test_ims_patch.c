@@ -64,7 +64,7 @@ int pathmgr_symlink(const char *path, const char *symlink)
 }
 
 #define REAL_BINARY "re/q10/ims_rrm"
-#define SIZE (0x461eb4 + 16)
+#define SIZE IMS_RRM_SIZE
 #define COUNT (sizeof(patches) / sizeof(patches[0]))
 
 static void put(unsigned char *buf, size_t i, int to)
@@ -115,7 +115,18 @@ static void check_buffer(void)
     /* All match */
     for (size_t i = 2; i < COUNT; i++)
         put(buf, i, 0);
+    buf[IMS_SMS_REPLY_OFFSET] = 0xff;
+    memcpy(copy, buf, SIZE);
+    assert(ims_patch_buffer(buf, SIZE) == -1);
+    assert(memcmp(buf, copy, SIZE) == 0);
+    buf[IMS_SMS_REPLY_OFFSET] = 0;
     assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + IMS_SMS_REPLY_OFFSET, ims_sms_reply_code, sizeof(ims_sms_reply_code)) == 0);
+    /* The SMS code of 3.1.3-7, which jumped to a wrong mutex_init, is replaced where it is. */
+    buf[IMS_SMS_REPLY_OFFSET + 0xf4] ^= 0xff;
+    assert(ims_patch_buffer(buf, SIZE) == 1);
+    assert(memcmp(buf + IMS_SMS_REPLY_OFFSET, ims_sms_reply_code, sizeof(ims_sms_reply_code)) == 0);
+    assert(ims_patch_buffer(buf, SIZE) == 0);
     assert(memcmp(buf + 0x2086ae, "\x0d\xe0", 2) == 0);
     assert(memcmp(buf + 0xd9ffa, "\x00\xbf", 2) == 0);
     assert(memcmp(buf + 0x7a6e8, "\xaf\xf3\x00\x80", 4) == 0); /* USSD: refused over IMS, sent over cellular */

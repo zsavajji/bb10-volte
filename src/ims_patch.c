@@ -1,4 +1,5 @@
 #include "ims_patch.h"
+#include "ims_sms_reply_patch.h"
 #include "platform_patch.h"
 #include "platform_paths.h"
 #include "platform_log.h"
@@ -14,6 +15,9 @@
 
 #define SYSTEM_PATH "/radio/bin/ims_rrm"
 #define IMS_RRM_SIZE 4787852 /* Size of the supported ims_rrm build, patched or not. */
+/* The SMS reply code is ours, whatever its version, if these bytes match: no version has changed them. */
+#define IMS_SMS_REPLY_ID 18
+#define IMS_SMS_REPLY_ID_END 64
 
 /* Set only for a carrier that uses its own learned domain; otherwise the site is reverted to stock. */
 int g_ims_patch_home_domain = 0;
@@ -724,6 +728,9 @@ static const patch_t patches[] = {
      {0xa1, 0xfb, 0x16, 0xe0}, PATCH_ALWAYS},
     {0x1a4f48, 4, {0x62, 0xf0, 0x89, 0xfb},
      {0xff, 0xf7, 0xe5, 0xbf}, PATCH_ALWAYS},
+    /* A 3GPP SMS delivery report uses its own incoming MESSAGE's Call-ID and asserted gateway.
+       Preserve them across the modem notification and use them before the SIP stack sends the reply. */
+    IMS_SMS_REPLY_PATCH_SITES
     /* Retired test (2.51-102): Register.ClearNonceOnNewCallId on. The old nonce was not why the P-CSCF hung up. */
     {0x1f9ec2, 2, {0x00, 0x21}, {0x01, 0x21}, PATCH_RETIRED},
     /* Retired test (2.51-97 to 2.51-100): initMyStack on an address change. It also started a second sign-in. */
@@ -761,13 +768,29 @@ int ims_patch_buffer(unsigned char *buf, size_t len)
                       (g_wifi_calling ? 1u << PATCH_WIFI : 0) |
                       (g_ims_patch_pani ? 1u << PATCH_PANI : 0) | (g_ims_ua[0] ? 1u << PATCH_UA : 0);
     unsigned char slot[sizeof(ua_stock)] = {0};
+    static const unsigned char sms_padding[sizeof(ims_sms_reply_code)] = {0};
+    unsigned char *sms_code;
+    int add_sms_code;
     int rc;
 
-    if (UA_SLOT + sizeof(slot) > len)
+    if (UA_SLOT + sizeof(slot) > len || IMS_SMS_REPLY_OFFSET + sizeof(ims_sms_reply_code) > len)
+        return -1;
+    sms_code = buf + IMS_SMS_REPLY_OFFSET;
+    add_sms_code = memcmp(sms_code, ims_sms_reply_code, sizeof(ims_sms_reply_code)) != 0;
+    /* Empty as in stock, or an older version of this code: 3.1.3-7 crashed on every incoming SMS, and its copy may
+       still be what SYSTEM_PATH resolves to when an update is installed over it. */
+    if (add_sms_code && memcmp(sms_code, sms_padding, sizeof(sms_padding)) != 0 &&
+        memcmp(sms_code + IMS_SMS_REPLY_ID, ims_sms_reply_code + IMS_SMS_REPLY_ID,
+               IMS_SMS_REPLY_ID_END - IMS_SMS_REPLY_ID) != 0)
         return -1;
     rc = platform_patch_apply(patches, PATCH_COUNT, buf, len, wanted);
     if (rc < 0)
         return rc;
+    if (add_sms_code)
+    {
+        memcpy(sms_code, ims_sms_reply_code, sizeof(ims_sms_reply_code));
+        rc = 1;
+    }
 
     /* Whatever the slot holds (stock, an older User-Agent), it becomes the wanted one, zero padded. */
     strncpy((char *)slot, g_ims_ua[0] ? g_ims_ua : ua_stock, IMS_UA_MAX);

@@ -21,7 +21,8 @@
 #define VLOG RUNP "/vpn-start.log"
 #define PIDF RUNP "/vpn_pps.pid"
 #define RRMLOG RUNP "/ims-start.log"
-#define FAILED "/data/vpn-pps-epdg-failed"
+#define FAILED RUNP "/vpn-pps-epdg-failed"
+#define FAILED_OLD "/data/vpn-pps-epdg-failed" /* up to 3.1.3-8 */
 #define BIN "/init/ims_manager"
 #define STATUS "/pps/services/vpn/status"
 #define CONF "/var/etc/netsecure/vpn_pps.conf"
@@ -365,6 +366,18 @@ static void t_on_marker_same_age_as_binary_counts(void)
 static void t_on_marker_binary_missing_retries(void)
 {
     fs_put_mt(FAILED, "", 100);
+    pids("vpn_pps", 3, 500, 600, 600);
+    pids("iked", 1, 600);
+    start_with_wifi(1);
+    EXPECT_EVENTS("find vpn_pps 0", "wifi_patches_link_epdg_adapter", "slay vpn_pps 5000", EV_IKED_STOP, EV_RESTART_OK(1001),
+                  "find iked 0", EV_RRM(1002));
+}
+
+/* A marker kept in data/ by an older build, from before a reboot, no longer stops Wi-Fi calling. */
+static void t_on_old_marker_ignored(void)
+{
+    fs_put_mt(FAILED_OLD, "", 200);
+    fs_put_mt(BIN, "", 100);
     pids("vpn_pps", 3, 500, 600, 600);
     pids("iked", 1, 600);
     start_with_wifi(1);
@@ -1013,6 +1026,7 @@ int main(void)
     RUN(t_on_marker_newer_running_nothing);
     RUN(t_on_marker_same_age_as_binary_counts);
     RUN(t_on_marker_binary_missing_retries);
+    RUN(t_on_old_marker_ignored);
     RUN(t_on_marker_newer_running_ours_nothing);
     RUN(t_on_marker_valid_down_starts_stock);
     RUN(t_on_marker_valid_down_stock_fails);

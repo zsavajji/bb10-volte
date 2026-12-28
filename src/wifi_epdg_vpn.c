@@ -124,13 +124,15 @@ static int login_settings(void)
 /* vpn_pps loads its adapters once, at start, so adding epdg means restarting it, once: the pid file
    names the vpn_pps started here and the login settings it was started with: a SIM of a network with other
    settings restarts it, and iked with it. ims_rrm must be stopped first, since its IPsec sessions live in
-   vpn_pps. If the epdg one does not stay up, the stock list comes back and data/vpn-pps-epdg-failed
-   stops further attempts until the next install; a missing vpn_pps can still be started. */
+   vpn_pps. If the epdg one does not stay up, the stock list comes back and vpn-pps-epdg-failed
+   stops further attempts until a reboot (RUN_PATH is emptied by one) or the next install; a missing vpn_pps can still
+   be started. The marker was in data/ up to 3.1.3-8: a phone switched off during the start kept it, and Wi-Fi calling
+   stayed off after the reboot. */
 static void vpn_pps_add_epdg(void)
 {
     char pid_path[512], failed_path[600], bin_path[600], buf[24] = "";
     snprintf(pid_path, sizeof(pid_path), "%s/vpn_pps.pid", RUN_PATH);
-    snprintf(failed_path, sizeof(failed_path), "%s/vpn-pps-epdg-failed", g_data_path);
+    snprintf(failed_path, sizeof(failed_path), "%s/vpn-pps-epdg-failed", RUN_PATH);
     snprintf(bin_path, sizeof(bin_path), "%s/ims_manager", g_init_path);
     struct stat marker, bin;
     int failed = stat(failed_path, &marker) == 0 && stat(bin_path, &bin) == 0 && marker.st_mtime >= bin.st_mtime;

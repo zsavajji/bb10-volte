@@ -67,6 +67,9 @@ bb10_volte: call to 8800991 changes state 6
 ims_rrm: RP-DATA: RP-OA +390000000024 fake sms body text
 ims_rrm: TX Text: hello fake outgoing body
 ims_rrm: RX Text: fake incoming body reply
+qct_rrm: RX Text = fake incoming body with equals
+qct_rrm: MT msg data[0 - 4] = FF 4E 77 E4 01
+qct_rrm: SMSC[0 - 4] = FE 38 39 61 47
 # (Addr\[..\]=|asciiToDtmf: \[..\]:)
 ims_rrm: Addr[0]=8800992 type 129
 bb10_volte: asciiToDtmf: [x]: 8800993
@@ -228,6 +231,9 @@ gone 390000000024
 gone 'fake sms body text'
 gone 'hello fake outgoing body'
 gone 'fake incoming body reply'
+gone 'fake incoming body with equals'
+gone 'FF 4E 77 E4 01'
+gone 'FE 38 39 61 47'
 gone 8800992
 gone 8800993
 gone 390000000025

@@ -69,7 +69,7 @@ static void *detailed_pps_monitor_thread(void *arg)
     (void)arg;
     struct pollfd pfds[FD_COUNT + DAEMON_IDLE_FDS];
     const char *paths[FD_COUNT] = {PPS_RADIO_PATH, PPS_UICC_PATH, PPS_DATA_PATH,
-                                   "/pps/services/phone/public/status", NET_STATUS_PATH};
+                                   "/pps/services/phone/public/status?delta", NET_STATUS_PATH};
     int fd_count = g_wifi_calling ? FD_COUNT : FD_NET;
 
     for (int i = 0; i < fd_count; i++)
@@ -194,9 +194,12 @@ static void *detailed_pps_monitor_thread(void *arg)
             {
                 char buf[1024];
                 ssize_t bytes = read(pfds[i].fd, buf, sizeof(buf) - 1);
-                (void)bytes;
                 if (i == FD_PHONE)
+                {
+                    buf[bytes > 0 ? bytes : 0] = '\0';
+                    ims_snapshot_phone(buf);
                     app_requests_phone_changed();
+                }
             }
             /* Closed here, opened again on the next pass. */
             if (pfds[i].revents & (POLLHUP | POLLERR | POLLNVAL))

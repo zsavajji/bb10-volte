@@ -11,12 +11,15 @@
 #include "platform_proc.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
 #define SETTLE_SEC 20 /* a lost tunnel is often replaced within seconds: one snapshot covers both */
 #define STALL_SEC 45  /* before the 60 s restart that follows a tunnel lost with the phone's Wi-Fi off */
 #define REGISTERED_SEC 600 /* a drop sooner than this follows a start or a move; it also spaces the snapshots out */
+#define SHORT_CALL_SEC 2 /* a call that ends this soon was not ended by a person */
+#define CALL_SETTLE_SEC 3 /* the network tries again within half a second; IMS signs in again after about 15 s */
 #define EDGE_GAP_SEC 120 /* for a tunnel that comes and goes every minute */
 
 static void take(const char *reason)
@@ -38,6 +41,47 @@ static void take(const char *reason)
         log_msg("[BBE] SNAPSHOT: failed");
 }
 
+static time_t g_short_call = 0; /* when the last one ended, 0 once its snapshot is taken */
+
+/* Bouygues, 2026-12-28: an incoming call rang for 0.2 s, showed as missed, and came again over 3G. */
+void ims_snapshot_phone(const char *delta)
+{
+    static time_t since = 0; /* 0 while idle */
+    static const char key[] = "phone_state::";
+
+    while ((delta = strstr(delta, key)) != NULL)
+    {
+        time_t now = monotonic_sec();
+
+        delta += sizeof(key) - 1;
+        if (strncmp(delta, "idle", 4) != 0)
+        {
+            if (since == 0)
+                since = now;
+        }
+        else if (since != 0)
+        {
+            if (now - since <= SHORT_CALL_SEC)
+                g_short_call = now;
+            since = 0;
+        }
+    }
+}
+
+static void short_call_poll(void)
+{
+    static time_t taken = 0;
+    time_t now = monotonic_sec();
+
+    if (g_short_call == 0 || now - g_short_call < CALL_SETTLE_SEC)
+        return;
+    g_short_call = 0;
+    if (taken != 0 && now - taken < EDGE_GAP_SEC)
+        return;
+    taken = now;
+    take("short-call");
+}
+
 void ims_snapshot_poll(void)
 {
     static int tunnel = 0;
@@ -49,6 +93,7 @@ void ims_snapshot_poll(void)
     int up = ims_routes_tunnel_up();
     time_t now = monotonic_sec();
 
+    short_call_poll();
     if (up != tunnel)
     {
         if (up)

@@ -1,4 +1,4 @@
-/* Host test for ims_snapshot.c: when a log snapshot is taken around ePDG tunnel changes. */
+/* Host test for ims_snapshot.c: when a log snapshot is taken around ePDG tunnel changes and failed calls. */
 #include <assert.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -80,9 +80,44 @@ static void check_drops(void)
     g_taken[0] = '\0';
 }
 
+/* One call, ringing for secs; the states can come in one read or in several. */
+static void call(int secs, int split, const char *want)
+{
+    if (split)
+    {
+        ims_snapshot_phone("@status\nphone_active:b:true\nphone_state::incoming\n");
+        g_now += secs;
+        ims_snapshot_phone("@status\nphone_state::idle\n");
+    }
+    else
+        ims_snapshot_phone("@status\nphone_state::incoming\n@status\nphone_active:b:false\nphone_state::idle\n");
+    after(3, "");
+    after(1, want);
+}
+
+static void check_calls(void)
+{
+    ims_snapshot_phone("@status\nphone_active:b:false\nphone_state::idle\n"); /* the first read: the whole object */
+    after(10, "");
+    call(0, 0, "short-call;");
+    call(0, 1, ""); /* at most one per 2 minutes */
+    g_now += 120;
+    call(2, 1, "short-call;");
+    g_now += 120;
+    call(3, 1, ""); /* somebody hung up, or nobody answered */
+    ims_snapshot_phone("");
+    ims_snapshot_phone("@status\nphone_active:b:true\nphone_state::");
+    ims_snapshot_phone("@status\nphone_state::active\n"); /* the time counts from the first state */
+    g_now += 60;
+    ims_snapshot_phone("@status\nphone_state::held\n");
+    ims_snapshot_phone("@status\nphone_state::idle\n");
+    after(10, "");
+}
+
 int main(void)
 {
     check_drops();
+    check_calls();
     after(300, ""); /* no tunnel yet: nothing, registered or not */
 
     /* The Spark case: the first tunnel dies in a second, the second stays up and never registers. */

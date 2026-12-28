@@ -20,7 +20,7 @@
 #define P_RADIO "/pps/services/cellular/radioctrl/status_public"
 #define P_UICC "/pps/services/cellular/uicc/card0/status_private"
 #define P_DATA "/pps/services/cds/cnice/status_persistent"
-#define P_PHONE "/pps/services/phone/public/status"
+#define P_PHONE "/pps/services/phone/public/status?delta"
 
 /* ---- The world the fakes answer from ---- */
 typedef struct
@@ -316,6 +316,7 @@ void ims_stats_on_success(void) { ev("ims_stats_on_success"); }
 void ims_stats_on_failure(void) { ev("ims_stats_on_failure"); }
 void ims_routes_add_missing(void) { ev("ims_routes_add_missing"); }
 void ims_snapshot_poll(void) {}
+void ims_snapshot_phone(const char *delta) { (void)delta; }
 void app_requests_poll(void)
 {
     ev("app_requests_poll");

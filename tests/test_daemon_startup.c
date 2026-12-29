@@ -257,7 +257,9 @@ void ims_registration_set_idle_hook(void (*hook)(void))
     g_idle_hook = hook;
     g_idle_hook_at = g_nev;
 }
-void app_requests_poll_busy(void) {}
+static int g_busy_polls, g_flag_checks;
+void app_requests_poll_busy(void) { g_busy_polls++; }
+void daemon_handover_flag_check(void) { g_flag_checks++; }
 void daemon_ready_check(void)
 {
     ev("daemon_ready_check");
@@ -1034,7 +1036,11 @@ static void t_enable_environment(void)
 static void t_enable_registers_idle_hook(void)
 {
     go("ims_manager", "-a", "enable", END);
-    CHECK_INT("registered", g_idle_hook == app_requests_poll_busy, 1);
+    CHECK_INT("registered", g_idle_hook != NULL, 1);
+    int polls = g_busy_polls, checks = g_flag_checks;
+    g_idle_hook();
+    CHECK_INT("answers the app", g_busy_polls - polls, 1);
+    CHECK_INT("clears a stuck handover flag", g_flag_checks - checks, 1);
     CHECK_INT("registered before the first step", g_idle_hook_at >= 0 && g_idle_hook_at < g_nev, 1);
     CHECK_STR("first step after it", g_ev[g_idle_hook_at], "carrier_publish_link_list");
 }

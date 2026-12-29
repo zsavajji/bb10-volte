@@ -6,6 +6,7 @@
 
 - Keep Wi-Fi calling registered when the phone reads its call forwarding or call waiting settings. Doing this on 3G could make calls fail for about two minutes once LTE was back. Checked in emulation; not confirmed on a phone yet.
 - Fix a crash of the phone's VoLTE service after Wi-Fi calling connected and dropped again within seconds. VoLTE came back by itself, usually in under a minute. Checked in emulation; not confirmed on a phone yet.
+- Fix VoLTE staying off for minutes after Wi-Fi calling connected and dropped again. The network kept refusing the LTE connection for calls, on Bouygues Telecom for 5 minutes, until Wi-Fi calling was back. Not confirmed on a phone yet.
 - Fix calls that ended when the other side put them on hold, seen on Bouygues Telecom. The phone answered with an invalid media description. Checked in emulation; not confirmed on a phone yet.
 - Start Wi-Fi calling again after a reboot when its VPN service failed to start. Restarting the phone within a minute of an install could leave Wi-Fi calling off until the next install.
 

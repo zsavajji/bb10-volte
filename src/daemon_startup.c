@@ -1,6 +1,7 @@
 #include "daemon_startup.h"
 #include "wifi_alias.h"
 #include "wifi_epdg_vpn.h"
+#include "daemon_handover_flag.h"
 #include "daemon_indicator.h"
 #include "ims_status.h"
 #include "carrier_publish.h"
@@ -20,6 +21,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+
+/* Runs on every pass while IMS registers. The monitor loop stands still meanwhile, and a handover flag left by a tunnel
+   that came and went makes the network refuse ims over LTE until it is cleared: the wait would never succeed
+   (Bouygues, 2026-12-28 20:46: 5 minutes, until Wi-Fi came back). */
+static void while_registering(void)
+{
+    app_requests_poll_busy();
+    daemon_handover_flag_check();
+}
 
 static int start_with_volte_off(void)
 {
@@ -139,7 +149,7 @@ static int start_and_register(void)
 /* The enable action: provisions, starts ims_rrm and stays resident. */
 int daemon_startup_run(int force_refresh)
 {
-    ims_registration_set_idle_hook(app_requests_poll_busy);
+    ims_registration_set_idle_hook(while_registering);
     ims_tunnel_restore_wifi(); /* a daemon killed while it had Wi-Fi off */
 
     carrier_publish_link_list();

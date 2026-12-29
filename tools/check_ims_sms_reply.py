@@ -78,6 +78,7 @@ class Handset:
         self.outgoing_message = 0
         self.finished = False
         self.stop_at = None
+        self.stubs = {}  # address: function(args, stack) standing in for a method of a fake object
 
     def link(self):
         image, base = self.image, self.base
@@ -219,6 +220,10 @@ class Handset:
             assert u.mem_read(address, 2) != b"\x78\x47", f"ARM call to the Thumb stub at {offset:#x}"
         stack = u.reg_read(UC_ARM_REG_SP)
         ret = u.reg_read(UC_ARM_REG_LR)
+        if address in self.stubs:
+            u.reg_write(UC_ARM_REG_R0, self.stubs[address](args, stack) or 0)
+            u.reg_write(UC_ARM_REG_PC, ret)
+            return
 
         if offset == 0x11EC60:  # notify the modem
             assert args[:2] == [0x111, STACK + 0xF4] and args[3] == 0
@@ -427,6 +432,41 @@ class Handset:
         self.stop_at = None
         return self.read(engine + 0x1F0)
 
+    def reconnect_timer(self, state, transport):
+        """What onTimer(RECONNECT) asks of a SIP stack in this state, holding a transport or none."""
+        client, stack, held, table, methods = (SCRATCH + 0x5000 + 0x200 * i for i in range(5))
+        sp, seen = STACK - 0x800, []
+        self.u.mem_write(client, bytes(0xA00))
+        self.u.mem_write(sp, b"\xa5" * 0xE8)
+        self.u.mem_write(NAME, struct.pack("<III", 9, 9, 1) + b"RECONNECT\0")  # length first, then the characters
+        self.write(client + 0xBC, NAME + 12)
+
+        def method(slot, function):
+            at = methods + 4 * len(self.stubs)
+            self.stubs[at] = function
+            self.write(table + slot, at | 1)
+
+        def get_transport(args, at):
+            assert args[1:] == [stack, state, 0] and self.read(at) == 0xFFFFFFFF
+            self.write(args[0], held if transport else 0)
+            seen.append("get")
+
+        self.write(client + 0x68, stack)
+        self.write(stack, table)
+        self.write(held, table)
+        method(0x90, lambda args, at: state)
+        method(0x9C, get_transport)
+        method(0x3C, lambda args, at: SCRATCH + 0x900)
+        method(0x44, lambda args, at: seen.append("connect"))
+        method(0x04, lambda args, at: seen.append("release"))
+        for offset in (0x23CC5A, 0x17CEB0, 0x66140):  # the address to connect to
+            self.stubs[self.base + offset] = lambda args, at: args[0]
+        self.stop_at = 0x152F70
+        self.start(0x152F08, [0, 0, 0, 0, client, 0, 0, client + 0xBC, 0], sp)
+        self.stop_at = None
+        self.stubs = {}
+        return seen
+
 
 def check(path, base):
     phone = Handset(path, base)
@@ -510,8 +550,13 @@ def check(path, base):
     assert phone.network_without_interface(2, 0x8000) == 2
     assert phone.network_without_interface(0, 0x8000) == 0x8000
     assert phone.network_without_interface(0x200000, 0x8000) == 0x8000
+    # The reconnect timer: a stopped stack has no transport to give.
+    for state in (1, 2):
+        assert phone.reconnect_timer(state, True) == ["get", "connect", "release"]
+        assert phone.reconnect_timer(state, False) == ["get"]
+    assert phone.reconnect_timer(0, True) == phone.reconnect_timer(3, True) == []
     assert {"clock_gettime", "pthread_mutex_init", "pthread_mutex_lock", "pthread_mutex_unlock"} <= phone.used
-    print(f"SMS reply, silent text, SDP and settings-connection tests passed at image base {base:#x}")
+    print(f"SMS reply, silent text, SDP, settings and reconnect-timer tests passed at image base {base:#x}")
 
 
 if __name__ == "__main__":

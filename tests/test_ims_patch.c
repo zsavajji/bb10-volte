@@ -129,6 +129,8 @@ static void check_buffer(void)
     assert(ims_patch_buffer(buf, SIZE) == 0);
     assert(memcmp(buf + 0x2086ae, "\x0d\xe0", 2) == 0);
     assert(memcmp(buf + 0xd9ffa, "\x00\xbf", 2) == 0);
+    /* RECONNECT timer without a transport */
+    assert(memcmp(buf + 0x152f2c, "\x72\x42", 2) == 0 && memcmp(buf + 0x152f40, "\x9e\xb1", 2) == 0);
     assert(memcmp(buf + 0x7a6e8, "\xaf\xf3\x00\x80", 4) == 0); /* USSD: refused over IMS, sent over cellular */
     assert(memcmp(buf + 0x24c6d8, "\x01\x21", 2) == 0);
     assert(memcmp(buf + 0x24c700, "\x01\x21", 2) == 0);

@@ -1,6 +1,6 @@
 # GPS left on after a modem reset
 
-On BB10, GPS can turn itself on after a modem reset and stay on until the next reboot, with no app using it. Device Monitor then blames "Location Services" for the battery drain. From 3.1.3-15 the addon can end that GPS session (`src/radio_gps.c`, switch `gps-release`).
+On BB10, GPS can turn itself on after a modem reset and stay on until the next reboot, with no app using it. Device Monitor then blames "Location Services" for the battery drain. From 3.1.4 the addon can end that GPS session (`src/radio_gps.c`, switch `gps-release`).
 
 Found and fixed in December 2026 on a Classic (SQC100-1, OS 10.3.3.3216). No other model has been tested.
 
@@ -64,7 +64,7 @@ If the daemon ends during those 5 seconds, its connection closes, and `location_
 
 ## Test result
 
-Classic, 3.1.3-15, 2026-12-28:
+Classic, test build 3.1.3-15 (same code as 3.1.4), 2026-12-28:
 
 | Time | Event |
 |---|---|

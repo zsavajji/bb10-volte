@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.1.4
+
+### Calls and Wi-Fi calling
+
+- Keep Wi-Fi calling registered when the phone reads its call forwarding or call waiting settings. Doing this on 3G could make calls fail for about two minutes once LTE was back. Checked in emulation; not confirmed on a phone yet.
+- Fix calls that ended when the other side put them on hold, seen on Bouygues Telecom. The phone answered with an invalid media description. Checked in emulation; not confirmed on a phone yet.
+- Start Wi-Fi calling again after a reboot when its VPN service failed to start. Restarting the phone within a minute of an install could leave Wi-Fi calling off until the next install.
+
+### Text messages over VoLTE and Wi-Fi
+
+- Fix incoming texts that arrived twice on Bouygues Telecom. The network did not accept the phone's delivery report and sent the text again over 2G/3G.
+- Send the next texts when one gets no answer. A text without an answer could block all later ones until a reboot. It now shows as failed after about 35 seconds.
+- Hide silent texts, which networks send without content, for example after a missed call. They showed up as empty messages.
+
+### Battery
+
+- Add the `gps-release` switch, off by default. After a modem reset, GPS can stay on with no app using it, and the switch ends that. Tested on a Classic. See [GPS left on after a modem reset](docs/stuck-gps.md).
+
+### Debug reports
+
+- Hide more text message data.
+
 ## 3.1.3
 
 ### Calls and reliability

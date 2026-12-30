@@ -23,8 +23,9 @@ int carrier_load_ir92(const char *data_dir, int carrier_id, const char *default_
    in actual, in any order. Returns 1 if applied, 0 otherwise. */
 int carrier_ir92_applied(const char *actual, const char *expected);
 
-/* Writes the path of imsconfig_<carrier_id>.xml for mcc/mnc into out_path, falling back to
-   imsconfig_0<mnc>.xml. Returns 0 if the file exists, -1 on error or if it does not. */
+/* Writes the path of imsconfig_<carrier_id>.xml (trying zero-padded 3-digit ID first) for mcc/mnc
+   into out_path, falling back to imsconfig_0<mnc>.xml. Returns 0 if the file exists, -1 on error
+   or if it does not. */
 int carrier_ims_config_path(const char *mcc, const char *mnc, const char *gid1, char *out_path, size_t max_len);
 
 /* Sets <AllowVoLteProvisioning> to "enabled" in the XML file at xml_path. Returns 0 on success,
